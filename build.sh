@@ -9,7 +9,7 @@ J=$JAVA_HOME/bin; B=build; rm -rf $B; mkdir -p $B/{gen,classes,test,dex}
 "$SDK_BT/aapt2" link -I "$SDK_JAR" --manifest AndroidManifest.xml -o $B/app.apk --java $B/gen $B/res.zip
 "$J/javac" -nowarn -source 11 -target 11 -encoding UTF-8 -cp "$SDK_JAR" -d $B/classes $(find $B/gen src -name '*.java') 2>&1 | grep -vE 'warning|^Note|^Picked' || true
 "$J/javac" -nowarn -encoding UTF-8 -cp "$B/classes:$SDK_JAR" -d $B/test $(find test -name '*.java') 2>&1 | grep -vE 'warning|^Note|^Picked' || true
-"$J/java" -cp "$B/test:$B/classes:$SDK_JAR" com.xgimi.dynamicengine.DynamicEngineUnitTests
+"$J/java" -Djava.io.tmpdir="${TMPDIR:-/tmp}" -cp "$B/test:$B/classes:$SDK_JAR" com.xgimi.dynamicengine.DynamicEngineUnitTests
 [[ "${1:-}" == --tests-only ]] && exit 0
 : "${KEY_DIR:?set KEY_DIR (outside the repo)}"
 "$J/jar" cf $B/classes.jar -C $B/classes .
