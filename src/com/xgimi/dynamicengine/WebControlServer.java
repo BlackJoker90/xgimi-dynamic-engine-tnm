@@ -45,6 +45,8 @@ public final class WebControlServer {
         default ProfilePresets getProfilePresets() { return ProfilePresets.defaults(getSettings()); }
         default void updateProfilePresets(ProfilePresets presets) {}
         default boolean setDolbyVisionPicMode(int mode) { return false; }
+        /** Enters or (null) leaves measure mode; returns why it cannot, or null. */
+        default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
     }
 
     private static final String COOKIE_NAME = "XGIMI_SID";
@@ -319,6 +321,14 @@ public final class WebControlServer {
                 handleDolbyMode(out, body);
                 return;
             }
+            if ("POST".equals(method) && "/api/measure".equals(path)) {
+                if (!isAuthorized(sid)) {
+                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                    return;
+                }
+                handleMeasure(out, body);
+                return;
+            }
             if ("POST".equals(method) && "/api/reset".equals(path)) {
                 if (!isAuthorized(sid)) {
                     sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
@@ -513,6 +523,31 @@ public final class WebControlServer {
         backend.setDolbyVisionPicMode(mode);
         sendJson(out, 200, buildStatusJson(backend.getSettings(), backend.getTelemetry(),
                 backend.isBypassActive()), null);
+    }
+
+    private void handleMeasure(OutputStream out, String body) throws IOException {
+        DynamicEngineService.MeasureHold hold = null;
+        try {
+            Map<String, Object> json = parseFlatJsonObject(body);
+            if (!Boolean.TRUE.equals(asBool(json.get("off")))) {
+                Object laser = json.get("laser");
+                Boolean compensated = asBool(json.get("compensated"));
+                if (!(laser instanceof Number) || (json.containsKey("compensated") && compensated == null)) {
+                    throw new IllegalArgumentException("Expected laser and compensated, or off");
+                }
+                hold = new DynamicEngineService.MeasureHold(
+                        ((Number) laser).intValue(), Boolean.TRUE.equals(compensated));
+            }
+        } catch (IllegalArgumentException e) {
+            sendJson(out, 400, "{\"error\":\"" + jsonEscape(e.getMessage()) + "\"}", null);
+            return;
+        }
+        String refused = backend.setMeasureHold(hold);
+        if (refused != null) {
+            sendJson(out, 409, "{\"error\":\"" + jsonEscape(refused) + "\"}", null);
+            return;
+        }
+        sendJson(out, 200, "{\"ok\":true}", null);
     }
 
     private void handleResetDefaults(OutputStream out) throws IOException {
@@ -734,6 +769,7 @@ public final class WebControlServer {
             case 400: reason = "Bad Request"; break;
             case 401: reason = "Unauthorized"; break;
             case 404: reason = "Not Found"; break;
+            case 409: reason = "Conflict"; break;
             case 413: reason = "Payload Too Large"; break;
             case 429: reason = "Too Many Requests"; break;
             default: reason = "Internal Server Error"; break;
@@ -780,6 +816,9 @@ public final class WebControlServer {
     private static void appendTelemetryFields(StringBuilder sb, DynamicEngineService.TelemetrySnapshot t) {
         if (t == null) t = new DynamicEngineService.TelemetrySnapshot();
         sb.append("\"running\":").append(t.serviceRunning);
+        DynamicEngineService.MeasureHold hold = t.measure;
+        sb.append(",\"measure\":").append(hold == null ? "null"
+                : "{\"laser\":" + hold.laser + ",\"compensated\":" + hold.compensated + "}");
         sb.append(",\"halDisplayReady\":").append(t.halDisplayReady);
         sb.append(",\"halTvReady\":").append(t.halTvReady);
         sb.append(",\"halLutReady\":").append(t.halLutReady);

@@ -55,6 +55,7 @@ public final class DynamicEngineUnitTests {
         testSubtitleCapEases();
         testSignalState();
         testLaserCeiling();
+        testMeasureMode();
         testSeparateSpeeds();
         testAdvanceBetweenFrames();
         testOutputPump();
@@ -1004,6 +1005,64 @@ public final class DynamicEngineUnitTests {
                         && SignalState.ceiling(new int[] {420, 1000, 0}, 1000, 300, true) == 300);
         check("Unreadable laser state keeps the previous ceiling",
                 SignalState.ceiling(null, 1000, 300, false) == 300);
+    }
+
+    private static void testMeasureMode() {
+        ConfigStore.Settings cfg = new ConfigStore.Settings();
+        JointLaserGammaEngine engine = new JointLaserGammaEngine();
+        JointLaserGammaEngine.StepResult steady = engine.step(
+                makeMetrics(1.0, 10.0, 15.0, 20.0, 0.8, false), 1000L, false, 1000, cfg);
+        check("Corrected hold at a level uses the LUT playback uses there",
+                steady.targetLaser < 1000 && java.util.Arrays.equals(steady.lutResult.lut,
+                        JointLaserGammaEngine.lutForLevel(steady.targetLaser, 1000, false,
+                                XgimiHardwareBridge.HDR_TYPE_SDR, cfg).lut));
+
+        AtomicReference<ConfigStore.Settings> storeRef = new AtomicReference<>(cfg);
+        AtomicReference<DynamicEngineService.MeasureHold> held = new AtomicReference<>();
+        AtomicBoolean engineOn = new AtomicBoolean(true);
+        WebControlServer server = new WebControlServer(0, new WebControlServer.Backend() {
+            @Override public ConfigStore.Settings getSettings() { return storeRef.get(); }
+            @Override public void updateSettings(ConfigStore.Settings next) { storeRef.set(next); }
+            @Override public DynamicEngineService.TelemetrySnapshot getTelemetry() {
+                DynamicEngineService.TelemetrySnapshot t = new DynamicEngineService.TelemetrySnapshot();
+                t.measure = held.get();
+                return t;
+            }
+            @Override public boolean isBypassActive() { return false; }
+            @Override public void setBypassActive(boolean bypass) {}
+            @Override public PresetBook getPresets() { return PresetBook.starter(storeRef.get()); }
+            @Override public void updatePresets(PresetBook book) {}
+            @Override public String setMeasureHold(DynamicEngineService.MeasureHold hold) {
+                if (hold != null && !engineOn.get()) return "Motor aus";
+                held.set(hold);
+                return null;
+            }
+        });
+        try {
+            server.start();
+            String url = "http://127.0.0.1:" + server.getPort();
+            HttpResp on = httpCall(url, "POST", "/api/measure", "{\"laser\":200,\"compensated\":true}", null);
+            String status = httpCall(url, "GET", "/api/status", null, null).body;
+            String tel = httpCall(url, "GET", "/api/telemetry", null, null).body;
+            String want = "\"measure\":{\"laser\":200,\"compensated\":true}";
+            check("POST /api/measure holds the level and status and telemetry show it",
+                    on.code == 200 && status.contains(want) && tel.contains(want));
+            HttpResp off = httpCall(url, "POST", "/api/measure", "{\"off\":true}", null);
+            check("POST /api/measure off releases the hold", off.code == 200 && held.get() == null);
+            check("Measure request without a level is rejected",
+                    httpCall(url, "POST", "/api/measure", "{\"compensated\":true}", null).code == 400);
+            engineOn.set(false);
+            check("Measure mode is refused while the engine is off",
+                    httpCall(url, "POST", "/api/measure", "{\"laser\":100}", null).code == 409 && held.get() == null);
+            cfg.webUiPinEnabled = true;
+            cfg.webUiPin = "1234";
+            check("POST /api/measure needs the PIN session",
+                    httpCall(url, "POST", "/api/measure", "{\"off\":true}", null).code == 401);
+        } catch (Exception e) {
+            check("Measure API test: " + e, false);
+        } finally {
+            server.stop();
+        }
     }
 
     private static void testSignalState() {

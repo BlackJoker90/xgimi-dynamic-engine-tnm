@@ -839,6 +839,14 @@ public final class JointLaserGammaEngine {
         return Math.min(1.0, VssLumaCapture.pqCodeToNits(norm) / peak);
     }
 
+    /** The LUT the engine holds at a steady laser level below the given ceiling. */
+    static DynamicLutSolver.Result lutForLevel(
+            int laser, int ceilingLaser, boolean isHdr, int hdrType, ConfigStore.Settings cfg) {
+        boolean dynIris = cfg.opticalScatterGuardEnabled && cfg.irisMode == ConfigStore.IRIS_DYNAMIC;
+        return solveLut(DynamicLutSolver.laserToOptical(laser, ceilingLaser, cfg.laserCurveMode),
+                0.0, dynIris, isHdr, hdrType, cfg, 0.0, 0);
+    }
+
     private static StepResult buildResult(
             double targetL,
             double smoothedL,
@@ -859,7 +867,32 @@ public final class JointLaserGammaEngine {
     ) {
         int laser = DynamicLutSolver.opticalToLaser(smoothedL, ceilingLaser, floorLaser, cfg.laserCurveMode);
         double appliedL = DynamicLutSolver.laserToOptical(laser, ceilingLaser, cfg.laserCurveMode);
+        DynamicLutSolver.Result lutRes = solveLut(appliedL, subtitleCapBlend, dynIris, isHdr, hdrType, cfg,
+                antiClipKneeShift, antiClipDtmHiDelta);
 
+        StepResult out = new StepResult();
+        out.targetLaser = laser;
+        out.targetOpticalRatio = targetL;
+        out.appliedOpticalRatio = appliedL;
+        out.sceneDemandY = yDemand;
+        out.intraSceneScatterNits = bScatterNits;
+        out.fastCutActive = fastCutActive;
+        out.varianceAntiPumpFactor = varianceAntiPumpFactor;
+        out.staticUiHold = staticUiHold;
+        out.lutResult = lutRes;
+        return out;
+    }
+
+    private static DynamicLutSolver.Result solveLut(
+            double appliedL,
+            double subtitleCapBlend,
+            boolean dynIris,
+            boolean isHdr,
+            int hdrType,
+            ConfigStore.Settings cfg,
+            double antiClipKneeShift,
+            int antiClipDtmHiDelta
+    ) {
         int profile = ConfigStore.profileForSignal(isHdr, hdrType);
         double maxGain = cfg.maxLinearGain(profile);
         if (dynIris) {
@@ -884,7 +917,7 @@ public final class JointLaserGammaEngine {
                 ConfigStore.LOW_END_LUT_MIN, ConfigStore.LOW_END_LUT_MAX);
         double effKnee = clamp(cfg.highlightKneePct(profile) / 100.0 - antiClipKneeShift, 0.52, 0.90);
 
-        DynamicLutSolver.Result lutRes = DynamicLutSolver.solve(
+        return DynamicLutSolver.solve(
                 appliedL,
                 cfg.lutCompEnabled(profile),
                 maxGain,
@@ -902,18 +935,6 @@ public final class JointLaserGammaEngine {
                 dtmMid,
                 dtmHi
         );
-
-        StepResult out = new StepResult();
-        out.targetLaser = laser;
-        out.targetOpticalRatio = targetL;
-        out.appliedOpticalRatio = appliedL;
-        out.sceneDemandY = yDemand;
-        out.intraSceneScatterNits = bScatterNits;
-        out.fastCutActive = fastCutActive;
-        out.varianceAntiPumpFactor = varianceAntiPumpFactor;
-        out.staticUiHold = staticUiHold;
-        out.lutResult = lutRes;
-        return out;
     }
 
     private static double clamp01(double v) {

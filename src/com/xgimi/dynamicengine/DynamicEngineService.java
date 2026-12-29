@@ -51,7 +51,19 @@ public final class DynamicEngineService extends Service {
     private static final int MAX_LOOP_FAILURES = 5;
     private static final long LOOP_HEALTHY_MS = 60_000L;
 
+    /** Measure mode: the laser pinned to one level, with identity or compensation LUT. RAM only. */
+    public static final class MeasureHold {
+        final int laser;
+        final boolean compensated;
+
+        MeasureHold(int laser, boolean compensated) {
+            this.laser = laser;
+            this.compensated = compensated;
+        }
+    }
+
     public static final class TelemetrySnapshot {
+        public MeasureHold measure;
         public boolean serviceRunning;
         public boolean halDisplayReady;
         public boolean halTvReady;
@@ -154,6 +166,7 @@ public final class DynamicEngineService extends Service {
 
     private volatile boolean workerRunning;
     private volatile boolean bypassActive = false;
+    private volatile MeasureHold measureHold; // null = normal operation
     private volatile Thread workerThread;
 
     private ConfigStore configStore;
@@ -215,6 +228,7 @@ public final class DynamicEngineService extends Service {
     }
 
     public void setBypassDirect(boolean bypass) {
+        if (bypass && measureHold != null) return; // Stock mode would measure a different picture
         bypassActive = bypass;
         CONFIG_REVISION++;
         if (!workerRunning) {
@@ -464,6 +478,14 @@ public final class DynamicEngineService extends Service {
         @Override
         public TelemetrySnapshot getTelemetry() {
             return TELEMETRY.get();
+        }
+
+        @Override
+        public String setMeasureHold(MeasureHold hold) {
+            if (hold != null && !workerRunning) return "Der Motor ist aus. Erst die Engine einschalten.";
+            if (hold != null && bypassActive) setBypassDirect(false);
+            measureHold = hold;
+            return null;
         }
 
         @Override
@@ -754,6 +776,7 @@ public final class DynamicEngineService extends Service {
 
     private synchronized void stopLoopAndRestore(boolean hidePanelToo) {
         workerRunning = false;
+        measureHold = null;
         Thread t = workerThread;
         workerThread = null;
         if (t != null) {
@@ -1022,6 +1045,7 @@ public final class DynamicEngineService extends Service {
 
         long lastSeenConfigRev = CONFIG_REVISION;
         long prevTickStartNs = 0L;
+        boolean prevMeasuring = false;
         while (isCurrentWorker()) {
             long tickStartNs = System.nanoTime();
             if (prevTickStartNs != 0L) stats.recordNs(LoopStats.TICK_PERIOD, prevTickStartNs, tickStartNs);
@@ -1165,8 +1189,9 @@ public final class DynamicEngineService extends Service {
             }
 
             boolean captured = false;
-            boolean bypassNow = bypassActive;
-            boolean fftbAllowed = cfg.fftbEnabled && !bypassNow && (overlay == null || !overlay.isPanelVisible());
+            final MeasureHold hold = measureHold; // Read once: it may change at any time
+            boolean bypassNow = hold == null && bypassActive;
+            boolean fftbAllowed = cfg.fftbEnabled && !bypassNow && hold == null && (overlay == null || !overlay.isPanelVisible());
             if (vssCapture != null && vssCapture.isOpen()) {
                 int sens = cfg.fftbSensitivity;
                 int hudSkipPx = (overlay != null) ? overlay.getHudExcludePx() : 0;
@@ -1228,8 +1253,21 @@ public final class DynamicEngineService extends Service {
                 fftbEngine.reset();
             }
 
+            // Entering or leaving measure mode starts the engine and FFTB from scratch
+            if ((hold != null) != prevMeasuring) {
+                prevMeasuring = hold != null;
+                if (fftbEngine.isLaserBlanked() || laserGateNeedsOpenRetry) ensureLaserGateOpen();
+                fftbEngine.reset();
+                output.runExclusive(() -> {
+                    jointEngine.reset();
+                    lastAppliedLaser = -1;
+                    hasAppliedLut = false;
+                    setInverseLut(null);
+                });
+            }
+
             JointLaserGammaEngine.StepResult jointRes = null;
-            if (!bypassNow) {
+            if (!bypassNow && hold == null) {
                 if (captured) {
                     jointRes = jointEngine.step(metrics, nowMs, prevHdr, hdrType, baselineCeilingLaser, cfg);
                     if (jointRes.targetLaser > HW_MIN_LASER) {
@@ -1287,7 +1325,16 @@ public final class DynamicEngineService extends Service {
                 prevBypass = false;
             }
 
-            if (bypassNow) {
+            if (hold != null) {
+                outLaser = Math.max(HW_MIN_LASER, Math.min(baselineCeilingLaser, hold.laser));
+                DynamicLutSolver.Result held = hold.compensated
+                        ? JointLaserGammaEngine.lutForLevel(outLaser, baselineCeilingLaser, prevHdr, hdrType, cfg)
+                        : null;
+                outLut = (held != null) ? held.lut : idLutRef;
+                outGain = (held != null) ? held.linearGain : 1.0;
+                outRatio = (held != null) ? held.opticalLevel : 1.0;
+                output.submit(new OutputPump.Frame(outLut, outLaser, cfg, false));
+            } else if (bypassNow) {
                 // Leave laser and LUT untouched so native DBLE + Dynamic Tone Mapping run freely.
                 outLaser = baselineCeilingLaser;
                 outLut = idLutRef;
@@ -1366,6 +1413,7 @@ public final class DynamicEngineService extends Service {
             // Publish telemetry snapshot
             TelemetrySnapshot snap = new TelemetrySnapshot();
             snap.serviceRunning = true;
+            snap.measure = (hold != null) ? new MeasureHold(outLaser, hold.compensated) : null;
             snap.halDisplayReady = bridge.isDisplayReady();
             snap.halTvReady = bridge.isTvReady();
             snap.halLutReady = bridge.isLutReady();
