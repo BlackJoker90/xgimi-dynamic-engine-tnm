@@ -272,6 +272,11 @@ public final class JointLaserGammaEngine {
             safeFloor = Math.min(safeCeiling, Math.max(safeFloor, 45));
         }
         double floorRatio = DynamicLutSolver.laserToOptical(safeFloor, safeCeiling, cfg.laserCurveMode);
+        LaserCalibration cal = LaserCalibration.active(cfg, isHdr, hdrType, ceilingLaser);
+        if (cal != null) {
+            safeFloor = Math.min(safeCeiling, Math.max(safeFloor, cal.floorLaser()));
+            floorRatio = cal.ratio(safeFloor);
+        }
 
         rampActive = false;
         if (m == null || !m.valid) {
@@ -379,6 +384,13 @@ public final class JointLaserGammaEngine {
         }
         double lRaw = effectiveFloor + (1.0 - effectiveFloor) * Math.pow(normEased, powExp);
         lRaw = clamp(lRaw, effectiveFloor, 1.0);
+        if (cal != null) {
+            // Reference dimming replaces the demand heuristics: 99.5 % of the pixels keep exact light,
+            // only the top 0.5 % enter the shoulder. yDemand still drives the anti-pump smoothing.
+            double peak = (m.p995PeakRgbPct > 0.0 ? m.p995PeakRgbPct : m.p995LumaPct) / 100.0;
+            effectiveFloor = floorRatio;
+            lRaw = clamp(Math.pow(peak / LaserCalibration.KNEE, cal.gamma()), effectiveFloor, 1.0);
+        }
 
         // Optional ANSI intra-frame optical scatter guard (computed every frame for telemetry;
         // clamps lRaw ONLY when cfg.opticalScatterGuardEnabled == true).
@@ -867,10 +879,15 @@ public final class JointLaserGammaEngine {
             double antiClipKneeShift,
             int antiClipDtmHiDelta
     ) {
-        int laser = DynamicLutSolver.opticalToLaser(smoothedL, ceilingLaser, floorLaser, cfg.laserCurveMode);
-        double appliedL = DynamicLutSolver.laserToOptical(laser, ceilingLaser, cfg.laserCurveMode);
-        DynamicLutSolver.Result lutRes = solveLut(appliedL, subtitleCapBlend, dynIris, isHdr, hdrType, cfg,
-                antiClipKneeShift, antiClipDtmHiDelta);
+        // A measured laser replaces the assumed diode curve, and its LUT matches this very level
+        LaserCalibration cal = LaserCalibration.active(cfg, isHdr, hdrType, ceilingLaser);
+        int laser = (cal != null) ? cal.laserFor(smoothedL, floorLaser)
+                : DynamicLutSolver.opticalToLaser(smoothedL, ceilingLaser, floorLaser, cfg.laserCurveMode);
+        double appliedL = (cal != null) ? cal.ratio(laser)
+                : DynamicLutSolver.laserToOptical(laser, ceilingLaser, cfg.laserCurveMode);
+        DynamicLutSolver.Result lutRes = (cal != null) ? cal.compensation(laser)
+                : solveLut(appliedL, subtitleCapBlend, dynIris, isHdr, hdrType, cfg,
+                        antiClipKneeShift, antiClipDtmHiDelta);
 
         StepResult out = new StepResult();
         out.targetLaser = laser;

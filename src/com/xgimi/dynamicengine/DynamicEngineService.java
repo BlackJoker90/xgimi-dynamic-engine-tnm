@@ -1473,7 +1473,7 @@ public final class DynamicEngineService extends Service {
             boolean hasDtmShape = (activeProf == ConfigStore.PROFILE_HDR10 && cfg.hdr10UseNativeDtm
                     && (cfg.hdr10NativeDtmMidtonePct != 0 || cfg.hdr10NativeDtmHighlightPct != 0));
             if (!bypassNow && !fftbTookOwnership && !fftbEngine.isLaserBlanked()
-                    && cfg.lutCompEnabled(activeProf)
+                    && cfg.lutCompEnabled(activeProf) && inactive != null
                     && (cfg.lowEndLutLiftPct(activeProf) != 0 || hasDtmShape)) {
                 boolean effDynHdr = XgimiHardwareBridge.isDynamicHdrFormat(hdrType)
                         || (activeProf == ConfigStore.PROFILE_HDR10 && cfg.hdr10UseNativeDtm);

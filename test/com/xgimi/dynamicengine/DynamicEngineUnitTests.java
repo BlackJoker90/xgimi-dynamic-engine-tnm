@@ -60,6 +60,7 @@ public final class DynamicEngineUnitTests {
         testCalibrationParse();
         testCalibrationCompensation();
         testCalibrationStorage();
+        testReferenceDimming();
         testSeparateSpeeds();
         testAdvanceBetweenFrames();
         testOutputPump();
@@ -1237,6 +1238,70 @@ public final class DynamicEngineUnitTests {
         } finally {
             server.stop();
         }
+    }
+
+    private static FrameMetrics peakFrame(double peakPct, double apl) {
+        FrameMetrics m = makeMetrics(apl, peakPct / 2, peakPct * 0.8, peakPct * 0.9, 0.5, false);
+        m.p995PeakRgbPct = peakPct;
+        m.maxRgb = (int) Math.round(peakPct * 2.55);
+        return m;
+    }
+
+    private static void testReferenceDimming() {
+        LaserCalibration cal = LaserCalibration.parse(calibrationText(2.4, CAL_LEVELS, CAL_LIGHT));
+        ConfigStore.Settings cfg = new ConfigStore.Settings();
+        cfg.laserCalibration = calibrationText(2.4, CAL_LEVELS, CAL_LIGHT);
+
+        boolean exact = true;
+        for (double peak : new double[] {45, 60, 75, 89}) {
+            // Very different brightness around the same peak: only the peak decides
+            for (double apl : new double[] {0.5, 30.0}) {
+                JointLaserGammaEngine.StepResult r = new JointLaserGammaEngine()
+                        .step(peakFrame(peak, apl), 1000L, false, 300, cfg);
+                double need = Math.pow(peak / 100.0 / 0.90, 2.4);
+                double out = r.lutResult.rgb[1][(int) Math.round(peak * 2.55)] / 4095.0;
+                exact &= r.appliedOpticalRatio >= need - 1e-9 && cal.ratio(r.targetLaser - 1) < need
+                        && out <= 0.902
+                        && Arrays.equals(r.lutResult.rgb[0], cal.compensation(r.targetLaser).rgb[0]);
+            }
+        }
+        check("With a calibration the laser is the lowest that keeps the 99.5 % peak below the knee", exact);
+        check("A full-range peak stays at the ceiling",
+                new JointLaserGammaEngine().step(peakFrame(100, 1.0), 1000L, false, 300, cfg).targetLaser == 300);
+        cfg.sdrDimmingFloor = 3;
+        check("A black frame never goes below the lowest measurement",
+                new JointLaserGammaEngine().step(peakFrame(0, 0.0), 1000L, false, 300, cfg).targetLaser == 25);
+        cfg.sdrDimmingFloor = 60;
+        check("A black frame stops at a higher configured floor",
+                new JointLaserGammaEngine().step(peakFrame(0, 0.0), 1000L, false, 300, cfg).targetLaser == 60);
+        cfg.sdrDimmingFloor = 25;
+
+        JointLaserGammaEngine engine = new JointLaserGammaEngine();
+        engine.step(peakFrame(100, 40.0), 1000L, false, 300, cfg);
+        boolean matched = true;
+        int frames = 0, lowest = 300;
+        long now = 1000L;
+        for (int i = 0; i < 400; i++) {
+            now += 40L;
+            JointLaserGammaEngine.StepResult r = engine.step(peakFrame(30, 1.0), now, false, 300, cfg);
+            JointLaserGammaEngine.StepResult between = engine.advance(now + 20L);
+            for (JointLaserGammaEngine.StepResult f : new JointLaserGammaEngine.StepResult[] {r, between}) {
+                if (f == null) continue;
+                frames++;
+                lowest = Math.min(lowest, f.targetLaser);
+                char[][] want = cal.compensation(f.targetLaser).rgb;
+                for (int c = 0; c < 3; c++) matched &= Arrays.equals(want[c], f.lutResult.rgb[c]);
+            }
+        }
+        check("Every frame of a ramp carries the LUT of its own laser level",
+                matched && frames > 400 && lowest < 100);
+
+        JointLaserGammaEngine.StepResult hdr = new JointLaserGammaEngine()
+                .step(peakFrame(40, 1.0), 1000L, true, 300, cfg);
+        JointLaserGammaEngine.StepResult plain = new JointLaserGammaEngine()
+                .step(peakFrame(40, 1.0), 1000L, true, 300, new ConfigStore.Settings());
+        check("HDR ignores the calibration",
+                hdr.targetLaser == plain.targetLaser && Arrays.equals(hdr.lutResult.lut, plain.lutResult.lut));
     }
 
     private static void testSignalState() {
