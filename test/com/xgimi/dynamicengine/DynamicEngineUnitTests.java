@@ -54,6 +54,7 @@ public final class DynamicEngineUnitTests {
         testStaticHoldWaitsForTarget();
         testSubtitleCapEases();
         testSignalState();
+        testLaserCeiling();
         testSeparateSpeeds();
         testAdvanceBetweenFrames();
         testOutputPump();
@@ -980,6 +981,31 @@ public final class DynamicEngineUnitTests {
         check("Subtitle gain cap still reaches 1.85x and fully releases", afterSub < 1.86 && prev > 2.75);
     }
 
+    /** The firmware reports about 1.15x the applied level; that must never move the ceiling. */
+    private static void testLaserCeiling() {
+        for (int step : new int[] {10, 3, -1}) {
+            int ceiling = step > 0 ? step * 100 : 1000;
+            boolean steady = true;
+            int current = ceiling;
+            for (int poll = 0; poll < 50; poll++) {
+                int applied = (poll % 2 == 0) ? current : Math.max(3, current / 12);
+                int[] info = { (int) Math.round(applied * 1.15), 1000, step };
+                current = SignalState.ceiling(info, 1000, current, true);
+                steady &= current == ceiling;
+            }
+            check("Laser ceiling " + ceiling + " (slider step " + step + ") survives 1.15x readbacks", steady);
+        }
+        check("Slider 3 -> 5 moves the ceiling to 500, also while dimmed to 25",
+                SignalState.ceiling(new int[] {29, 1000, 5}, 1000, 300, true) == 500);
+        check("Slider step is capped by the hardware maximum",
+                SignalState.ceiling(new int[] {700, 700, 10}, 700, 300, true) == 700);
+        check("Without a slider step the readback counts until the engine has written",
+                SignalState.ceiling(new int[] {420, 1000, 0}, 1000, 1000, false) == 420
+                        && SignalState.ceiling(new int[] {420, 1000, 0}, 1000, 300, true) == 300);
+        check("Unreadable laser state keeps the previous ceiling",
+                SignalState.ceiling(null, 1000, 300, false) == 300);
+    }
+
     private static void testSignalState() {
         SignalState s = new SignalState(true);
         check("One wrong or failed HDR read does not switch profiles",
@@ -992,14 +1018,6 @@ public final class DynamicEngineUnitTests {
         for (int i = 0; i < 10; i++) hdr = lost.update(SignalState.UNKNOWN);
         check("Persistent read failure falls back to SDR", !hdr);
 
-        check("Engine's own dimmed level never becomes the ceiling",
-                SignalState.ceilingAfterSwitch(new int[] {300, 1000, 10}, 1000, 2, 2, 10, 300, 1000) == 1000);
-        check("A level set by the firmware is used as the ceiling",
-                SignalState.ceilingAfterSwitch(new int[] {700, 1000, 7}, 1000, 2, 2, 10, 300, 1000) == 700);
-        check("Changed brightness step is used when the level is only ours",
-                SignalState.ceilingAfterSwitch(new int[] {300, 1000, 6}, 1000, 2, 2, 10, 300, 1000) == 600);
-        check("Unreadable level keeps the previous ceiling",
-                SignalState.ceilingAfterSwitch(null, 1000, 2, 2, 10, 300, 800) == 800);
     }
 
     /** Ticks (40 ms each) until the laser is within 5% of its target, without a detected cut. */

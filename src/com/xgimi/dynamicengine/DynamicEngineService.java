@@ -798,8 +798,6 @@ public final class DynamicEngineService extends Service {
         int hdrState;
         int[] lumens;       // null when skipped or unreadable
         int lumensMode;
-        int appliedBefore;  // Engine level just before and after the lumens read, since a ramp may be running
-        int appliedAfter;
         int hdrType;
         int pictureMode;
         int hdrDyTone;
@@ -809,10 +807,6 @@ public final class DynamicEngineService extends Service {
         int dvTmaxGain = -1;
         int dvPicMode = -1;
         int[] hwRgb;
-
-        int laserDelta() {
-            return Math.min(Math.abs(lumens[0] - appliedBefore), Math.abs(lumens[0] - appliedAfter));
-        }
     }
 
     private final class StatusPoller extends Thread {
@@ -851,9 +845,7 @@ public final class DynamicEngineService extends Service {
                     // The lumens read shares a lock with laser writes, so do it less often during ramps
                     if (!rampActive || nowMs - lastLumensMs >= 2000L) {
                         lastLumensMs = nowMs;
-                        s.appliedBefore = lastAppliedLaser;
                         s.lumens = hw.refreshDisplayBounds();
-                        s.appliedAfter = lastAppliedLaser;
                     }
                     s.lumensMode = hw.getRawDlpLumensMode();
                     s.hdrType = hw.getHdrType();
@@ -932,7 +924,14 @@ public final class DynamicEngineService extends Service {
             int[] initInfo = bridge.refreshDisplayBounds();
             trackedLumensMode = bridge.getRawDlpLumensMode();
             trackedSysLvl = (initInfo != null) ? initInfo[2] : -1;
-            baselineCeilingLaser = resolveStartupCeilingLaser(initInfo, trackedLumensMode, trackedSysLvl);
+            // A session that never restored the laser may have left it dimmed: keep its ceiling
+            boolean dirty = configStore.isHardwareSessionDirty()
+                    && trackedLumensMode == configStore.getSavedLumensMode()
+                    && trackedSysLvl == configStore.getSavedSysLevel();
+            int previous = dirty ? configStore.getSavedCeilingLaser(bridge.getMaxLaser())
+                    : (lastEngineLaser > 0 ? baselineCeilingLaser : bridge.getMaxLaser());
+            baselineCeilingLaser = SignalState.ceiling(
+                    initInfo, bridge.getMaxLaser(), previous, dirty || lastEngineLaser > 0);
             configStore.markHardwareSessionActive(baselineCeilingLaser, trackedLumensMode, trackedSysLvl);
         }
 
@@ -946,7 +945,6 @@ public final class DynamicEngineService extends Service {
         }
 
         lastAppliedLaser = -1;
-        lastEngineLaser = -1;
         hasAppliedLut = false;
         laserGateNeedsOpenRetry = false;
         setInverseLut(null);
@@ -1020,7 +1018,6 @@ public final class DynamicEngineService extends Service {
         long lastReconnectMs = 0L;
         long lastVssRetryMs = 0L;
         int consecutiveCaptureFailures = 0;
-        int externalOverrideStreak = 0;
         boolean activeRamp = false;
 
         long lastSeenConfigRev = CONFIG_REVISION;
@@ -1081,9 +1078,8 @@ public final class DynamicEngineService extends Service {
                         int[] hdrInfo = bridge.refreshDisplayBounds();
                         int switchedMode = bridge.getRawDlpLumensMode();
                         if (!keepStock) {
-                            baselineCeilingLaser = SignalState.ceilingAfterSwitch(
-                                    hdrInfo, bridge.getMaxLaser(), switchedMode,
-                                    trackedLumensMode, trackedSysLvl, lastEngineLaser, baselineCeilingLaser);
+                            baselineCeilingLaser = SignalState.ceiling(
+                                    hdrInfo, bridge.getMaxLaser(), baselineCeilingLaser, lastEngineLaser > 0);
                         }
                         trackedLumensMode = switchedMode;
                         if (hdrInfo != null) trackedSysLvl = hdrInfo[2];
@@ -1095,34 +1091,19 @@ public final class DynamicEngineService extends Service {
                         baselineGammaWasHdr = nowHdr;
                         hdrDyTone = bridge.getHdrDyToneStatus();
                     }
-                    externalOverrideStreak = 0;
                     prevHdr = nowHdr;
                 } else if (!bypassActive && st.lumens != null) {
                     // Track user brightness / Eco mode / Eye-Protection changes dynamically
-                    if (fftbEngine.isOwningLaser()) {
-                        externalOverrideStreak = 0;
-                    }
-                    if (st.lumens[0] >= 100) {
-                        boolean known = st.appliedBefore > 0 && st.appliedAfter > 0;
-                        boolean modeOrSliderChanged = (st.lumensMode != trackedLumensMode)
-                                || (st.lumens[2] != trackedSysLvl);
-                        boolean externalDelta = !fftbEngine.isOwningLaser() && known && st.laserDelta() >= 40;
-                        externalOverrideStreak = externalDelta ? externalOverrideStreak + 1 : 0;
-                        if (modeOrSliderChanged || externalOverrideStreak >= 2) {
-                            trackedLumensMode = st.lumensMode;
-                            trackedSysLvl = st.lumens[2];
-                            if (modeOrSliderChanged
-                                    && st.lumens[2] >= 1 && st.lumens[2] <= 10
-                                    && known && st.laserDelta() < 40) {
-                                baselineCeilingLaser = Math.min(bridge.getMaxLaser(), st.lumens[2] * 100);
-                            } else {
-                                baselineCeilingLaser = resolveCleanCeilingLaser(st.lumens);
-                            }
-                            output.runExclusive(() -> lastAppliedLaser = -1);
-                            externalOverrideStreak = 0;
-                            configStore.markHardwareSessionActive(
-                                    baselineCeilingLaser, trackedLumensMode, trackedSysLvl);
-                        }
+                    int ceiling = SignalState.ceiling(
+                            st.lumens, bridge.getMaxLaser(), baselineCeilingLaser, lastEngineLaser > 0);
+                    if (ceiling != baselineCeilingLaser || st.lumensMode != trackedLumensMode
+                            || st.lumens[2] != trackedSysLvl) {
+                        trackedLumensMode = st.lumensMode;
+                        trackedSysLvl = st.lumens[2];
+                        baselineCeilingLaser = ceiling;
+                        output.runExclusive(() -> lastAppliedLaser = -1); // A mode change may have moved the DAC
+                        configStore.markHardwareSessionActive(
+                                baselineCeilingLaser, trackedLumensMode, trackedSysLvl);
                     }
                 }
                 hdrType = st.hdrType;
@@ -1530,30 +1511,6 @@ public final class DynamicEngineService extends Service {
         return curType;
     }
 
-    private int resolveStartupCeilingLaser(int[] info, int curMode, int curSysLvl) {
-        int cleanRead = resolveCleanCeilingLaser(info);
-        if (configStore.isHardwareSessionDirty()
-                && curMode == configStore.getSavedLumensMode()
-                && curSysLvl == configStore.getSavedSysLevel()) {
-            return Math.min(bridge.getMaxLaser(),
-                    Math.max(cleanRead, configStore.getSavedCeilingLaser(cleanRead)));
-        }
-        return cleanRead;
-    }
-
-    private int resolveCleanCeilingLaser(int[] info) {
-        int maxL = bridge.getMaxLaser();
-        if (info != null) {
-            if (info[1] >= 100) {
-                maxL = Math.min(XgimiHardwareBridge.FINE_MAX_LASER, info[1]);
-            }
-            if (info[0] >= 100) {
-                return Math.min(maxL, info[0]);
-            }
-        }
-        return maxL;
-    }
-
     /** OutputPump sink; runs on the output thread. */
     private void writeFrame(OutputPump.Frame f) {
         commitLutAndLaserOrdered(f.lut, f.laser);
@@ -1627,7 +1584,10 @@ public final class DynamicEngineService extends Service {
             }
             if (bridge.isDisplayReady()) {
                 ensureLaserGateOpen();
-                bridge.setLaserLevel(baselineCeilingLaser);
+                // Only undo our own dimming; a service that never ran must not push its default level
+                if (lastEngineLaser > 0 && bridge.setLaserLevel(baselineCeilingLaser)) {
+                    lastEngineLaser = baselineCeilingLaser;
+                }
             }
             if (bridge.isLutReady() || bridge.isTvReady()) {
                 bridge.restoreIdentityLutAndGamma(baselineGammaLevel, baselineGammaWasHdr);

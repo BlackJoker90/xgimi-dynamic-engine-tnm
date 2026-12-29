@@ -2,7 +2,7 @@ package com.xgimi.dynamicengine;
 
 /**
  * SDR/HDR signal tracking that ignores failed or one-off reads, plus the rule for choosing
- * the laser ceiling after a signal switch. Pure Java so it can be unit tested.
+ * the laser ceiling. Pure Java so it can be unit tested.
  */
 final class SignalState {
     static final int UNKNOWN = -1;
@@ -11,7 +11,6 @@ final class SignalState {
 
     private static final int CONFIRM_READS = 2;
     private static final int MAX_UNKNOWN_READS = 6;
-    private static final int OWN_LEVEL_TOLERANCE = 40;
 
     private boolean hdr;
     private int differingReads;
@@ -44,19 +43,17 @@ final class SignalState {
     }
 
     /**
-     * Picks the ceiling after a signal switch. The level read back may just be the engine's own
-     * dimmed level, which must never become the new maximum.
+     * The laser ceiling. The brightness slider is authoritative. The level read back is about 1.15x
+     * the applied level, so it only counts when there is no slider step and the engine has not
+     * written a level yet.
      *
-     * @param info {current level, max level, system brightness step} or null if unreadable
+     * @param info {current level, max level, slider step 1..10} or null if unreadable
      */
-    static int ceilingAfterSwitch(int[] info, int maxLaser, int mode, int prevMode, int prevSysLvl,
-                                  int lastEngineLaser, int prevCeiling) {
-        if (info == null) return Math.min(maxLaser, prevCeiling);
-        boolean ownLevel = lastEngineLaser > 0
-                && Math.abs(info[0] - lastEngineLaser) < OWN_LEVEL_TOLERANCE;
-        if (info[0] >= 100 && !ownLevel) return Math.min(maxLaser, info[0]);
-        boolean userLevelChanged = mode != prevMode || info[2] != prevSysLvl;
-        if (userLevelChanged && info[2] >= 1 && info[2] <= 10) return Math.min(maxLaser, info[2] * 100);
+    static int ceiling(int[] info, int maxLaser, int prevCeiling, boolean engineWrote) {
+        if (info != null) {
+            if (info[2] >= 1 && info[2] <= 10) return Math.min(maxLaser, info[2] * 100);
+            if (!engineWrote && info[0] >= 100) return Math.min(maxLaser, info[0]);
+        }
         return Math.min(maxLaser, prevCeiling);
     }
 }
