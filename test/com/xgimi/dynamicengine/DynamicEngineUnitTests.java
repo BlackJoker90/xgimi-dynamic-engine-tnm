@@ -1624,11 +1624,11 @@ public final class DynamicEngineUnitTests {
                 String baseUrl = "http://127.0.0.1:" + server.getPort();
 
                 HttpResp html = httpCall(baseUrl, "GET", "/", null, null);
-                check("Web UI GET / returns 200 HTML with v1.11.0 screen baseline, 3-slot presets, Glossary & Advanced drawer",
+                check("Web UI GET / returns 200 HTML with the screen baseline, 3-slot presets, Glossary & Advanced drawer",
                         html.code == 200
                                 && html.body.contains("XGIMI Titan Noir Dynamic Engine")
                                 && html.body.contains("Enter your Web Remote PIN")
-                                && html.body.contains("v1.11.0")
+                                && html.body.contains("v" + WebControlServer.VERSION)
                                 && html.body.contains("screenSizeSlider")
                                 && html.body.contains("screenGainSlider")
                                 && html.body.contains("3,481 lm")
@@ -1683,10 +1683,10 @@ public final class DynamicEngineUnitTests {
                 check("Web UI unauth /api/status returns 401", unauth.code == 401);
 
                 HttpResp authPre = httpCall(baseUrl, "GET", "/api/auth", null, null);
-                check("Web UI /api/auth unauthenticated=false v1.11.0",
+                check("Web UI /api/auth unauthenticated=false with the version",
                         authPre.code == 200
                                 && authPre.body.contains("\"authenticated\":false")
-                                && authPre.body.contains("\"version\":\"1.11.0\""));
+                                && authPre.body.contains("\"version\":\"" + WebControlServer.VERSION + "\""));
 
                 HttpResp loginOk = httpCall(baseUrl, "POST", "/api/login", "{\"pin\":\"482915\"}", null);
                 check("Web UI valid PIN login returns 200 + HttpOnly SameSite cookie",
@@ -3188,7 +3188,7 @@ public final class DynamicEngineUnitTests {
                                 && icon.code == 200 && icon.body.contains("<svg")
                                 && disc.code == 200
                                 && disc.body.contains("\"app\":\"XgimiDynamicEngine\"")
-                                && disc.body.contains("\"version\":\"1.11.0\"")
+                                && disc.body.contains("\"version\":\"" + WebControlServer.VERSION + "\"")
                                 && !disc.body.contains("2468"));
 
                 int optCode = 0;

@@ -49,6 +49,7 @@ public final class WebControlServer {
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
     }
 
+    static final String VERSION = "1.11.0-tnm.1";
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -263,7 +264,7 @@ public final class WebControlServer {
             }
             if ("GET".equals(method) && "/api/discover".equals(path)) {
                 sendJson(out, 200,
-                        "{\"app\":\"XgimiDynamicEngine\",\"device\":\"XGIMI Titan Noir\",\"version\":\"1.11.0\",\"port\":"
+                        "{\"app\":\"XgimiDynamicEngine\",\"device\":\"XGIMI Titan Noir\",\"version\":\"" + VERSION + "\",\"port\":"
                                 + getPort() + ",\"pinRequired\":" + isPinRequired() + "}",
                         null);
                 return;
@@ -271,7 +272,7 @@ public final class WebControlServer {
             if ("GET".equals(method) && "/api/auth".equals(path)) {
                 boolean pinOn = isPinRequired();
                 boolean authed = !pinOn || isSessionValid(sid);
-                sendJson(out, 200, "{\"authenticated\":" + authed + ",\"pinEnabled\":" + pinOn + ",\"version\":\"1.11.0\"}", null);
+                sendJson(out, 200, "{\"authenticated\":" + authed + ",\"pinEnabled\":" + pinOn + ",\"version\":\"" + VERSION + "\"}", null);
                 return;
             }
             if ("POST".equals(method) && "/api/login".equals(path)) {
@@ -933,7 +934,7 @@ public final class WebControlServer {
         if (s == null) s = new ConfigStore.Settings();
         if (t == null) t = new DynamicEngineService.TelemetrySnapshot();
         StringBuilder sb = new StringBuilder(5600);
-        sb.append("{\"version\":\"1.11.0\",\"bypass\":").append(bypassActive).append(",\"settings\":{");
+        sb.append("{\"version\":\"").append(VERSION).append("\",\"bypass\":").append(bypassActive).append(",\"settings\":{");
         sb.append("\"enabled\":").append(s.enabled);
         sb.append(",\"bypass\":").append(bypassActive);
         sb.append(",\"webUiPinEnabled\":").append(s.isWebPinActive());
@@ -1297,7 +1298,7 @@ public final class WebControlServer {
             "<body>\n" +
             "<div class=\"wrap\">\n" +
             "  <div class=\"hdr\">\n" +
-            "    <div><div class=\"title\">XGIMI Titan Noir Dynamic Engine</div><div class=\"sub\">v1.11.0 &bull; Screen-Calibrated HDR10 / SDR Remote</div></div>\n" +
+            "    <div><div class=\"title\">XGIMI Titan Noir Dynamic Engine</div><div class=\"sub\">v" + VERSION + " &bull; Screen-Calibrated HDR10 / SDR Remote</div></div>\n" +
             "    <button id=\"btnLogout\" class=\"hidden\" style=\"flex:0 0 auto;padding:7px 12px;font-size:12px;\">Lock</button>\n" +
             "  </div>\n" +
             "";

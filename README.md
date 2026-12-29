@@ -1,177 +1,50 @@
-# XGIMI Dynamic Engine (`v1.11.0`) — XGIMI Titan Noir
+# XgimiDynamicEngine, private Titan Noir build
 
-Real-time **fine RAM-only laser dimming (`3..1000`)**, **256-point 12-bit hardware Dynamic Gamma LUT (`0..4095`)**, **immediate Fade-to-Black (FFTB) laser blackout**, **4 independent picture profiles (`SDR`, `HDR10`, `HDR10+`, `Dolby Vision`)**, **native Dolby Vision DM4 screen-size/gain sync**, and a **LAN Web Remote with Live Histogram & Luma Waveform Video and Interactive EOTF/Gamma Graph** for the **XGIMI Titan Noir** (`H0063` / MediaTek MT9655 / Android 14).
+A private build of [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine) v1.11.0 by lawguyman
+(MIT, see `LICENSE`) for one setup: XGIMI Titan Noir Max, iris f/4, laser step 3 (ceiling 300 of 1000), a madVR
+Envy sending SDR gamma 2.4 through a calibrated 3D LUT, native DBLE off. The aim is that dimming the laser never
+moves the picture away from the calibrated state.
 
-- **100% RAM-only hardware writes** — zero flash/NVRAM wear (`bSave=false` laser writes and pure RAM `disp_set_gamma_curve` 256-pt LUT writes). Disabling, bypassing, or uninstalling restores 100% factory laser and neutral identity LUT.
-- **No Shizuku or root required** — runs natively as a foreground Android service and survives reboots cleanly.
-- **One-click Windows installer & uninstaller included** (`Install.bat` / `Uninstall.bat`).
+## What differs from upstream
 
----
+- **Laser ceiling** comes from the brightness slider. The firmware reads back about 1.15x the applied level,
+  which upstream takes for a user change.
+- **Calibration** of the laser: measured white per laser level. With it, SDR dims only as far as 99.5 % of the
+  pixels keep their exact light, and each level gets its own R, G and B curve. It applies when its highest level
+  equals the current laser ceiling. Without it, dimming behaves as upstream.
+- **`/messen`** on the web remote: hold the laser at a level (raw or corrected) and paste the measurements.
+- Removed: the in-app updater, the low-laser RGB trim, the Windows scripts, and the write of the Dolby Vision
+  Tmax setting at engine start.
 
-## What's New (`v1.11.0`)
+## Calibration text
 
-- **Independent Screen Size & Gain per Mode (`SDR`, `HDR10`, `HDR10+`, `Dolby Vision`):** Each picture mode now stores its own independent Screen Size (`100"`–`200"`) and Screen Gain (`0.60`–`1.50`), recalculating only that mode's dimming baseline and peak nits without touching the other 3 modes (existing installs automatically migrate their current values into all 4 modes). Dolby Vision's Screen Size & Gain syncs exclusively to native DM4 `Tmax`, and **Screen Size & Gain Calibration** under **Advanced & Diagnostics** now includes a 4-mode quick switcher synced to the Picture Profile tabs.
-- **Tests:** `280/280` desktop unit tests passing; APK signature verified.
-
-## What's New (`v1.10.0`)
-
-- **HDR Anti-Clip Toggle (`HDR10`, `HDR10+`, `Dolby Vision`):** Added a clean-room Anti-Clip toggle (`hdrAntiClipEnabled`, default `OFF`) beneath Highlight Knee on HDR tabs (hidden on `SDR`). Uses a top-1% CDF geometric elbow (`0.3%–0.5%` area gate, `5×–10×` context ratio gate, `4,000-nit` cap) to detect tiny un-tonemappable specular outliers, pairs it with FALL-scaled dynamic target peak + `noComprLimit` protection, and applies automatic highlight roll-off assist in both `XGIMI Native DTM` and `Engine DTM` / `ST.2084 Track`.
-- **Tests:** `275/275` desktop unit tests passing; live-verified on XGIMI Titan Noir (`192.168.7.212`).
-
-## What's New (`v1.9.0`)
-
-- **Smarter Scene Detection & Mid-Scene Stability:** Added APL-warped luma histogram distance (`min(raw, warped)`), motion-baseline impulse gating, and low-spatial veto to prevent uniform exposure/brightness shifts from triggering false hard cuts; mid-scene darkening hold delay (`Low: 2.2 s`, `Medium: 1.8 s`, `High: 1.0 s`, bypassed immediately on confirmed dark cuts); APL-similarity cut suppression for shot-reverse-shot dialogue; fade-in upward-only ratchet when emerging from near-black; and `flickerRisk` mid-scene brightening throttle (with real-time decay in frame-interpolated `advance()`).
-- **Dynamic Contrast Upgrades:** Subtitle-resistant 2.39:1 letterbox detection (centered subtitles inside bottom bars no longer drop the crop), symmetric 4:3 pillarbox exclusion, aspect-ratio crop-change false-cut guard, and FALL-weighted `avgHighlights` specular capping (prevents tiny 1% bright glints from dragging dark-scene laser up while preserving Peak-RGB chroma headroom).
-- **Tests:** `266/266` desktop unit tests passing; live-verified on XGIMI Titan Noir (`192.168.7.212`).
-
-## What's New (`v1.8.0`)
-
-- **Smoother, More Gradual Transitions:** Calmer `Low` / `Medium` / `High` speed profiles (e.g., Medium `cutCapUp: 3.00 → 1.65`, `steadyTauUp: 300 → 500 ms`, `steadyTauDown: 950 → 1550 ms`), C1 velocity-smoothed slew with raised-cosine cut ease-in/taper-out, 900 ms inter-cut cooldown, C1 ceiling shoulder above `norm = 0.78`, 5-frame demand pre-filter (3-frame median normally, 5-frame trimmed mean during high flicker), and wider steady reversal damping.
-- **Smarter Scene-Change Detection:** Ported `DissolveDetector` (`0.5–2.6 s` linear cross-fades & fades), added shift-tolerant spatial correlation (`dx ∈ [-2..2], dy ∈ [-1..1]`) to reject camera pans/tilts, stricter combined spatial + chroma + block-area hard-cut gating, multi-frame flash return-to-scene rejection, stable-frame cut confirmation, and a live **`[DIS]`** indicator alongside **`[CUT]`** in the TV HUD, Quick-Tune Overlay, TV App, and Web Remote scopes/timeline.
-- **In-App GitHub Updates & Version Manager:** Added under **Advanced & Diagnostics** — checks GitHub Releases directly from the projector, verifies APK package name & signing certificate SHA-256, supports 1-tap `PackageInstaller` upgrades/reinstalls, and lets you browse any published version (with guided **Save `.apk1` to Projector Downloads** + **Uninstall Current** for downgrades). `Install-XgimiTitanNoir.ps1` now pre-grants `REQUEST_INSTALL_PACKAGES` on fresh installs.
-- **Usability & Automation Upgrades:**
-  - **HDR10 Tone Mapping in HDR10 Presets:** Saves, recalls, matches, and backs up `Engine DTM vs XGIMI Native DTM`, `ST.2084 Track`, `Midtone Anchor`, and `Highlight Roll-off` inside HDR10 preset slots.
-  - **Auto-Iris per Format (optional):** Remembers a preferred iris F-stop per signal format (`SDR`, `HDR10`, `HDR10+`, `Dolby Vision`) and automatically moves the motorized iris when the input signal switches.
-  - **Unified TV App & Overlay Presets:** The TV app and remote-hotkey overlay now cycle your saved Web Remote `ProfilePresets` (including iris & HDR10 DTM) for the active format.
-  - **Decluttered Web Remote + Sticky Bar:** Moved Screen Size & Gain into **Advanced & Diagnostics**, removed the duplicate Iris F-stop grid, compacted the PIN Lock row when OFF, added a fixed bottom `Signal • Laser • A/B` bar, and fixed Stock A/B HUD labels for Dolby Vision and HDR10+.
-  - **PWA & Companion Phone App API:** Added `/manifest.webmanifest` + `/icon.svg` for standalone Home Screen launching, plus CORS + `OPTIONS` preflight, Bearer token auth (`POST /api/login`), unauthenticated `/api/discover`, and `_xgimi-dyn._tcp.` mDNS (`NsdManager`) registration.
-
-## What's New (`v1.7.0`)
-
-- **HDR10 Tone Mapping Choice (`Engine DTM` vs `XGIMI Native DTM`), Exact H0063 `ST.2084 Track (0–717n)`, & 2× Native DTM Highlight/Midtone Sliders:** On the `HDR10` tab, choose between **Engine DTM (Our Shoulder)** (with **Stock H0063 Curve** or **ST.2084 Track (`0–717n`)**, inverting H0063's exact 256-entry `HDR.ini` TMO table with live EOTF graph) and **XGIMI Native DTM** (`HW DTM ON/OFF`), which uses a gentler adaptive knee (`+0.08`, capped `<= 0.90`) and exposes doubled `2×` range **Midtone Anchor** and strictly monotonic Möbius **Highlight Roll-off (`51%–100%`)** sliders (`-20..+20`) to tame high-nit clipping without distorting shadows or midtones.
-- **4 Independent Picture Profiles (`SDR` / `HDR10` / `HDR10+` / `Dolby Vision`) + Native Dolby Vision DM4 Sync:** Dedicated tabs keep Look, Constant/Dynamic Toe, Adaptive/Manual Knee, LUT Compensation, and 3 Iris-aware Presets completely independent per signal format. Automatically syncs **Screen Size & Gain** straight into Dolby Vision's DM4 `Tmax` tone mapper (`IGmTvManager` TX 73–77), adds a **Dolby Vision Picture Mode** switcher (`Bright` / `Dark (Soft)` / `Custom`), and uses a gentler adaptive knee for dynamic HDR (`HDR10+` / `Dolby Vision`) so highlights aren't double-compressed.
-- **Photometric Screen Size + Gain + Iris Baseline:** Configure **Screen Size (`100"`–`200"`)**, **Screen Gain (`0.60`–`1.50`)**, and **Projector Iris** using measured Titan Noir ISO lumens (`f/2.0: 3,481 lm`, `f/3.0: 3,008 lm`, `Dynamic Iris: 2,900 lm`, `f/4.0: 2,620 lm`, `f/5.5: 1,830 lm`, `f/7.0: 811 lm`) in the **General** tab. Physical motorized iris control (`IGmTvManager` TX 199/200) moves the projector's iris ring directly and two-way syncs with projector Settings.
-- **H0063 Calibrated Optical Curve (`33.4%..100%`):** Matched `DynamicLutSolver.laserToOptical()` directly to the Titan Noir Max's real optical dimming range from `H0063/whitebalance/tempcoeff.json` + live RGB DAC sweep, keeping `L × G = 1.00` physically invariant in dark SDR/HDR10 scenes instead of over-boosting with `8×` gain.
-- **Dedicated Presets (3 Slots per Profile, 12 Total) + Constant/Dynamic Toe + Reordered Web Remote & Optional PIN:** Save/rename 3 presets each for `SDR`, `HDR10`, `HDR10+`, and `Dolby Vision` (each storing Iris F-stop, Look, Toe Mode & Level, and Highlight Knee), toggle **Shadow Toe** between **Constant** and **Dynamic (Dark Scenes)**, and enjoy **no PIN by default** with an optional **4–8 digit custom PIN Lock** card at the top of the page. Web Remote order: **Engine ON/OFF + A/B + Display & Reset** → **Web Remote PIN Lock** → **Setup & Tools** (defaults to `General` Screen Size/Gain/Iris) → **Picture Profiles** (with `Auto-Follow`) → **Fade-to-Black (FFTB) & Subtitles** → collapsed **Advanced & Diagnostics**.
-- **Guided First-Time Titan Noir Installer (`SystemUITuner.apk1`):** `Install.bat` now auto-downloads Android Platform-Tools (ADB) if missing, downloads `SystemUITuner_362-release.apk` renamed to **`SystemUITuner.apk1`** (since XGIMI's file manager won't open `.apk`), copies it to your FAT32/exFAT USB stick, guides enabling Network ADB on port `5555`, then installs the app and grants all overlay/Android 14 Accessibility permissions automatically.
-
-## What's New (`v1.6.2`)
-
-- **Progressive-disclosure Web Remote UI:** Starts with plain-English general status, **Engine ON/OFF**, **A/B App vs Stock**, and quick presets at the top; specific curve/FFTB/display options and advanced hardware calibration, EOTF/gamma graph, and live Histogram/Waveform scopes expand cleanly inside collapsible drawers.
-- **Glossary tab:** Added a searchable, plain-English **Glossary** tab explaining what every control does to the picture and when to adjust it.
-- **True App vs Stock A/B compare:** Switching to **Stock** restores factory laser/LUT and enables native **DBLE + HDR Dynamic Tone Mapping** (`IGmTvManager` TX 174) while pausing DBLE suppression and engine writes; switching back to **App** turns both **DBLE** and **Dynamic Tone Mapping** off and resumes dynamic control.
-
-## What's New (`v1.6.1`)
-
-- **Uninstaller PowerShell 5.1 fix:** Wrapped `am stopservice` and ADB shell probes in `Invoke-AdbIgnoreErr` in `Uninstall-XgimiTitanNoir.ps1` (and `Install-XgimiTitanNoir.ps1`) so stderr from an already-stopped or unexported service never aborts uninstall on Windows PowerShell 5.1.
-- **Dynamic ELF `VSSCapture` dependency staging:** Replaced the hardcoded 13-library list in `VssLumaCapture` with a pure-Java ELF32/ELF64 `DT_NEEDED` transitive walker across `/vendor`, `/odm`, `/system_ext`, `/system`, `/apex/com.android.vndk.*`, and `/apex/com.android.runtime/*/bionic` (skipping public NDK/system libraries), plus real `<clinit>` `dlopen` error capture and `ClassLoader` reset on `UnsatisfiedLinkError` so different Titan Noir firmware builds never fail silently with `No implementation found for nativeVssInit()`.
-
-## What's New (`v1.6.0`)
-
-- **Presets and backup:** save named presets in the Web Remote and switch them from the TV app or Quick-Tune panel. Download or restore a backup of all settings and presets (the PIN is never included).
-- **Separate Brighten and Dim speeds** replace the single Transition Speed. Existing installs keep their old speed for both.
-- **Smoother ramps:** laser/LUT writes and status polling run on their own threads, and ramps continue between captured frames. Timing: `adb shell dumpsys activity service com.xgimi.dynamicengine/.DynamicEngineService`
-
-## What's New (`v1.5.3`)
-
-- Brief black frames no longer cause a brightness dip: FFTB waits for 2 consecutive black captures, and aborted fades continue from their current level.
-- Static UI Hold waits until the laser has settled, so a still image after a cut finishes dimming.
-- The subtitle-only LUT gain cap eases in (0.4 s) and out (1.5 s) instead of switching in one frame.
-- SDR/HDR switches need a confirming read, and the engine's own dimmed level can no longer become the laser ceiling.
-- Unexpected engine errors restore laser and LUT before retrying, and boot recovery reopens the laser even if the TV/LUT services are late.
-
----
-
-## Key Features (`v1.5.2`)
-
-1. **Independent SDR & HDR10 Profiles (`Auto-Follow` by Live Signal)**
-   - **SDR Profile (Gamma `2.2`):** Switch between **`Gain + Knee`** (luminance-invariant `2.2` below the C1 rational highlight shoulder) and **`Dynamic Gamma`** (conventional pure power-law $x^{\gamma_{\text{dyn}}}$ with no highlight knee).
-   - **HDR10 Profile (SMPTE ST.2084 PQ):** Linearizes scenes using true **ST.2084 PQ nits** normalized to your calibrated **`Measured Peak Nits`** (`50..500`, default `170`).
-   - Separate per-signal presets for **Dimming Floor**, **Dimming Strength / Max Gain**, **256-pt LUT Comp**, **Highlight Knee (`Adaptive` / `Manual Input %`)**, and **Low-End LUT Brightness** (single transparent shadow-toe control — redundant `Shadow Detail Expansion` removed in `v1.5.2`).
-2. **Low-End LUT Brightness (`-20..+20`) & Adaptive / Manual Highlight Knee Sliders**
-   - **Shadow Toe (`-20..+20`):** Shapes very low input codes (`1%–15%` IRE) directly inside the 256-pt LUT while strictly pinning code `0 -> 0` (zero black-floor lift) and leaving midtones and highlights untouched.
-   - **Highlight Knee (`Adaptive` `55%–90%` / `Manual Input %` `25%–85%`):** Placed directly beneath the EOTF graph — **`Adaptive`** scales smoothly with laser headroom (displaying live `roll-off @ XX% input`), while **`Manual`** sets the X-axis roll-off % directly with automatic deep-dim safety clamping (`<= 0.92`). Dragging either slider bends the live EOTF curve at 60 fps; tap the numeric readout to reset.
-3. **Laser Diode Roll-Off & Low-Laser Per-Channel RGB Tint Trim**
-   - **Laser Curve Compensation (`Linear`, `Diode Soft`, `Diode Deep`):** Binary-search inversion corrects laser diode efficiency droop at low current levels so commanded light matches LUT gain.
-   - **Per-Channel RGB Trim (`-10%..+10%`, `Uniform` / `Shadow-Bias`):** White-point normalized independent R/G/B 256-pt LUTs (zero early `4095` clipping) faded smoothly below `250/1000` laser to neutralize low-current laser color shift.
-4. **Laser-First Anti-Flicker Commits, Brighten/Dim Speeds & Perceptual Scene Analysis (`VSSCapture` Pre-LUT)**
-   - **Laser-First Phase Alignment (`v1.5.2`):** Based on live MT5877 hardware timing (`setLaserLevel` blocks synchronously `~49 ms` while `setGammaLut256` takes `~7.8 ms`), always commits **laser first, LUT second** in both directions and defers the `~22 ms` brightness poll during active ramps to eliminate bright↔dark strobe flicker.
-   - **Brighten Speed and Dim Speed (each `Low (Smooth)` / `Medium` / `High (Fast)`):** Pairs bounded cut-window log-slew caps with a `200 ms` exit taper, a **3-frame median demand pre-filter**, and a **direction-reversal hold** to eliminate breathing/pumping on dissolves, pans, and rapid cuts.
-   - Pre-LUT capture (`MON_OUT` with `MAIN` fallback, post-LUT inverse 256-pt de-compensation fallback, and vendor-first native library staging including Android 14 `libdl_android.so`/`ld-android.so` deps) prevents LUT feedback loops, paired with Peak-RGB `max(R,G,B)` chroma headroom protection, BT.2020 HDR10 luma, 2-frame shot-cut confirmation, variance-adaptive firelight anti-pump, shadow-density fog guard, smart 16:9 bottom-band unmasking, subtitle-only black `<=3.0x` LUT gain cap, **Static UI Hold** (exempting pure/near-black frames so FFTB is uninterrupted), SDR ↔ HDR10 NVRAM gamma isolation, DRM/HDCP recovery, and crash-safe ceiling recovery.
-5. **Immediate FFTB (Full-Frame Total Blackout) + 40 Hz Fade Times + Instant A/B Bypass**
-   - Blanks laser to `0` nits with **4 selectable fade profiles**: **`Instant (0s)`**, **`Fast (0.5s)`**, **`Cinema (1.0s)`**, and **`Slow (2.0s)`** (smoothly ramping down on pure-black frames at 40 Hz), 4-phase interleaved `2x2` full-frame scan, instant wake on the 1st non-blank or subtitle pixel at `3/1000`, and a `1.5 s` stale-frame failsafe.
-   - **Instant A/B Bypass (`2x Mute`):** Instantly compares raw factory laser + flat LUT against processed output without tearing down `VSSCapture`.
-6. **3-Tab LAN Web App: Live Histogram / Waveform Video + Interactive EOTF/Gamma (`http://<PROJECTOR_IP>:8787`)**
-   - Organized into **`HDR10`**, **`SDR`**, and **`Global`** tabs (plus **`Auto-Follow`**) with 6-digit PIN auth (`MessageDigest.isEqual` constant-time verify, 5-strike 60 s lockout, `HttpOnly; SameSite=Strict` cookies).
-   - Toggle the live `~8 Hz` `<canvas>` scope between **`Histogram`** (64-bin teal Luma `Y`, amber Peak-RGB, live 65-pt LUT overlay, `APL/P90/P95/P99.5`) and DaVinci-style **`Waveform`** (`64×32` phosphor luma density, amber Peak-RGB max trace, horizontal `KNEE`/`APL`/`P99.5` lines) — both with **15 s timeline, Pause, Frame Scrub, and Record WebM**.
-   - **EOTF / Gamma Canvas:** Full `0%–100%` curve on HDR10 (3 views `EOTF/Gamma`, `0–20% Toe`, `Eff Gamma` on SDR) with live-bending Toe and Knee sliders and shaded delta.
-7. **Native DBLE Auto-Suppression Guard + Optional ANSI Optical Scatter Guard + Web PIN in Overlay**
-   - Monitors `xgimi.hardware.gmpf.IDisplayManager` `getDynamicBlackType` (`TX 174`) on engine startup, immediately after SDR ↔ HDR10 signal switches, and every 500 ms poll (`Block Native DBLE`, ON by default), automatically disabling native DBLE (`TX 172` with `0`, zero toast, zero steady-state writes) whenever projector firmware re-enables it across picture modes, HDMI inputs, or lumens resets.
-   - **Optional ANSI Optical Scatter Guard (`OFF` by default):** Models intra-scene optical scatter from your Iris preset (`f/2.0..f/7.0` or `Dynamic Iris` coordination) and native/ANSI contrast ratios to raise the laser floor and cap LUT gain on high-scatter scenes, reporting live `ANSI Scatter` nits telemetry when enabled.
-   - Pins the live Web Remote URL and 6-digit PIN at the top of the **Quick-Tune Sidebar** overlay over live video for instant phone/tablet login without leaving playback.
-
----
-
-## One-Click Installation (Windows)
-
-Stock XGIMI Titan Noir Max firmware hides Developer Options and its file manager **won't open `.apk` files** (they must be renamed to **`.apk1`**). **`Install.bat` handles everything automatically**, including first-time Network ADB setup via SystemUI Tuner.
-
-### Install Steps
-1. Download and **unzip** `XgimiDynamicEngine-v1.11.0-InstallPackage.zip`.
-2. Double-click **`Install.bat`** (or run `.\Install-XgimiTitanNoir.ps1` in PowerShell).
-3. If `adb.exe` isn't installed on your PC, the script offers to download **Google Android Platform-Tools** (~8 MB) automatically.
-4. Enter your Titan Noir's IP address (found in **Settings → Network & Internet**).
-5. **If Network ADB (port `5555`) is not yet enabled**, the script automatically:
-   - Downloads **SystemUI Tuner (`v362`)** from [zacharee/Tweaker](https://github.com/zacharee/Tweaker/releases/download/362/SystemUITuner_362-release.apk) and saves it as **`SystemUITuner.apk1`**.
-   - Detects your removable **FAT32 or exFAT USB stick** and copies `SystemUITuner.apk1` to it.
-   - Walks you through opening **`SystemUITuner.apk1`** in the projector's **File Manager → Package installer** (allow Unknown sources if asked), then opening **SystemUI Tuner** and tapping **OK** to enable USB debugging (which turns on Network ADB on port `5555` and persists across reboots).
-   - Retries connecting to `<PROJECTOR_IP>:5555` once you press **Enter**.
-6. Once connected, the script automatically removes any legacy `com.xgimi.eblcontrol`, installs **`XgimiDynamicEngine-v1.11.0.apk`**, grants **`SYSTEM_ALERT_WINDOW`** + **`REQUEST_INSTALL_PACKAGES`** + Android 14 package/UID **`ACCESS_RESTRICTED_SETTINGS`**, enables and verifies **`RemoteHotkeyService`** (Accessibility hotkeys), and launches the app.
-7. Toggle **Engine: ON** on the projector, or open **`http://<PROJECTOR_IP>:8787`** on your phone/tablet (**no PIN required by default**; add an optional custom 4–8 digit PIN anytime under **Web Remote PIN Lock** at the top of the page).
-
-> **Security heads-up:** Stock Titan Noir firmware does not check ADB keys on port `5555`, so anyone on your local network can get a shell with no prompt. **Never port-forward TCP port `5555` on your router.** Credit for the `.apk1` + SystemUI Tuner Network ADB method goes to the **Lumen OS** project (Play 6 install guide).
-
-### Manual First-Time ADB & Install (Optional)
-1. Download `https://github.com/zacharee/Tweaker/releases/download/362/SystemUITuner_362-release.apk`, rename it to **`SystemUITuner.apk1`**, copy it to a **FAT32 or exFAT USB stick**, install it via **File Manager → Package installer**, open **SystemUI Tuner**, and tap **OK** to turn on USB debugging (enables Network ADB on port `5555`).
-2. Run:
-```powershell
-adb connect <PROJECTOR_IP>:5555
-adb -s <PROJECTOR_IP>:5555 uninstall com.xgimi.eblcontrol
-adb -s <PROJECTOR_IP>:5555 install -r XgimiDynamicEngine-v1.11.0.apk
-adb -s <PROJECTOR_IP>:5555 shell appops set com.xgimi.dynamicengine SYSTEM_ALERT_WINDOW allow
-adb -s <PROJECTOR_IP>:5555 shell appops set com.xgimi.dynamicengine ACCESS_RESTRICTED_SETTINGS allow
-adb -s <PROJECTOR_IP>:5555 shell settings put secure enabled_accessibility_services com.xgimi.dynamicengine/com.xgimi.dynamicengine.RemoteHotkeyService
-adb -s <PROJECTOR_IP>:5555 shell settings put secure accessibility_enabled 1
-adb -s <PROJECTOR_IP>:5555 shell am start -n com.xgimi.dynamicengine/.MainActivity
 ```
-*(On Android 14, if `RemoteHotkeyService` is marked Restricted in Accessibility settings, also grant `ACCESS_RESTRICTED_SETTINGS` via `--uid <pkgUid>` using `Install-XgimiTitanNoir.ps1`.)*
+gamma 2.4
+rot 0.6800 0.3100          # xy of the projector's own primaries
+gruen 0.1700 0.7700
+blau 0.1400 0.0500
+300 0.3127 0.3290 20.10    # laser level, x y Y of the same grey patch, identity LUT
+200 0.3130 0.3270 17.30
+```
 
----
+Enter your own measurements; these numbers only show the format.
 
-## Remote Hotkeys & Controls
+## Build
 
-- **`2x Shortcut (Star)`** or **`2x / Hold Menu / Info`**: Open / close the Quick-Tune Sidebar over live video
-- **`2x Mute`**: Toggle **Instant A/B Bypass** (passes the 2nd Mute through so audio stays unmuted)
-- **`Hold Back` (750 ms)**: Toggle the Top Telemetry HUD
+Needs JDK 17 or newer, the Android build tools and a platform `android.jar`.
 
-| Control | Scope | Options | Default | What It Does |
-| :--- | :---: | :--- | :---: | :--- |
-| **Engine** | Global | `ON` / `OFF` | `OFF` | Master switch; `OFF` restores factory laser & neutral LUT while keeping Web Remote standby available. |
-| **Instant A/B Bypass** | Global | `OFF` / `BYPASSED` | `OFF` | Instant raw vs. processed comparison (`2x Mute` or UI button). |
-| **Dimming Floor** | SDR / HDR | `3, 15, 25, 45, 75, 120, 200` | `25` | Minimum active laser before FFTB blackout. |
-| **Strength / Max Gain** | SDR / HDR | `Subtle (4x)`, `Cinema (6x)`, `Deep (8x)` | `Cinema (6x)` | Laser dimming aggressiveness & LUT gain cap. |
-| **256-pt LUT Comp** | SDR / HDR | `ON` / `OFF` | `ON` | Enables/disables dynamic 256-pt LUT shaping for that profile. |
-| **SDR Curve Mode** | SDR Only | `Gain + Knee` / `Dynamic Gamma` | `Gain + Knee` | Choose luminance-invariant `2.2` + shoulder vs. pure power-law dynamic gamma. |
-| **Highlight Knee** | SDR / HDR | `Adaptive (55%–90%)` / `Manual Input (25%–85%)` | `Adaptive 75%` | Live-bending C1 highlight roll-off slider under the EOTF graph (hidden in SDR `Dynamic Gamma`; tap value to reset). |
-| **Low-End LUT Lift** | SDR / HDR | `-20 .. +20` | `0` | Precision `1%–15%` shadow-toe slider pinning code `0 -> 0` and leaving midtones untouched (tap value to reset). |
-| **Measured Peak Nits** | HDR Only | `50 .. 500` (`170`) | `170` | Calibrates ST.2084 PQ HDR10 luminance scaling to your screen/throw. |
-| **Brighten Speed / Dim Speed** | Global | `Low (Smooth)`, `Medium`, `High (Fast)` | `Medium` | Bounded slew caps, exit taper & reversal hold to prevent bright↔dark flicker and pumping. |
-| **Laser Diode Curve** | Global | `Linear`, `Diode Soft`, `Diode Deep` | `Diode Soft` | Compensates low-current laser efficiency droop. |
-| **Low-Laser RGB Trim** | Global | `-10% .. +10%` (`R/G/B`), `Uniform` / `Shadow-Bias` | `0% / Shadow-Bias` | Neutralizes tint shift when laser dims below `250/1000`. |
-| **FFTB Blackout** | Global | `ON` / `OFF`, Sensitivity, Fade (`Instant (0s)`, `Fast (0.5s)`, `Cinema (1.0s)`, `Slow (2.0s)`) | `ON / Video Black / Cinema (1.0s)` | Blanks laser on pure-black frames (40 Hz timed fade or instant) and wakes cleanly on content/subtitles. |
-| **ANSI Scatter Guard** | Global | `OFF` / `ON`, Iris (`f/2.0..f/7.0`, `Dynamic Iris`) | `OFF` (`f/7.0`) | Optional intra-scene optical scatter floor guard & Dynamic Iris coordination with live scatter-nit telemetry. |
-| **Block Native DBLE** | Global | `ON` / `OFF` | `ON` | Auto-disables projector native DBLE (`TX 174/172`, zero toast) if firmware turns it back on across modes/inputs. |
-| **Web Remote** | Global | `ON` / `OFF`, Optional 4–8 digit PIN | `ON` (no PIN) | LAN Web App (`General` / `HDR10` / `SDR` / `Presets` / `Glossary` at `http://<PROJECTOR_IP>:8787`) with Live **Histogram / Waveform**, EOTF/Gamma Graph, **TV Top HUD**, **Reset to Default**, and optional custom PIN lock. |
+```
+SDK_BT=<build-tools dir> SDK_JAR=<android.jar> KEY_DIR=<folder outside the repo> ./build.sh [--tests-only]
+```
 
----
+The signing key is created in `KEY_DIR` on the first build. Keep it: an update needs the same key.
 
-## Building & Testing from Source
+## Install
 
-- Run JDK 17 desktop unit tests (`DynamicEngineUnitTests`: **280 checks** covering independent per-mode Screen Size & Gain calibration, HDR Anti-Clip top-1% CDF elbow & FALL-adaptive roll-off, madVR-inspired scene stability, subtitle-resistant letterbox & symmetric pillarbox cropping, FALL-weighted `avgHighlights` specular capping, smarter scene-change detection, pan/flash/dissolve rejection, C1 smoothness & dissolve pacing, HDR10 DTM presets, Auto-Iris per format, PWA/CORS/Bearer/`/api/discover`, GitHub `ReleaseUpdater` parsing/URL allowlist/`/api/updates`, H0063 optical curve calibration, physical iris mapping, Dynamic Toe & Iris presets, optional custom PIN lock & `/api/reset`, presets and backup, output thread, separate Brighten/Dim speeds, LUT math, Dynamic Gamma, Manual Input Knee, Low-End LUT Lift, white-point normalized RGB trim, inverse LUT builder, PQ EOTF, anti-pump/reversal-hold/median-filter logic, pure-black FFTB hold exemption, 4-phase FFTB & all 4 timed fades, optional ANSI scatter guard & Dynamic Iris, 16:9 unmasking, subtitle gain cap, capture-loss recovery, `64×32` Luma Waveform, native DBLE config/telemetry, and Web HTTP API).
-- Build signed APK cleanly with `.\build_apk.ps1` (uses `aapt2`, `javac`, `d8`, `zipalign`, `apksigner`).
+```
+./install-mac.sh <projector-ip>
+./install-mac.sh <projector-ip> --uninstall
+```
 
----
-
-## Clean Uninstall (100% Factory Restore)
-
-Double-click **`Uninstall.bat`** (or run `.\Uninstall-XgimiTitanNoir.ps1`), enter your projector's IP address, and the script will stop the engine (restoring factory laser + flat LUT), remove the accessibility service hook, and uninstall `com.xgimi.dynamicengine`.
+Needs `adb` and Network ADB enabled on the projector. A copy signed with another key (the upstream release) has to
+be uninstalled first. The projector does not check ADB keys, so never forward port 5555 on the router.
