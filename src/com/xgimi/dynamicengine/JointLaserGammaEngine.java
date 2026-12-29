@@ -387,7 +387,7 @@ public final class JointLaserGammaEngine {
         if (cal != null) {
             // Reference dimming replaces the demand heuristics: 99.5 % of the pixels keep exact light,
             // only the top 0.5 % enter the shoulder. yDemand still drives the anti-pump smoothing.
-            double peak = (m.p995PeakRgbPct > 0.0 ? m.p995PeakRgbPct : m.p995LumaPct) / 100.0;
+            double peak = m.p995PeakRgbPct / 100.0;
             effectiveFloor = floorRatio;
             lRaw = clamp(Math.pow(peak / LaserCalibration.KNEE, cal.gamma()), effectiveFloor, 1.0);
         }
