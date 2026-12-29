@@ -79,10 +79,6 @@ public final class ConfigStore {
     public static final int TRANSITION_MEDIUM = 1;
     public static final int TRANSITION_HIGH = 2;
 
-    // Low-laser per-channel RGB trim weighting modes (<250/1000)
-    public static final int TRIM_MODE_UNIFORM = 0;
-    public static final int TRIM_MODE_SHADOW_BIAS = 1;
-
     // SDR LUT curve strategy
     public static final int SDR_LUT_KNEE_COMP = 0;
     public static final int SDR_LUT_DYNAMIC_GAMMA = 1;
@@ -131,8 +127,6 @@ public final class ConfigStore {
     public static final int MANUAL_KNEE_MAX = 85;
     public static final int PEAK_NITS_MIN = 15;
     public static final int PEAK_NITS_MAX = 500;
-    public static final int RGB_TRIM_MIN = -10;
-    public static final int RGB_TRIM_MAX = 10;
 
     // Web Remote UI defaults
     public static final int DEFAULT_WEB_UI_PORT = 8787;
@@ -230,10 +224,6 @@ public final class ConfigStore {
     private static final String KEY_HDR_LOOK_MODE = "hdr_look_mode";
     private static final String KEY_SDR_LOOK_MODE = "sdr_look_mode";
     private static final String KEY_MEASURED_PEAK_NITS = "measured_peak_nits";
-    private static final String KEY_RGB_TRIM_MODE = "rgb_trim_mode";
-    private static final String KEY_LOW_LASER_RED_TRIM = "low_laser_red_trim_pct";
-    private static final String KEY_LOW_LASER_GREEN_TRIM = "low_laser_green_trim_pct";
-    private static final String KEY_LOW_LASER_BLUE_TRIM = "low_laser_blue_trim_pct";
     private static final String KEY_BLOCK_NATIVE_DBLE = "block_native_dble";
     private static final String KEY_OPTICAL_SCATTER_GUARD = "optical_scatter_guard_enabled";
     private static final String KEY_IRIS_MODE = "iris_mode";
@@ -328,10 +318,6 @@ public final class ConfigStore {
         public int laserCurveMode = LASER_CURVE_SOFT_DIODE;
         public int brightenSpeed = TRANSITION_MEDIUM;
         public int dimSpeed = TRANSITION_MEDIUM;
-        public int rgbTrimMode = TRIM_MODE_SHADOW_BIAS;
-        public int lowLaserRedTrimPct = 0;       // -10..+10
-        public int lowLaserGreenTrimPct = 0;     // -10..+10
-        public int lowLaserBlueTrimPct = 0;      // -10..+10
         public boolean blockNativeDble = true;
 
         // Photometric screen baseline & per-signal look mode
@@ -612,10 +598,6 @@ public final class ConfigStore {
             s.laserCurveMode = laserCurveMode;
             s.brightenSpeed = brightenSpeed;
             s.dimSpeed = dimSpeed;
-            s.rgbTrimMode = rgbTrimMode;
-            s.lowLaserRedTrimPct = lowLaserRedTrimPct;
-            s.lowLaserGreenTrimPct = lowLaserGreenTrimPct;
-            s.lowLaserBlueTrimPct = lowLaserBlueTrimPct;
             s.blockNativeDble = blockNativeDble;
             s.screenSizeInches = screenSizeInches;
             s.screenGainPct = screenGainPct;
@@ -755,14 +737,6 @@ public final class ConfigStore {
         int legSpeed = prefs.getInt(KEY_TRANSITION_SPEED, TRANSITION_MEDIUM);
         s.brightenSpeed = clamp(prefs.getInt(KEY_BRIGHTEN_SPEED, legSpeed), TRANSITION_LOW, TRANSITION_HIGH);
         s.dimSpeed = clamp(prefs.getInt(KEY_DIM_SPEED, legSpeed), TRANSITION_LOW, TRANSITION_HIGH);
-        s.rgbTrimMode = clamp(prefs.getInt(KEY_RGB_TRIM_MODE, TRIM_MODE_SHADOW_BIAS),
-                TRIM_MODE_UNIFORM, TRIM_MODE_SHADOW_BIAS);
-        s.lowLaserRedTrimPct = clamp(prefs.getInt(KEY_LOW_LASER_RED_TRIM, 0),
-                RGB_TRIM_MIN, RGB_TRIM_MAX);
-        s.lowLaserGreenTrimPct = clamp(prefs.getInt(KEY_LOW_LASER_GREEN_TRIM, 0),
-                RGB_TRIM_MIN, RGB_TRIM_MAX);
-        s.lowLaserBlueTrimPct = clamp(prefs.getInt(KEY_LOW_LASER_BLUE_TRIM, 0),
-                RGB_TRIM_MIN, RGB_TRIM_MAX);
         s.screenSizeInches = clamp(prefs.getInt(KEY_SCREEN_SIZE_INCHES, 120),
                 SCREEN_SIZE_MIN, SCREEN_SIZE_MAX);
         s.screenGainPct = clamp(prefs.getInt(KEY_SCREEN_GAIN_PCT, 100),
@@ -874,10 +848,6 @@ public final class ConfigStore {
                         LASER_CURVE_LINEAR, LASER_CURVE_DEEP_DIODE))
                 .putInt(KEY_BRIGHTEN_SPEED, clamp(s.brightenSpeed, TRANSITION_LOW, TRANSITION_HIGH))
                 .putInt(KEY_DIM_SPEED, clamp(s.dimSpeed, TRANSITION_LOW, TRANSITION_HIGH))
-                .putInt(KEY_RGB_TRIM_MODE, clamp(s.rgbTrimMode, TRIM_MODE_UNIFORM, TRIM_MODE_SHADOW_BIAS))
-                .putInt(KEY_LOW_LASER_RED_TRIM, clamp(s.lowLaserRedTrimPct, RGB_TRIM_MIN, RGB_TRIM_MAX))
-                .putInt(KEY_LOW_LASER_GREEN_TRIM, clamp(s.lowLaserGreenTrimPct, RGB_TRIM_MIN, RGB_TRIM_MAX))
-                .putInt(KEY_LOW_LASER_BLUE_TRIM, clamp(s.lowLaserBlueTrimPct, RGB_TRIM_MIN, RGB_TRIM_MAX))
                 .putInt(KEY_SCREEN_SIZE_INCHES, clamp(s.hdrScreenSizeInches, SCREEN_SIZE_MIN, SCREEN_SIZE_MAX))
                 .putInt(KEY_SCREEN_GAIN_PCT, clamp(s.hdrScreenGainPct, SCREEN_GAIN_PCT_MIN, SCREEN_GAIN_PCT_MAX))
                 .putInt(KEY_SDR_SCREEN_SIZE_INCHES, clamp(s.sdrScreenSizeInches, SCREEN_SIZE_MIN, SCREEN_SIZE_MAX))
@@ -1269,21 +1239,17 @@ public final class ConfigStore {
         }
     }
 
+    public static String lowEndLutLabel(int pct) {
+        int clamped = clamp(pct, LOW_END_LUT_MIN, LOW_END_LUT_MAX);
+        return clamped > 0 ? ("+" + clamped) : Integer.toString(clamped);
+    }
+
     public static String transitionSpeedLabel(int speed) {
         switch (speed) {
             case TRANSITION_LOW: return "Low (Smooth)";
             case TRANSITION_HIGH: return "High (Fast)";
             default: return "Medium";
         }
-    }
-
-    public static String rgbTrimModeLabel(int mode) {
-        return (mode == TRIM_MODE_UNIFORM) ? "Uniform" : "Shadow-Bias";
-    }
-
-    public static String lowEndLutLabel(int pct) {
-        int clamped = clamp(pct, LOW_END_LUT_MIN, LOW_END_LUT_MAX);
-        return clamped > 0 ? ("+" + clamped) : Integer.toString(clamped);
     }
 
     public static String sdrLutModeLabel(int mode) {

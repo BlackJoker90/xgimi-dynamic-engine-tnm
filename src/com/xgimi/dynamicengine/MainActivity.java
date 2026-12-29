@@ -48,11 +48,6 @@ public final class MainActivity extends Activity {
     private Button btnDimSpeed;
     private Button btnScatterGuard;
     private Button btnIrisMode;
-    private Button btnTrimMode;
-    private Button btnTrimRed;
-    private Button btnTrimGreen;
-    private Button btnTrimBlue;
-    private Button btnTrimReset;
     private Button btnFftbToggle;
     private Button btnFftbSens;
     private Button btnFftbFade;
@@ -254,8 +249,8 @@ public final class MainActivity extends Activity {
         leftCol.addView(btnSdrKnee, btnLp());
         leftCol.addView(btnSdrLowEndLift, btnLp());
 
-        // Section 3: Global Laser Diode & Low-Laser RGB Tint Trim
-        leftCol.addView(makeSectionTitle("GLOBAL HARDWARE (LASER CURVE & LOW-LASER RGB TRIM)"));
+        // Section 3: Global Laser Diode
+        leftCol.addView(makeSectionTitle("GLOBAL HARDWARE (LASER CURVE)"));
         btnLaserCurve = makeButton(v -> {
             settings.laserCurveMode = (settings.laserCurveMode + 1) % 3;
             commitConfig();
@@ -276,41 +271,11 @@ public final class MainActivity extends Activity {
             settings.applyIrisPreset((settings.irisMode + 1) % ConfigStore.IRIS_COUNT);
             commitConfig();
         });
-        btnTrimMode = makeButton(v -> {
-            settings.rgbTrimMode = (settings.rgbTrimMode + 1) % 2;
-            commitConfig();
-        });
-        btnTrimRed = makeButton(v -> {
-            int[] stops = { -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10 };
-            settings.lowLaserRedTrimPct = nextInCycle(settings.lowLaserRedTrimPct, stops);
-            commitConfig();
-        });
-        btnTrimGreen = makeButton(v -> {
-            int[] stops = { -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10 };
-            settings.lowLaserGreenTrimPct = nextInCycle(settings.lowLaserGreenTrimPct, stops);
-            commitConfig();
-        });
-        btnTrimBlue = makeButton(v -> {
-            int[] stops = { -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10 };
-            settings.lowLaserBlueTrimPct = nextInCycle(settings.lowLaserBlueTrimPct, stops);
-            commitConfig();
-        });
-        btnTrimReset = makeButton(v -> {
-            settings.lowLaserRedTrimPct = 0;
-            settings.lowLaserGreenTrimPct = 0;
-            settings.lowLaserBlueTrimPct = 0;
-            commitConfig();
-        });
         leftCol.addView(btnLaserCurve, btnLp());
         leftCol.addView(btnBrightenSpeed, btnLp());
         leftCol.addView(btnDimSpeed, btnLp());
         leftCol.addView(btnScatterGuard, btnLp());
         leftCol.addView(btnIrisMode, btnLp());
-        leftCol.addView(btnTrimMode, btnLp());
-        leftCol.addView(btnTrimRed, btnLp());
-        leftCol.addView(btnTrimGreen, btnLp());
-        leftCol.addView(btnTrimBlue, btnLp());
-        leftCol.addView(btnTrimReset, btnLp());
 
         // Section 3: FFTB
         leftCol.addView(makeSectionTitle("FFTB TOTAL BLACKOUT"));
@@ -469,11 +434,6 @@ public final class MainActivity extends Activity {
                 ConfigStore.irisMeasuredLumens(settings.irisMode),
                 settings.screenSizeInches, settings.screenGainPct / 100.0));
         btnIrisMode.setVisibility(settings.opticalScatterGuardEnabled ? View.VISIBLE : View.GONE);
-        btnTrimMode.setText("RGB Trim Weighting: " + ConfigStore.rgbTrimModeLabel(settings.rgbTrimMode));
-        btnTrimRed.setText(String.format(Locale.US, "Low-Laser Red Trim: %+d%%", settings.lowLaserRedTrimPct));
-        btnTrimGreen.setText(String.format(Locale.US, "Low-Laser Green Trim: %+d%%", settings.lowLaserGreenTrimPct));
-        btnTrimBlue.setText(String.format(Locale.US, "Low-Laser Blue Trim: %+d%%", settings.lowLaserBlueTrimPct));
-        btnTrimReset.setText("Reset RGB Trim (0/0/0)");
         btnFftbToggle.setText("FFTB Blackout: " + (settings.fftbEnabled ? "ON" : "OFF"));
         btnFftbSens.setText("FFTB Sensitivity: " + ConfigStore.fftbSensLabel(settings.fftbSensitivity));
         btnFftbFade.setText("FFTB Fade: " + ConfigStore.fftbFadeLabel(settings.fftbFadeMode));
@@ -596,7 +556,6 @@ public final class MainActivity extends Activity {
                 + "HW Current:   %s\n"
                 + "256-pt LUT:   %s\n"
                 + "LUT Samples:  [0]=%d [16]=%d [64]=%d [128]=%d\n"
-                + "RGB Trim:     R%+d%% G%+d%% B%+d%% (Blend %d%%)\n"
                 + "FFTB State:   %s (blanked=%s)\n"
                 + "%s"
                 + "Loop Time:    %.1f ms%s",
@@ -608,7 +567,6 @@ public final class MainActivity extends Activity {
                 hwStr,
                 lutLine,
                 s.lutSamples[0], s.lutSamples[1], s.lutSamples[2], s.lutSamples[3],
-                s.rTrimPct, s.gTrimPct, s.bTrimPct, s.trimBlendPct,
                 s.fftbState, s.laserBlanked ? "YES" : "NO",
                 scatterLine,
                 s.loopLatencyMs,

@@ -70,9 +70,6 @@ public final class OverlayController {
     private Button pBtnDimSpeed;
     private Button pBtnScatterGuard;
     private Button pBtnIrisMode;
-    private Button pBtnTrimRed;
-    private Button pBtnTrimGreen;
-    private Button pBtnTrimBlue;
     private Button pBtnFftb;
     private Button pBtnFftbFade;
     private Button pBtnHud;
@@ -489,30 +486,6 @@ public final class OverlayController {
                 callback.onConfigChanged();
                 refreshPanelLabels();
             });
-            pBtnTrimRed = makePanelBtn(uiCtx, v -> {
-                ConfigStore.Settings cfg = config.load();
-                int[] stops = { -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10 };
-                cfg.lowLaserRedTrimPct = nextInCycle(cfg.lowLaserRedTrimPct, stops);
-                config.save(cfg);
-                callback.onConfigChanged();
-                refreshPanelLabels();
-            });
-            pBtnTrimGreen = makePanelBtn(uiCtx, v -> {
-                ConfigStore.Settings cfg = config.load();
-                int[] stops = { -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10 };
-                cfg.lowLaserGreenTrimPct = nextInCycle(cfg.lowLaserGreenTrimPct, stops);
-                config.save(cfg);
-                callback.onConfigChanged();
-                refreshPanelLabels();
-            });
-            pBtnTrimBlue = makePanelBtn(uiCtx, v -> {
-                ConfigStore.Settings cfg = config.load();
-                int[] stops = { -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10 };
-                cfg.lowLaserBlueTrimPct = nextInCycle(cfg.lowLaserBlueTrimPct, stops);
-                config.save(cfg);
-                callback.onConfigChanged();
-                refreshPanelLabels();
-            });
             pBtnFftb = makePanelBtn(uiCtx, v -> {
                 ConfigStore.Settings cfg = config.load();
                 cfg.fftbEnabled = !cfg.fftbEnabled;
@@ -546,7 +519,7 @@ public final class OverlayController {
             Button[] btns = {
                     pBtnEngine, pBtnBypass, pBtnPreset, pBtnProfile,
                     pBtnFloor, pBtnStrength, pBtnLutComp, pBtnSdrCurve, pBtnKnee, pBtnLowEndLift,
-                    pBtnLaserCurve, pBtnBrightenSpeed, pBtnDimSpeed, pBtnScatterGuard, pBtnIrisMode, pBtnTrimRed, pBtnTrimGreen, pBtnTrimBlue,
+                    pBtnLaserCurve, pBtnBrightenSpeed, pBtnDimSpeed, pBtnScatterGuard, pBtnIrisMode,
                     pBtnFftb, pBtnFftbFade, pBtnHud, pBtnBlockDble, pBtnClose
             };
             for (Button b : btns) {
@@ -650,9 +623,6 @@ public final class OverlayController {
         pBtnIrisMode.setText(String.format(Locale.US, "Iris Profile: %s (%d:%d)",
                 ConfigStore.irisModeLabel(cfg.irisMode), cfg.nativeContrastRatio, cfg.ansiContrastRatio));
         pBtnIrisMode.setVisibility(cfg.opticalScatterGuardEnabled ? View.VISIBLE : View.GONE);
-        pBtnTrimRed.setText(String.format(Locale.US, "Low-Laser Red Trim: %+d%%", cfg.lowLaserRedTrimPct));
-        pBtnTrimGreen.setText(String.format(Locale.US, "Low-Laser Green Trim: %+d%%", cfg.lowLaserGreenTrimPct));
-        pBtnTrimBlue.setText(String.format(Locale.US, "Low-Laser Blue Trim: %+d%%", cfg.lowLaserBlueTrimPct));
         pBtnFftb.setText("FFTB Blackout: " + (cfg.fftbEnabled ? "ON" : "OFF"));
         pBtnFftbFade.setText("FFTB Fade: " + ConfigStore.fftbFadeLabel(cfg.fftbFadeMode));
         pBtnHud.setText("Top HUD Overlay: " + (cfg.hudEnabled ? "ON" : "OFF"));

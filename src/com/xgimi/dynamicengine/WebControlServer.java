@@ -45,9 +45,6 @@ public final class WebControlServer {
         default ProfilePresets getProfilePresets() { return ProfilePresets.defaults(getSettings()); }
         default void updateProfilePresets(ProfilePresets presets) {}
         default boolean setDolbyVisionPicMode(int mode) { return false; }
-        default String checkUpdatesJson(boolean forceRefresh) { return ReleaseUpdater.emptyStatusJson("1.11.0"); }
-        default String startUpdateActionJson(String action, String tag) { return "{\"error\":\"Updates unavailable\"}"; }
-        default String getUpdateStateJson() { return ReleaseUpdater.emptyStatusJson("1.11.0"); }
     }
 
     private static final String COOKIE_NAME = "XGIMI_SID";
@@ -320,33 +317,6 @@ public final class WebControlServer {
                     return;
                 }
                 handleDolbyMode(out, body);
-                return;
-            }
-            if ("GET".equals(method) && "/api/updates".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                boolean refresh = rawPath.contains("refresh=1");
-                sendJson(out, 200,
-                        refresh ? backend.checkUpdatesJson(true) : backend.getUpdateStateJson(),
-                        null);
-                return;
-            }
-            if ("POST".equals(method) && "/api/updates".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                try {
-                    Map<String, Object> json = parseFlatJsonObject(body);
-                    String action = (json.get("action") instanceof String) ? ((String) json.get("action")).trim() : "";
-                    String tag = (json.get("tag") instanceof String) ? ((String) json.get("tag")).trim() : null;
-                    if (action.isEmpty()) throw new IllegalArgumentException("Missing action");
-                    sendJson(out, 200, backend.startUpdateActionJson(action, tag), null);
-                } catch (IllegalArgumentException e) {
-                    sendJson(out, 400, "{\"error\":\"" + jsonEscape(e.getMessage()) + "\"}", null);
-                }
                 return;
             }
             if ("POST".equals(method) && "/api/reset".equals(path)) {
@@ -844,10 +814,6 @@ public final class WebControlServer {
         sb.append(",\"peakNits\":").append(t.measuredPeakNits);
         sb.append(",\"lowEndLift\":").append(t.lowEndLutLiftPct);
         sb.append(",\"toeMode\":").append(t.toeMode);
-        sb.append(",\"trimBlend\":").append(t.trimBlendPct);
-        sb.append(",\"rTrim\":").append(t.rTrimPct);
-        sb.append(",\"gTrim\":").append(t.gTrimPct);
-        sb.append(",\"bTrim\":").append(t.bTrimPct);
         sb.append(",\"fftb\":\"").append(jsonEscape(t.fftbState)).append('"');
         sb.append(",\"blanked\":").append(t.laserBlanked);
         sb.append(",\"maxRgb\":").append(t.maxRgb);
@@ -972,10 +938,6 @@ public final class WebControlServer {
         sb.append(",\"laserCurveMode\":").append(s.laserCurveMode);
         sb.append(",\"brightenSpeed\":").append(s.brightenSpeed);
         sb.append(",\"dimSpeed\":").append(s.dimSpeed);
-        sb.append(",\"rgbTrimMode\":").append(s.rgbTrimMode);
-        sb.append(",\"lowLaserRedTrimPct\":").append(s.lowLaserRedTrimPct);
-        sb.append(",\"lowLaserGreenTrimPct\":").append(s.lowLaserGreenTrimPct);
-        sb.append(",\"lowLaserBlueTrimPct\":").append(s.lowLaserBlueTrimPct);
         sb.append(",\"fftbEnabled\":").append(s.fftbEnabled);
         sb.append(",\"fftbSensitivity\":").append(s.fftbSensitivity);
         sb.append(",\"fftbFadeMode\":").append(s.fftbFadeMode);
@@ -1441,9 +1403,8 @@ public final class WebControlServer {
             "          <div class=\"gloss-item\"><div class=\"gloss-head\">Live Histogram, Waveform &amp; Telemetry <span class=\"tier t-adv\">Advanced</span></div><div class=\"gloss-desc\">Real-time video scopes showing pixel brightness distribution plus a 15-second laser/LUT timeline with Pause, Scrub, and Record WebM.</div></div>\n" +
             "          <div class=\"gloss-item\"><div class=\"gloss-head\">Transition Speeds &amp; FFTB Sensitivity <span class=\"tier t-adv\">Advanced</span></div><div class=\"gloss-desc\">Fine-tune how fast the laser ramps up (Brighten) vs. dims down (Dim), and how dark a frame must be before FFTB triggers.</div></div>\n" +
             "          <div class=\"gloss-item\"><div class=\"gloss-head\">Block Native DBLE <span class=\"tier t-adv\">Advanced</span></div><div class=\"gloss-desc\">Keeps the projector&rsquo;s native DBLE off during App mode so it doesn&rsquo;t fight this engine (automatically paused in Stock A/B mode).</div></div>\n" +
-            "          <div class=\"gloss-item\"><div class=\"gloss-head\">Low-Laser RGB Tint Trim, Diode Curve &amp; Scatter Guard <span class=\"tier t-adv\">Advanced</span></div><div class=\"gloss-desc\">Expert calibration tools for low-power color balance, diode efficiency droop, and lens ANSI scatter floor protection.</div></div>\n" +
+            "          <div class=\"gloss-item\"><div class=\"gloss-head\">Diode Curve &amp; Scatter Guard <span class=\"tier t-adv\">Advanced</span></div><div class=\"gloss-desc\">Expert calibration tools for diode efficiency droop and lens ANSI scatter floor protection.</div></div>\n" +
             "          <div class=\"gloss-item\"><div class=\"gloss-head\">SDR Curve Strategy, LUT Comp &amp; Peak Nits Override <span class=\"tier t-adv\">Advanced</span></div><div class=\"gloss-desc\">Overrides automatic screen calibration for expert testing (Gain + Knee vs. Dynamic Gamma, LUT toggle, manual HDR10 peak nits).</div></div>\n" +
-            "          <div class=\"gloss-item\"><div class=\"gloss-head\">App Updates &amp; Version Manager <span class=\"tier t-adv\">Advanced</span></div><div class=\"gloss-desc\">Checks GitHub Releases directly from the projector, verifies the APK signature, and lets you upgrade in place or browse any published version.</div><div class=\"gloss-tip\">Newer/current releases install with 1 click on the projector screen (settings preserved). For older releases (downgrades), Android blocks in-place overwrites &mdash; use <b>Save .apk1 to Projector Downloads</b>, download a backup, uninstall current, then open the saved <code>.apk1</code> in File Manager.</div></div>\n" +
             "          <div class=\"gloss-item\"><div class=\"gloss-head\">Backup &amp; Restore <span class=\"tier t-adv\">Advanced</span></div><div class=\"gloss-desc\">Download or restore all settings and named presets as a JSON file (PIN is never included).</div></div>\n" +
             "        </div>\n" +
             "        <div id=\"glossaryEmpty\" class=\"sub hidden\" style=\"text-align:center;padding:12px 0;\">No controls match your search.</div>\n" +
@@ -1636,7 +1597,7 @@ public final class WebControlServer {
             "            </div>\n" +
             "            <div class=\"pill-grid\" style=\"margin-top:8px;margin-bottom:0;\">\n" +
             "              <div class=\"stat\"><div class=\"k\">256-pt LUT &amp; Toe</div><div id=\"vLut\" class=\"v\" style=\"color:var(--cyan);\">--</div></div>\n" +
-            "              <div class=\"stat\"><div class=\"k\">FFTB / Mode / Trim</div><div id=\"vFftb\" class=\"v\" style=\"color:var(--amber);\">--</div></div>\n" +
+            "              <div class=\"stat\"><div class=\"k\">FFTB / Mode</div><div id=\"vFftb\" class=\"v\" style=\"color:var(--amber);\">--</div></div>\n" +
             "              <div class=\"stat\"><div class=\"k\">Scene &amp; Loop</div><div id=\"vDiag\" class=\"v\" style=\"color:var(--muted);\">--</div></div>\n" +
             "            </div>\n" +
             "          </div>\n" +
@@ -1709,17 +1670,6 @@ public final class WebControlServer {
             "          <div id=\"lblDbleLive\" class=\"sub\" style=\"margin-top:4px;\">DBLE --</div>\n" +
             "        </div>\n" +
             "        <div class=\"adv-sec\">\n" +
-            "          <div class=\"label\">Low-Laser RGB Tint Trim (&lt; 250 / 1000)</div>\n" +
-            "          <div class=\"row\" style=\"margin-bottom:6px;\">\n" +
-            "            <button data-set=\"rgbTrimMode\" data-val=\"0\">Uniform</button>\n" +
-            "            <button data-set=\"rgbTrimMode\" data-val=\"1\">Shadow-Bias</button>\n" +
-            "            <button onclick=\"resetRgbTrim()\">Reset R/G/B (0)</button>\n" +
-            "          </div>\n" +
-            "          <div class=\"sld-row\"><span class=\"sub\" style=\"min-width:44px;color:#F87171;\">Red</span><input id=\"sldR\" type=\"range\" min=\"-10\" max=\"10\" step=\"2\" value=\"0\"><span id=\"lblR\" class=\"sld-val\" style=\"color:#F87171;\">0%</span></div>\n" +
-            "          <div class=\"sld-row\"><span class=\"sub\" style=\"min-width:44px;color:#4ADE80;\">Green</span><input id=\"sldG\" type=\"range\" min=\"-10\" max=\"10\" step=\"2\" value=\"0\"><span id=\"lblG\" class=\"sld-val\" style=\"color:#4ADE80;\">0%</span></div>\n" +
-            "          <div class=\"sld-row\"><span class=\"sub\" style=\"min-width:44px;color:#60A5FA;\">Blue</span><input id=\"sldB\" type=\"range\" min=\"-10\" max=\"10\" step=\"2\" value=\"0\"><span id=\"lblB\" class=\"sld-val\" style=\"color:#60A5FA;\">0%</span></div>\n" +
-            "        </div>\n" +
-            "        <div class=\"adv-sec\">\n" +
             "          <div class=\"label\">Laser Diode Curve &amp; Scatter Guard</div>\n" +
             "          <div class=\"row\" style=\"margin-bottom:6px;\">\n" +
             "            <button data-set=\"laserCurveMode\" data-val=\"0\">Linear</button>\n" +
@@ -1774,29 +1724,6 @@ public final class WebControlServer {
             "            <button data-set=\"measuredPeakNits\" data-val=\"300\">300</button>\n" +
             "          </div>\n" +
             "        </div>\n" +
-            "        <div id=\"updatesSec\" class=\"adv-sec\">\n" +
-            "          <div class=\"label\">App Updates &amp; Version Manager<span id=\"lblCurVer\" style=\"float:right;color:var(--acc);text-transform:none;letter-spacing:0;\">Installed: v1.11.0</span></div>\n" +
-            "          <div class=\"row\" style=\"margin-bottom:6px;\">\n" +
-            "            <button id=\"btnCheckUpdates\" onclick=\"checkGitHubUpdates()\">Check GitHub for Updates</button>\n" +
-            "          </div>\n" +
-            "          <div id=\"lblUpdateStatus\" class=\"sub\">Tap Check GitHub to check for newer releases or browse all published versions.</div>\n" +
-            "          <div id=\"releasePickerWrap\" class=\"hidden\" style=\"margin-top:8px;\">\n" +
-            "            <div class=\"label\" style=\"margin-bottom:4px;\">Published Versions (GitHub Releases)</div>\n" +
-            "            <select id=\"selReleaseVer\" class=\"txt-box\" style=\"margin-bottom:6px;\" onchange=\"renderSelectedRelease()\"></select>\n" +
-            "            <div id=\"releaseNotesBox\" class=\"calc-box\" style=\"margin-top:0;margin-bottom:8px;\">\n" +
-            "              <div id=\"relMetaLine\" class=\"calc-main\" style=\"font-size:12.5px;\">--</div>\n" +
-            "              <div id=\"relNotesText\" class=\"calc-sub\" style=\"white-space:pre-wrap;margin-top:4px;\"></div>\n" +
-            "              <div style=\"margin-top:6px;\"><a id=\"relDlLink\" href=\"#\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"font-size:11.5px;color:var(--cyan);\">Direct APK Download</a></div>\n" +
-            "            </div>\n" +
-            "            <div class=\"row\">\n" +
-            "              <button id=\"btnInstallVer\" class=\"primary\" onclick=\"installSelectedRelease()\">Install Selected Version</button>\n" +
-            "              <button id=\"btnSaveApk1\" class=\"warn hidden\" onclick=\"saveSelectedApk1()\">Save .apk1 to Projector Downloads</button>\n" +
-            "              <button id=\"btnUninstallCur\" class=\"danger hidden\" onclick=\"uninstallForDowngrade()\">Uninstall Current (for Downgrade)</button>\n" +
-            "            </div>\n" +
-            "            <div id=\"downgradeHint\" class=\"sub hidden\" style=\"margin-top:4px;color:var(--amber);\"></div>\n" +
-            "          </div>\n" +
-            "          <div id=\"updateProgressMsg\" class=\"sub\" style=\"margin-top:6px;\"></div>\n" +
-            "        </div>\n" +
             "        <div class=\"adv-sec\">\n" +
             "          <div class=\"label\">Backup &amp; Restore</div>\n" +
             "          <div class=\"row\">\n" +
@@ -1825,7 +1752,7 @@ public final class WebControlServer {
     private static final String HTML_SCRIPT_1 =
             "<script>\n" +
             "let cfgState=null,frames=[],paused=false,scrubIdx=-1,telTimer=null,cfgTimer=null,recorder=null,recChunks=[];\n" +
-            "let cfgEpoch=0,patchInFlight=0,pinEnabled=false,pinMsgSticky=false,updState=null,updPollTimer=null;\n" +
+            "let cfgEpoch=0,patchInFlight=0,pinEnabled=false,pinMsgSticky=false;\n" +
             "let animLuma=new Array(64).fill(0),animPeak=new Array(64).fill(0),lastTel=null;\n" +
             "let lowEndDragging=false,lowEndTimer=null,kneeDragging=false,kneeTimer=null,sizeDragging=false,sizeTimer=null,gainDragging=false,gainTimer=null;\n" +
             "let dtmMidDragging=false,dtmMidTimer=null,dtmHiDragging=false,dtmHiTimer=null;\n" +
@@ -1864,83 +1791,9 @@ public final class WebControlServer {
             "  const sb=$('stickyBar');if(sb)sb.classList.toggle('hidden',!ok);\n" +
             "  document.body.classList.toggle('has-sticky',!!ok);\n" +
             "  $('btnLogout').classList.toggle('hidden',!(ok&&pinEnabled));\n" +
-            "  if(ok){pollTel();pollCfg();loadUpdateState();requestAnimationFrame(drawLoop);}else{clearTimeout(telTimer);clearTimeout(cfgTimer);clearTimeout(updPollTimer);}\n" +
+            "  if(ok){pollTel();pollCfg();requestAnimationFrame(drawLoop);}else{clearTimeout(telTimer);clearTimeout(cfgTimer);}\n" +
             "}\n" +
             "function toggleBypassSticky(){if(!cfgState)return;patch({bypass:!cfgState.bypass});}\n" +
-            "function fmtBytes(b){b=Number(b)||0;return b>=1048576?((b/1048576).toFixed(2)+' MB'):(Math.max(1,Math.round(b/1024))+' KB');}\n" +
-            "async function loadUpdateState(){try{const d=await req('/api/updates');renderUpdateState(d);}catch(_){}}\n" +
-            "async function checkGitHubUpdates(){\n" +
-            "  const btn=$('btnCheckUpdates');if(btn){btn.disabled=true;btn.textContent='Checking GitHub...';}\n" +
-            "  if($('lblUpdateStatus'))$('lblUpdateStatus').textContent='Fetching published releases from GitHub...';\n" +
-            "  try{const d=await req('/api/updates?refresh=1');renderUpdateState(d);}\n" +
-            "  catch(e){if($('lblUpdateStatus'))$('lblUpdateStatus').textContent='Update check failed: '+e.message;}\n" +
-            "  finally{if(btn){btn.disabled=false;btn.textContent='Check GitHub for Updates';}}\n" +
-            "}\n" +
-            "function renderUpdateState(d){\n" +
-            "  if(!d)return;updState=d;\n" +
-            "  const cv=$('lblCurVer');if(cv)cv.textContent='Installed: v'+(d.currentVersion||'1.11.0');\n" +
-            "  const stEl=$('lblUpdateStatus');\n" +
-            "  const list=d.releases||[];\n" +
-            "  if(stEl){\n" +
-            "    if(d.updateAvailable&&d.latestTag){stEl.style.color='var(--acc)';stEl.textContent='Update available: '+d.latestTag+' (installed v'+d.currentVersion+').';}\n" +
-            "    else if(list.length>0){stEl.style.color='var(--cyan)';stEl.textContent='Up to date (v'+d.currentVersion+'). '+list.length+' published version'+(list.length===1?'':'s')+' available below.';}\n" +
-            "    else if(d.message){stEl.style.color=(d.state==='error'?'var(--bad)':'var(--muted)');stEl.textContent=d.message;}\n" +
-            "  }\n" +
-            "  const wrap=$('releasePickerWrap'),sel=$('selReleaseVer');\n" +
-            "  if(wrap&&sel){\n" +
-            "    wrap.classList.toggle('hidden',list.length===0);\n" +
-            "    if(list.length>0){\n" +
-            "      const prev=sel.value;\n" +
-            "      sel.innerHTML='';\n" +
-            "      list.forEach(r=>{\n" +
-            "        const o=document.createElement('option');\n" +
-            "        o.value=r.tagName;\n" +
-            "        const badge=r.relation==='newer'?' (Newer)':(r.relation==='current'?' (Current)':' (Older)');\n" +
-            "        o.textContent=r.tagName+badge+(r.prerelease?' [Pre]':'');\n" +
-            "        sel.appendChild(o);\n" +
-            "      });\n" +
-            "      if(prev&&list.some(r=>r.tagName===prev))sel.value=prev;\n" +
-            "      renderSelectedRelease();\n" +
-            "    }\n" +
-            "  }\n" +
-            "  const pm=$('updateProgressMsg');\n" +
-            "  if(pm){\n" +
-            "    const active=(d.state==='downloading'||d.state==='verifying'||d.state==='checking'||d.state==='pending_confirm');\n" +
-            "    pm.style.color=d.state==='error'?'var(--bad)':(d.state==='done'||d.state==='saved_apk1'?'var(--acc)':'var(--amber)');\n" +
-            "    pm.textContent=d.message?(d.message+(d.state==='downloading'&&d.progressPct>0?(' ('+d.progressPct+'%)'):'')):'';\n" +
-            "    clearTimeout(updPollTimer);\n" +
-            "    if(active)updPollTimer=setTimeout(loadUpdateState,1000);\n" +
-            "  }\n" +
-            "}\n" +
-            "function selectedReleaseObj(){const sel=$('selReleaseVer');if(!sel||!updState||!updState.releases)return null;return updState.releases.find(r=>r.tagName===sel.value)||null;}\n" +
-            "function renderSelectedRelease(){\n" +
-            "  const r=selectedReleaseObj();if(!r)return;\n" +
-            "  const dt=(r.publishedAt||'').slice(0,10);\n" +
-            "  const ml=$('relMetaLine');if(ml)ml.textContent=r.tagName+' • '+(r.relation==='newer'?'Newer Update':(r.relation==='current'?'Installed Version':'Older Release (Downgrade)'))+(dt?(' • '+dt):'')+' • '+fmtBytes(r.apkSize);\n" +
-            "  const nt=$('relNotesText');if(nt)nt.textContent=r.body||'No release notes.';\n" +
-            "  const dl=$('relDlLink');if(dl){dl.href=r.apkUrl||'#';dl.textContent='Direct Download: '+(r.apkName||'APK');}\n" +
-            "  const isOlder=(r.relation==='older');\n" +
-            "  const bi=$('btnInstallVer');if(bi){bi.classList.toggle('hidden',isOlder);bi.textContent=(r.relation==='current'?'Reinstall ':'Install ')+r.tagName;}\n" +
-            "  const bs=$('btnSaveApk1');if(bs)bs.classList.toggle('hidden',!isOlder);\n" +
-            "  const bu=$('btnUninstallCur');if(bu)bu.classList.toggle('hidden',!isOlder);\n" +
-            "  const dh=$('downgradeHint');\n" +
-            "  if(dh){dh.classList.toggle('hidden',!isOlder);if(isOlder)dh.textContent='Downgrade note: Android blocks in-place downgrades. 1) Tap Download Backup below. 2) Tap Save .apk1 above. 3) Uninstall Current and open the saved .apk1 in File Manager. (PC ADB alternative: adb install -r -d '+(r.apkName||'app.apk')+')';}\n" +
-            "}\n" +
-            "async function installSelectedRelease(){\n" +
-            "  const r=selectedReleaseObj();if(!r)return;\n" +
-            "  try{const d=await req('/api/updates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'install',tag:r.tagName})});renderUpdateState(d);}\n" +
-            "  catch(e){if($('updateProgressMsg')){$('updateProgressMsg').style.color='var(--bad)';$('updateProgressMsg').textContent=e.message;}}\n" +
-            "}\n" +
-            "async function saveSelectedApk1(){\n" +
-            "  const r=selectedReleaseObj();if(!r)return;\n" +
-            "  try{const d=await req('/api/updates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'download_apk1',tag:r.tagName})});renderUpdateState(d);}\n" +
-            "  catch(e){if($('updateProgressMsg')){$('updateProgressMsg').style.color='var(--bad)';$('updateProgressMsg').textContent=e.message;}}\n" +
-            "}\n" +
-            "async function uninstallForDowngrade(){\n" +
-            "  if(!confirm('Open Android uninstall prompt on the projector?\\n\\nMake sure you tapped Download Backup and Save .apk1 first!'))return;\n" +
-            "  try{const d=await req('/api/updates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'uninstall'})});renderUpdateState(d);}\n" +
-            "  catch(e){if($('updateProgressMsg')){$('updateProgressMsg').style.color='var(--bad)';$('updateProgressMsg').textContent=e.message;}}\n" +
-            "}\n" +
             "async function req(url,opts){\n" +
             "  const r=await fetch(url,Object.assign({credentials:'same-origin'},opts||{}));\n" +
             "  if(r.status===401&&url!=='/api/login'){showAuth(false);throw new Error('Unauthorized');}\n" +
@@ -2223,9 +2076,6 @@ public final class WebControlServer {
             "  sl.min=kMode===1?'25':'55';sl.max=kMode===1?'85':'90';\n" +
             "  const kn=s[pKey(kMode===1?'ManualKneeInputPct':'HighlightKneePct')]||(kMode===1?50:75);\n" +
             "  if(!kneeDragging){sl.value=kn;$('lblKnee').textContent=kn+'%';}\n" +
-            "  $('sldR').value=s.lowLaserRedTrimPct||0;$('lblR').textContent=fmtSigned(s.lowLaserRedTrimPct||0)+'%';\n" +
-            "  $('sldG').value=s.lowLaserGreenTrimPct||0;$('lblG').textContent=fmtSigned(s.lowLaserGreenTrimPct||0)+'%';\n" +
-            "  $('sldB').value=s.lowLaserBlueTrimPct||0;$('lblB').textContent=fmtSigned(s.lowLaserBlueTrimPct||0)+'%';\n" +
             "  document.querySelectorAll('button[data-pset]').forEach(b=>{\n" +
             "    const k=pKey(b.getAttribute('data-pset')),v=Number(b.getAttribute('data-val'));\n" +
             "    b.classList.toggle('on',s[k]===v);\n" +
@@ -2262,7 +2112,7 @@ public final class WebControlServer {
             "  const dbBlk=(t.dbleSuppressed>0)?(' (blk '+t.dbleSuppressed+')'):'';\n" +
             "  const sb=$('lblScopeBadge');if(sb)sb.textContent=sig+' | '+(t.vssOpen?t.vssBackend:'WAIT')+(t.loopMs?(' '+t.loopMs.toFixed(0)+'ms'):'')+fl;\n" +
             "  $('vLut').textContent=t.bypass?('Native ('+(t.hdr?'DBLE+DTM':'DBLE')+')'):((t.gain||1).toFixed(2)+'x | Toe '+fmtSigned(t.lowEndLift||0));\n" +
-            "  $('vFftb').textContent=(t.bypass?'STOCK':t.fftb)+' | Trim '+t.trimBlend+'%';\n" +
+            "  $('vFftb').textContent=(t.bypass?'STOCK':t.fftb);\n" +
             "  const vd=$('vDiag');if(vd)vd.textContent='APL '+(t.apl||0).toFixed(1)+'% • P99 '+Math.round(t.p995||0)+'%'+fl;\n" +
             "  const dl=$('lblDbleLive');if(dl)dl.textContent='DBLE '+db+dbBlk;\n" +
             "  const hl=hwIrisLabel(t.hwIris);\n" +
@@ -2659,7 +2509,6 @@ public final class WebControlServer {
             "function setDtmHi(v){$('dtmHiSlider').value=v;$('lblDtmHi').textContent=fmtSigned(v);patch({hdr10NativeDtmHighlightPct:v});}\n" +
             "function kneePatchKey(){const m=(cfgState&&cfgState.settings)?Number(cfgState.settings[pKey('KneeMode')]||0):0;return pKey(m===1?'ManualKneeInputPct':'HighlightKneePct');}\n" +
             "function resetKnee(){const m=(cfgState&&cfgState.settings)?Number(cfgState.settings[pKey('KneeMode')]||0):0;const v=m===1?50:75;$('kneeSlider').value=v;$('lblKnee').textContent=v+'%';const o={};o[kneePatchKey()]=v;patch(o);}\n" +
-            "function resetRgbTrim(){patch({lowLaserRedTrimPct:0,lowLaserGreenTrimPct:0,lowLaserBlueTrimPct:0});}\n" +
             "function syncDataSetButtons(key,val){\n" +
             "  document.querySelectorAll('button[data-set=\"'+key+'\"]').forEach(b=>b.classList.toggle('on',Number(b.getAttribute('data-val'))===val));\n" +
             "}\n" +
@@ -2730,10 +2579,6 @@ public final class WebControlServer {
             "  clearTimeout(dtmHiTimer);dtmHiTimer=setTimeout(()=>patch({hdr10NativeDtmHighlightPct:v}),80);\n" +
             "};\n" +
             "$('dtmHiSlider').onchange=()=>{dtmHiDragging=false;clearTimeout(dtmHiTimer);patch({hdr10NativeDtmHighlightPct:Number($('dtmHiSlider').value)});};\n" +
-            "[['sldR','lblR','lowLaserRedTrimPct'],['sldG','lblG','lowLaserGreenTrimPct'],['sldB','lblB','lowLaserBlueTrimPct']].forEach(([sid,lid,key])=>{\n" +
-            "  $(sid).oninput=()=>$(lid).textContent=fmtSigned($(sid).value)+'%';\n" +
-            "  $(sid).onchange=()=>{const o={};o[key]=Number($(sid).value);patch(o);};\n" +
-            "});\n" +
             "$('glossarySearch').oninput=()=>{\n" +
             "  const q=$('glossarySearch').value.trim().toLowerCase();\n" +
             "  const list=$('glossaryList');let shown=0;\n" +

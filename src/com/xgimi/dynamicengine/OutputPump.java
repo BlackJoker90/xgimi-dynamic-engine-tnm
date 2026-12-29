@@ -11,14 +11,12 @@ final class OutputPump {
     static final class Frame {
         final char[] lut;
         final int laser;
-        final boolean skipTrim;
         final ConfigStore.Settings cfg;
         final boolean interpolate;
 
-        Frame(char[] lut, int laser, boolean skipTrim, ConfigStore.Settings cfg, boolean interpolate) {
+        Frame(char[] lut, int laser, ConfigStore.Settings cfg, boolean interpolate) {
             this.lut = lut;
             this.laser = laser;
-            this.skipTrim = skipTrim;
             this.cfg = cfg;
             this.interpolate = interpolate;
         }

@@ -19,8 +19,7 @@ final class SettingsCodec {
             "hdrScreenSizeInches", "hdrScreenGainPct",
             "hdr10pScreenSizeInches", "hdr10pScreenGainPct",
             "dvScreenSizeInches", "dvScreenGainPct",
-            "measuredPeakNits", "laserCurveMode", "rgbTrimMode",
-            "lowLaserRedTrimPct", "lowLaserGreenTrimPct", "lowLaserBlueTrimPct",
+            "measuredPeakNits", "laserCurveMode",
             "hudEnabled", "blockNativeDble",
             "opticalScatterGuardEnabled", "irisMode", "autoIrisPerFormat",
             "sdrIrisMode", "hdrIrisMode", "hdr10pIrisMode", "dvIrisMode",
@@ -97,10 +96,6 @@ final class SettingsCodec {
         m.put("subtitleMaskPct", s.subtitleMaskPct);
         m.put("measuredPeakNits", s.measuredPeakNits);
         m.put("laserCurveMode", s.laserCurveMode);
-        m.put("rgbTrimMode", s.rgbTrimMode);
-        m.put("lowLaserRedTrimPct", s.lowLaserRedTrimPct);
-        m.put("lowLaserGreenTrimPct", s.lowLaserGreenTrimPct);
-        m.put("lowLaserBlueTrimPct", s.lowLaserBlueTrimPct);
         m.put("hudEnabled", s.hudEnabled);
         m.put("blockNativeDble", s.blockNativeDble);
         m.put("opticalScatterGuardEnabled", s.opticalScatterGuardEnabled);
@@ -569,26 +564,6 @@ final class SettingsCodec {
             Integer v = asInt(json.get("measuredPeakNits"));
             if (v == null) return "Invalid measuredPeakNits";
             next.measuredPeakNits = ConfigStore.clamp(v, ConfigStore.PEAK_NITS_MIN, ConfigStore.PEAK_NITS_MAX);
-        }
-        if (json.containsKey("rgbTrimMode")) {
-            Integer v = asInt(json.get("rgbTrimMode"));
-            if (v == null) return "Invalid rgbTrimMode";
-            next.rgbTrimMode = ConfigStore.clamp(v, ConfigStore.TRIM_MODE_UNIFORM, ConfigStore.TRIM_MODE_SHADOW_BIAS);
-        }
-        if (json.containsKey("lowLaserRedTrimPct")) {
-            Integer v = asInt(json.get("lowLaserRedTrimPct"));
-            if (v == null) return "Invalid lowLaserRedTrimPct";
-            next.lowLaserRedTrimPct = ConfigStore.clamp(v, ConfigStore.RGB_TRIM_MIN, ConfigStore.RGB_TRIM_MAX);
-        }
-        if (json.containsKey("lowLaserGreenTrimPct")) {
-            Integer v = asInt(json.get("lowLaserGreenTrimPct"));
-            if (v == null) return "Invalid lowLaserGreenTrimPct";
-            next.lowLaserGreenTrimPct = ConfigStore.clamp(v, ConfigStore.RGB_TRIM_MIN, ConfigStore.RGB_TRIM_MAX);
-        }
-        if (json.containsKey("lowLaserBlueTrimPct")) {
-            Integer v = asInt(json.get("lowLaserBlueTrimPct"));
-            if (v == null) return "Invalid lowLaserBlueTrimPct";
-            next.lowLaserBlueTrimPct = ConfigStore.clamp(v, ConfigStore.RGB_TRIM_MIN, ConfigStore.RGB_TRIM_MAX);
         }
         if (json.containsKey("fftbEnabled")) {
             Boolean v = asBool(json.get("fftbEnabled"));

@@ -32,7 +32,7 @@ public final class DynamicEngineUnitTests {
         testLutLowEndLiftSlider();
         testLutSdrDynamicGammaMode();
         testLutManualInputKneeMode();
-        testLutWhitePointRgbTrimAndInverse();
+        testLutInverse();
 
         testEngineBrightScene();
         testEngineDarkAndBimodalScenes();
@@ -72,7 +72,6 @@ public final class DynamicEngineUnitTests {
         testHdr10DtmChoiceAndSt2084Compensation();
         testSmarterSceneDetectionAndSmoothness();
         testUsabilityUpgradesPwaCorsAutoIrisAndHdr10Presets();
-        testReleaseUpdaterParsingVersionCompareAndWebApi();
         testMadVrInspiredSceneStability();
         testDynamicContrastActiveAreaAndSpecularCap();
         testAntiClipToggleAndElbowLogic();
@@ -661,28 +660,7 @@ public final class DynamicEngineUnitTests {
                         && hdrMono && hdr.lut[0] == 0 && hdr.lut[255] == 4095);
     }
 
-    private static void testLutWhitePointRgbTrimAndInverse() {
-        char[] id = DynamicLutSolver.buildIdentityLut();
-        char[] outR = new char[256];
-        char[] outG = new char[256];
-        char[] outB = new char[256];
-
-        // Disabled at laser >= 250
-        check("RGB trim inactive at laser=250",
-                !DynamicLutSolver.applyRgbTrim(id, 6, 0, -4, ConfigStore.TRIM_MODE_UNIFORM, 250, outR, outG, outB));
-
-        // White-point normalized positive trim never clips early at 4095 and preserves monotonicity + exact R:B ratio
-        boolean active = DynamicLutSolver.applyRgbTrim(
-                id, 10, 0, -10, ConfigStore.TRIM_MODE_UNIFORM, 25, outR, outG, outB);
-        boolean mono = true;
-        for (int i = 1; i < 256; i++) {
-            if (outR[i] < outR[i - 1] || outG[i] < outG[i - 1] || outB[i] < outB[i - 1]) mono = false;
-        }
-        double ratio128 = (double) outR[128] / Math.max(1, outB[128]);
-        check("RGB trim white-point normalized (endpoints, no early clip, monotonic, exact ratio)",
-                active && mono && outR[0] == 0 && outR[255] == 4095 && outG[255] < 4095
-                        && outB[255] < outG[255] && Math.abs(ratio128 - (1.10 / 0.90)) < 0.02);
-
+    private static void testLutInverse() {
         // Inverse LUT round-trip on active 4x LUT
         DynamicLutSolver.Result res = DynamicLutSolver.solve(0.25, true, 6.0, 0.75, ConfigStore.SHADOW_OFF, false);
         int[] inv = new int[256];
@@ -1110,13 +1088,13 @@ public final class DynamicEngineUnitTests {
                 written.add(f.laser);
             }, last -> null);
             pump.start();
-            pump.submit(new OutputPump.Frame(null, 1, false, null, false));
+            pump.submit(new OutputPump.Frame(null, 1, null, false));
             started.acquire();
-            for (int i = 2; i <= 5; i++) pump.submit(new OutputPump.Frame(null, i, false, null, false));
+            for (int i = 2; i <= 5; i++) pump.submit(new OutputPump.Frame(null, i, null, false));
             release.release();
             started.acquire();
             check("Output skips stale frames and writes the newest", written.equals(Arrays.asList(1)));
-            pump.submit(new OutputPump.Frame(null, 6, false, null, false)); // queued behind the write of 5
+            pump.submit(new OutputPump.Frame(null, 6, null, false)); // queued behind the write of 5
             Thread ex = new Thread(() -> pump.runExclusive(() -> written.add(100)));
             ex.start();
             while (ex.getState() != Thread.State.BLOCKED) Thread.sleep(1L);
@@ -1126,23 +1104,23 @@ public final class DynamicEngineUnitTests {
                     written.equals(Arrays.asList(1, 5, 100)));
             release.release(100);
             pump.close();
-            pump.submit(new OutputPump.Frame(null, 7, false, null, false));
+            pump.submit(new OutputPump.Frame(null, 7, null, false));
             pump.runExclusive(() -> written.add(200));
             check("Nothing is written after close", written.equals(Arrays.asList(1, 5, 100)));
 
             final java.util.concurrent.CountDownLatch steps = new java.util.concurrent.CountDownLatch(4);
             final int[] left = { 3 };
             OutputPump ramp = new OutputPump(f -> steps.countDown(),
-                    last -> left[0]-- > 0 ? new OutputPump.Frame(null, 1, false, null, true) : null);
+                    last -> left[0]-- > 0 ? new OutputPump.Frame(null, 1, null, true) : null);
             ramp.start();
-            ramp.submit(new OutputPump.Frame(null, 1, false, null, true));
+            ramp.submit(new OutputPump.Frame(null, 1, null, true));
             check("Ramp continues between frames", steps.await(3, java.util.concurrent.TimeUnit.SECONDS));
             ramp.close();
 
             final java.util.concurrent.CountDownLatch hit = new java.util.concurrent.CountDownLatch(1);
             OutputPump bad = new OutputPump(f -> { hit.countDown(); throw new IllegalStateException("boom"); }, last -> null);
             bad.start();
-            bad.submit(new OutputPump.Frame(null, 1, false, null, false));
+            bad.submit(new OutputPump.Frame(null, 1, null, false));
             hit.await();
             boolean surfaced = false;
             for (int i = 0; i < 3000 && !surfaced; i++) {
@@ -1448,7 +1426,7 @@ public final class DynamicEngineUnitTests {
                                 + "\"sdrLowEndLutLiftPct\":12,\"sdrLutMode\":1,\"hdrDimmingFloor\":15,\"hdrDimmingStrength\":2,"
                                 + "\"hdrHighlightKneePct\":72,\"hdrKneeMode\":1,\"hdrManualKneeInputPct\":48,\"hdrLowEndLutLiftPct\":-8,"
                                 + "\"laserCurveMode\":2,\"measuredPeakNits\":220,"
-                                + "\"lowLaserRedTrimPct\":-4,\"bypass\":true,\"blockNativeDble\":false,"
+                                + "\"bypass\":true,\"blockNativeDble\":false,"
                                 + "\"transitionSpeed\":0,"
                                 + "\"opticalScatterGuardEnabled\":true,\"irisMode\":5}",
                         cookiePair);
@@ -1478,7 +1456,6 @@ public final class DynamicEngineUnitTests {
                                 && Math.abs(storeRef.get().hdrMaxLinearGain - 8.0f) < 0.01f
                                 && storeRef.get().laserCurveMode == 2
                                 && storeRef.get().measuredPeakNits == 220
-                                && storeRef.get().lowLaserRedTrimPct == -4
                                 && bypassRef.get());
 
                 HttpResp cfgReenableDble = httpCall(baseUrl, "POST", "/api/config",
@@ -1512,8 +1489,7 @@ public final class DynamicEngineUnitTests {
                                 && sports.code == 200 && sports.body.contains("\"active\":\"Sports\"")
                                 && storeRef.get().brightenSpeed == ConfigStore.TRANSITION_HIGH
                                 && storeRef.get().enabled
-                                && storeRef.get().measuredPeakNits == 220
-                                && storeRef.get().lowLaserRedTrimPct == -4);
+                                && storeRef.get().measuredPeakNits == 220);
                 check("Backup never contains the PIN",
                         backup.code == 200 && !backup.body.contains("482915") && !backup.body.toLowerCase().contains("pin"));
                 httpCall(baseUrl, "POST", "/api/presets", "{\"action\":\"delete\",\"name\":\"Daytime\"}", cookiePair);
@@ -2972,107 +2948,6 @@ public final class DynamicEngineUnitTests {
         } catch (Exception e) {
             failed++;
             System.out.println("FAIL: testUsabilityUpgradesPwaCorsAutoIrisAndHdr10Presets exception: " + e);
-            e.printStackTrace(System.out);
-        }
-    }
-
-    private static void testReleaseUpdaterParsingVersionCompareAndWebApi() {
-        check("compareVersions handles semver, leading v, and pre-release tags",
-                ReleaseUpdater.compareVersions("1.8.0", "1.7.0") > 0
-                        && ReleaseUpdater.compareVersions("v1.10.0", "1.9.0") > 0
-                        && ReleaseUpdater.compareVersions("v1.8.0", "1.8.0") == 0
-                        && ReleaseUpdater.compareVersions("1.4.2", "1.5.0") < 0
-                        && ReleaseUpdater.compareVersions("v1.8.0-beta", "1.8.0") == 0);
-
-        check("isAllowedGitHubUrl enforces HTTPS and exact GitHub host allowlist",
-                ReleaseUpdater.isAllowedGitHubUrl("https://github.com/lawguyman/XgimiDynamicEngine/releases/download/v1.7.0/app.apk")
-                        && ReleaseUpdater.isAllowedGitHubUrl("https://objects.githubusercontent.com/some/path")
-                        && ReleaseUpdater.isAllowedGitHubUrl("https://release-assets.githubusercontent.com/some/path")
-                        && !ReleaseUpdater.isAllowedGitHubUrl("http://github.com/lawguyman/XgimiDynamicEngine")
-                        && !ReleaseUpdater.isAllowedGitHubUrl("https://github.com.evil.com/app.apk")
-                        && !ReleaseUpdater.isAllowedGitHubUrl("file:///sdcard/app.apk")
-                        && !ReleaseUpdater.isAllowedGitHubUrl(""));
-
-        String sampleReleases = "["
-                + "{\"tag_name\":\"v1.9.0\",\"name\":\"v1.9.0\",\"draft\":false,\"prerelease\":false,"
-                + "\"published_at\":\"2026-12-25T10:00:00Z\",\"body\":\"Line1\\nLine2 \\\"quoted\\\"\","
-                + "\"html_url\":\"https://github.com/lawguyman/XgimiDynamicEngine/releases/tag/v1.9.0\","
-                + "\"assets\":[{\"name\":\"XgimiDynamicEngine-v1.9.0.apk\",\"size\":160000,"
-                + "\"browser_download_url\":\"https://github.com/lawguyman/XgimiDynamicEngine/releases/download/v1.9.0/XgimiDynamicEngine-v1.9.0.apk\"}]},"
-                + "{\"tag_name\":\"v1.8.0\",\"name\":\"v1.8.0\",\"draft\":false,\"prerelease\":false,"
-                + "\"published_at\":\"2026-12-24T10:00:00Z\",\"body\":\"Current\","
-                + "\"html_url\":\"https://github.com/lawguyman/XgimiDynamicEngine/releases/tag/v1.8.0\","
-                + "\"assets\":[{\"name\":\"XgimiDynamicEngine-v1.8.0.apk\",\"size\":158000,"
-                + "\"browser_download_url\":\"https://github.com/lawguyman/XgimiDynamicEngine/releases/download/v1.8.0/XgimiDynamicEngine-v1.8.0.apk\"}]},"
-                + "{\"tag_name\":\"v1.7.0\",\"name\":\"v1.7.0\",\"draft\":false,\"prerelease\":false,"
-                + "\"published_at\":\"2026-12-22T10:00:00Z\",\"body\":\"Older\","
-                + "\"html_url\":\"https://github.com/lawguyman/XgimiDynamicEngine/releases/tag/v1.7.0\","
-                + "\"assets\":[{\"name\":\"XgimiDynamicEngine-v1.7.0.apk\",\"size\":152325,"
-                + "\"browser_download_url\":\"https://github.com/lawguyman/XgimiDynamicEngine/releases/download/v1.7.0/XgimiDynamicEngine-v1.7.0.apk\"}]},"
-                + "{\"tag_name\":\"v9.9.9\",\"draft\":true,\"assets\":[{\"name\":\"d.apk\",\"browser_download_url\":\"https://github.com/d.apk\"}]},"
-                + "{\"tag_name\":\"v1.3.0\",\"draft\":false,\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://github.com/n.txt\"}]}"
-                + "]";
-        List<ReleaseUpdater.ReleaseInfo> parsed = ReleaseUpdater.parseReleasesJson(sampleReleases, "1.8.0");
-        check("parseReleasesJson skips drafts & non-APK releases, unescapes body, and computes relation",
-                parsed.size() == 3
-                        && "v1.9.0".equals(parsed.get(0).tagName) && "newer".equals(parsed.get(0).relation)
-                        && "Line1\nLine2 \"quoted\"".equals(parsed.get(0).body)
-                        && parsed.get(0).apkSize == 160000L
-                        && "v1.8.0".equals(parsed.get(1).tagName) && "current".equals(parsed.get(1).relation)
-                        && "v1.7.0".equals(parsed.get(2).tagName) && "older".equals(parsed.get(2).relation));
-
-        try {
-            ConfigStore.Settings s0 = new ConfigStore.Settings();
-            s0.webUiPinEnabled = true;
-            s0.webUiPin = "2468";
-            final String fakeJson = ReleaseUpdater.buildStatusJson(
-                    "1.8.0", 12345L, true, "v1.9.0", true, "idle", 0, "", "Loaded 3", "", parsed);
-            final AtomicReference<String> lastAction = new AtomicReference<>("");
-            WebControlServer server = new WebControlServer(0, new WebControlServer.Backend() {
-                @Override public ConfigStore.Settings getSettings() { return s0; }
-                @Override public void updateSettings(ConfigStore.Settings next) {}
-                @Override public DynamicEngineService.TelemetrySnapshot getTelemetry() { return new DynamicEngineService.TelemetrySnapshot(); }
-                @Override public boolean isBypassActive() { return false; }
-                @Override public void setBypassActive(boolean bypass) {}
-                @Override public PresetBook getPresets() { return PresetBook.starter(s0); }
-                @Override public void updatePresets(PresetBook book) {}
-                @Override public String checkUpdatesJson(boolean forceRefresh) { return fakeJson; }
-                @Override public String getUpdateStateJson() { return fakeJson; }
-                @Override public String startUpdateActionJson(String action, String tag) {
-                    lastAction.set(action + ":" + tag);
-                    return fakeJson;
-                }
-            });
-            server.start();
-            try {
-                String baseUrl = "http://127.0.0.1:" + server.getPort();
-                HttpResp unauth = httpCall(baseUrl, "GET", "/api/updates", null, null);
-                HttpResp login = httpCall(baseUrl, "POST", "/api/login", "{\"pin\":\"2468\"}", null);
-                String cookie = login.setCookie.split(";")[0].trim();
-                HttpResp getUpd = httpCall(baseUrl, "GET", "/api/updates?refresh=1", null, cookie);
-                HttpResp badAct = httpCall(baseUrl, "POST", "/api/updates", "{\"tag\":\"v1.9.0\"}", cookie);
-                HttpResp instAct = httpCall(baseUrl, "POST", "/api/updates", "{\"action\":\"install\",\"tag\":\"v1.9.0\"}", cookie);
-                String html = httpCall(baseUrl, "GET", "/", null, null).body;
-
-                check("Web API /api/updates enforces auth, serves releases, and dispatches actions",
-                        unauth.code == 401
-                                && getUpd.code == 200 && getUpd.body.contains("\"latestTag\":\"v1.9.0\"")
-                                && badAct.code == 400
-                                && instAct.code == 200 && "install:v1.9.0".equals(lastAction.get()));
-                check("Web UI contains Updates & Version Manager controls in Advanced drawer",
-                        html.contains("id=\"updatesSec\"")
-                                && html.contains("id=\"btnCheckUpdates\"")
-                                && html.contains("id=\"selReleaseVer\"")
-                                && html.contains("id=\"btnInstallVer\"")
-                                && html.contains("id=\"btnSaveApk1\"")
-                                && html.contains("id=\"btnUninstallCur\"")
-                                && html.indexOf("id=\"updatesSec\"") > html.indexOf("id=\"advDiagDrawer\""));
-            } finally {
-                server.stop();
-            }
-        } catch (Exception e) {
-            failed++;
-            System.out.println("FAIL: testReleaseUpdaterParsingVersionCompareAndWebApi exception: " + e);
             e.printStackTrace(System.out);
         }
     }
