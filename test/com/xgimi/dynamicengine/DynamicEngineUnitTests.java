@@ -1211,6 +1211,9 @@ public final class DynamicEngineUnitTests {
             String url = "http://127.0.0.1:" + server.getPort();
             Map<String, Object> post = new java.util.LinkedHashMap<>();
             post.put("laserCalibration", text);
+            check("The main page links to the /messen page",
+                    httpCall(url, "GET", "/", null, null).body.contains("href=\"/messen\"")
+                            && httpCall(url, "GET", "/messen", null, null).body.contains("Messmodus aus"));
             HttpResp ok = httpCall(url, "POST", "/api/config", SettingsCodec.toJson(post), null);
             check("Calibration text survives the HTTP round trip unchanged",
                     ok.code == 200 && storeRef.get().laserCalibration.equals(text)

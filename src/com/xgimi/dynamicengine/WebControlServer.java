@@ -247,6 +247,10 @@ public final class WebControlServer {
                 sendHtml(out, 200, HTML_PAGE);
                 return;
             }
+            if ("GET".equals(method) && "/messen".equals(path)) {
+                sendHtml(out, 200, MeasurePage.HTML);
+                return;
+            }
             if ("GET".equals(method) && "/manifest.webmanifest".equals(path)) {
                 sendResponse(out, 200, "application/manifest+json; charset=utf-8",
                         PWA_MANIFEST.getBytes(StandardCharsets.UTF_8), null);
@@ -1344,6 +1348,7 @@ public final class WebControlServer {
             "    </div>\n" +
             "    <div id=\"setupCard\" class=\"card\" style=\"padding:12px;\">\n" +
             "      <div class=\"tab-grp\">Setup &amp; Tools</div>\n" +
+            "      <div class=\"sub\" style=\"margin-bottom:6px;\"><a href=\"/messen\" style=\"color:var(--cyan);\">Messen &amp; Kalibrieren (/messen)</a></div>\n" +
             "      <div class=\"tab-grid-3\">\n" +
             "        <button id=\"tabGlobal\" class=\"on\" onclick=\"selectTab('global',false)\">General</button>\n" +
             "        <button id=\"tabPresets\" onclick=\"selectTab('presets',false)\">Presets</button>\n" +
