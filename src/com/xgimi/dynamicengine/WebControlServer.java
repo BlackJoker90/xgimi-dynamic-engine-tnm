@@ -491,7 +491,7 @@ public final class WebControlServer {
         }
         String invalid = SettingsCodec.apply(json, next);
         if (invalid != null) {
-            sendJson(out, 400, "{\"error\":\"" + invalid + "\"}", null);
+            sendJson(out, 400, "{\"error\":\"" + jsonEscape(invalid) + "\"}", null);
             return;
         }
         boolean settingsChanged = json.size() > (json.containsKey("bypass") ? 1 : 0);
@@ -563,6 +563,7 @@ public final class WebControlServer {
         def.webUiPort = current.webUiPort;
         def.webUiPinEnabled = current.webUiPinEnabled;
         def.webUiPin = current.webUiPin;
+        def.laserCalibration = current.laserCalibration; // Measured data, not a default to reset
         backend.setBypassActive(false);
         backend.updateSettings(def);
         sendJson(out, 200, buildStatusJson(backend.getSettings(), backend.getTelemetry(),
@@ -817,6 +818,7 @@ public final class WebControlServer {
         if (t == null) t = new DynamicEngineService.TelemetrySnapshot();
         sb.append("\"running\":").append(t.serviceRunning);
         DynamicEngineService.MeasureHold hold = t.measure;
+        sb.append(",\"calibrationState\":\"").append(jsonEscape(t.calibrationState)).append('"');
         sb.append(",\"measure\":").append(hold == null ? "null"
                 : "{\"laser\":" + hold.laser + ",\"compensated\":" + hold.compensated + "}");
         sb.append(",\"halDisplayReady\":").append(t.halDisplayReady);
@@ -903,6 +905,20 @@ public final class WebControlServer {
         appendTelemetryFields(sb, t);
         sb.append('}');
         return sb.toString();
+    }
+
+    /** One row per measured level: [laser, R %, G %, B %]. */
+    private static String calibrationTableJson(String text) {
+        LaserCalibration cal = LaserCalibration.forText(text);
+        StringBuilder sb = new StringBuilder("[");
+        if (cal != null) {
+            for (int level : cal.levels()) {
+                if (sb.length() > 1) sb.append(',');
+                double[] l = cal.lightAt(level);
+                sb.append(String.format(Locale.US, "[%d,%.1f,%.1f,%.1f]", level, l[0] * 100, l[1] * 100, l[2] * 100));
+            }
+        }
+        return sb.append(']').toString();
     }
 
     private static String buildStatusJson(
@@ -992,6 +1008,8 @@ public final class WebControlServer {
         sb.append(",\"dvIrisMode\":").append(s.dvIrisMode);
         sb.append(",\"nativeContrastRatio\":").append(s.nativeContrastRatio);
         sb.append(",\"ansiContrastRatio\":").append(s.ansiContrastRatio);
+        sb.append(",\"laserCalibration\":\"").append(jsonEscape(s.laserCalibration)).append('"');
+        sb.append(",\"laserCalibrationTable\":").append(calibrationTableJson(s.laserCalibration));
         sb.append(",\"webUiEnabled\":").append(s.webUiEnabled);
         sb.append(",\"webUiPort\":").append(s.webUiPort);
         sb.append("},\"telemetry\":{");

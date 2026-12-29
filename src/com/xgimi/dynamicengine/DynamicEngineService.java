@@ -64,6 +64,7 @@ public final class DynamicEngineService extends Service {
 
     public static final class TelemetrySnapshot {
         public MeasureHold measure;
+        public String calibrationState = "Motor ist aus";
         public boolean serviceRunning;
         public boolean halDisplayReady;
         public boolean halTvReady;
@@ -194,7 +195,7 @@ public final class DynamicEngineService extends Service {
     private volatile int lastAppliedLaser = -1;
     private volatile int lastEngineLaser = -1; // Last level this engine really wrote; survives lastAppliedLaser resets
     private volatile boolean hasAppliedLut = false;
-    private final char[] lastAppliedBaseLut = new char[256];
+    private final char[][] lastAppliedLut = new char[3][256]; // R, G, B
     private volatile int[] invAppliedLut256 = new int[256]; // Replaced, never modified, after publishing
     private int lastResumeLaser = 200;
     private boolean laserGateNeedsOpenRetry = false;
@@ -1228,6 +1229,7 @@ public final class DynamicEngineService extends Service {
             // The capture above blocks for several frames, so timing decisions use the time it finished
             nowMs = SystemClock.elapsedRealtime();
             final char[] idLutRef = DynamicLutSolver.sharedIdentityLut();
+            final char[][] idRgb = DynamicLutSolver.gray(idLutRef);
 
             // Fail-safe wake if frames went stale while blanked or capture dropped out
             if (fftbAllowed) {
@@ -1239,7 +1241,7 @@ public final class DynamicEngineService extends Service {
                             || fftbEngine.isLaserBlanked();
                     fftbEngine.reset();
                     output.runExclusive(() -> {
-                        commitLutAndLaserOrdered(idLutRef, baselineCeilingLaser);
+                        commitLutAndLaserOrdered(idRgb, baselineCeilingLaser);
                         if (wasBlanked || laserGateNeedsOpenRetry) {
                             ensureLaserGateOpen();
                         }
@@ -1283,7 +1285,7 @@ public final class DynamicEngineService extends Service {
             boolean fftbTookOwnership = false;
             boolean allowFftbThisTick = fftbAllowed && (fftbEngine.isOwningLaser() || jointRes == null || !jointRes.staticUiHold);
             int outLaser = (lastAppliedLaser > 0) ? lastAppliedLaser : baselineCeilingLaser;
-            char[] outLut = hasAppliedLut ? lastAppliedBaseLut : idLutRef;
+            char[] outLut = hasAppliedLut ? lastAppliedLut[1] : idLutRef;
             double outGain = (jointRes != null) ? jointRes.lutResult.linearGain : 1.0;
             double outRatio = (jointRes != null) ? jointRes.appliedOpticalRatio : 1.0;
 
@@ -1291,7 +1293,7 @@ public final class DynamicEngineService extends Service {
             if (bypassNow && !prevBypass) {
                 fftbEngine.reset();
                 output.runExclusive(() -> {
-                    commitLutAndLaserOrdered(idLutRef, baselineCeilingLaser);
+                    commitLutAndLaserOrdered(idRgb, baselineCeilingLaser);
                     ensureLaserGateOpen();
                     if (bridge.isDisplayReady()) {
                         bridge.setDynamicBlackType(XgimiHardwareBridge.DBLE_TYPE_ON);
@@ -1327,13 +1329,17 @@ public final class DynamicEngineService extends Service {
 
             if (hold != null) {
                 outLaser = Math.max(HW_MIN_LASER, Math.min(baselineCeilingLaser, hold.laser));
+                LaserCalibration cal = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
+                // Below the lowest measurement there is nothing to compensate from
+                if (hold.compensated && cal != null) outLaser = Math.max(outLaser, cal.floorLaser());
                 DynamicLutSolver.Result held = hold.compensated
                         ? JointLaserGammaEngine.lutForLevel(outLaser, baselineCeilingLaser, prevHdr, hdrType, cfg)
                         : null;
                 outLut = (held != null) ? held.lut : idLutRef;
+                char[][] holdRgb = (held != null) ? held.rgb : idRgb;
                 outGain = (held != null) ? held.linearGain : 1.0;
                 outRatio = (held != null) ? held.opticalLevel : 1.0;
-                output.submit(new OutputPump.Frame(outLut, outLaser, cfg, false));
+                output.submit(new OutputPump.Frame(holdRgb, outLaser, cfg, false));
             } else if (bypassNow) {
                 // Leave laser and LUT untouched so native DBLE + Dynamic Tone Mapping run freely.
                 outLaser = baselineCeilingLaser;
@@ -1357,7 +1363,7 @@ public final class DynamicEngineService extends Service {
                 if (fStep.action == FftbEngine.ACTION_CLOSE_LASER) {
                     fftbTookOwnership = true;
                     output.runExclusive(() -> {
-                        commitLutAndLaserOrdered(idLutRef, fStep.fadeBacklight);
+                        commitLutAndLaserOrdered(idRgb, fStep.fadeBacklight);
                         bridge.setLaserOutputEnabled(false);
                     });
                     outLaser = fStep.fadeBacklight;
@@ -1372,24 +1378,24 @@ public final class DynamicEngineService extends Service {
                     }
                     final int wakeLaser = (fStep.handoffToEngine && jointRes != null)
                             ? jointRes.targetLaser : fStep.fadeBacklight;
-                    char[] baseLut = (jointRes != null) ? jointRes.lutResult.lut : idLutRef;
+                    char[][] baseLut = (jointRes != null) ? jointRes.lutResult.rgb : idRgb;
                     double baseGain = (jointRes != null) ? jointRes.lutResult.linearGain : 1.0;
-                    final char[] wakeLut = DynamicLutSolver.blendWithIdentity(baseLut, fStep.fadeCompScale);
+                    final char[][] wakeLut = DynamicLutSolver.blendWithIdentity(baseLut, fStep.fadeCompScale);
                     output.runExclusive(() -> {
                         commitLutAndLaserOrdered(wakeLut, wakeLaser);
                         ensureLaserGateOpen();
                     });
                     outLaser = wakeLaser;
-                    outLut = wakeLut;
+                    outLut = wakeLut[1];
                     outGain = 1.0 + (baseGain - 1.0) * fStep.fadeCompScale;
                 } else if (fStep.action == FftbEngine.ACTION_FADE_STEP) {
                     fftbTookOwnership = true;
-                    char[] baseLut = (jointRes != null) ? jointRes.lutResult.lut : idLutRef;
+                    char[][] baseLut = (jointRes != null) ? jointRes.lutResult.rgb : idRgb;
                     double baseGain = (jointRes != null) ? jointRes.lutResult.linearGain : 1.0;
-                    char[] fadeLut = DynamicLutSolver.blendWithIdentity(baseLut, fStep.fadeCompScale);
+                    char[][] fadeLut = DynamicLutSolver.blendWithIdentity(baseLut, fStep.fadeCompScale);
                     output.submit(new OutputPump.Frame(fadeLut, fStep.fadeBacklight, cfg, false));
                     outLaser = fStep.fadeBacklight;
-                    outLut = fadeLut;
+                    outLut = fadeLut[1];
                     outGain = 1.0 + (baseGain - 1.0) * fStep.fadeCompScale;
                 } else if (fftbEngine.isLaserBlanked()) {
                     fftbTookOwnership = true;
@@ -1400,7 +1406,7 @@ public final class DynamicEngineService extends Service {
 
             // Normal Joint Engine commit (direction-aware laser/LUT ordering)
             if (!bypassNow && !fftbTookOwnership && jointRes != null) {
-                output.submit(new OutputPump.Frame(jointRes.lutResult.lut, jointRes.targetLaser, cfg, true));
+                output.submit(new OutputPump.Frame(jointRes.lutResult.rgb, jointRes.targetLaser, cfg, true));
                 outLaser = jointRes.targetLaser;
                 outLut = jointRes.lutResult.lut;
                 outGain = jointRes.lutResult.linearGain;
@@ -1413,6 +1419,8 @@ public final class DynamicEngineService extends Service {
             // Publish telemetry snapshot
             TelemetrySnapshot snap = new TelemetrySnapshot();
             snap.serviceRunning = true;
+            String inactive = LaserCalibration.inactiveReason(cfg, prevHdr, hdrType, baselineCeilingLaser);
+            snap.calibrationState = (inactive == null) ? "aktiv" : "inaktiv: " + inactive;
             snap.measure = (hold != null) ? new MeasureHold(outLaser, hold.compensated) : null;
             snap.halDisplayReady = bridge.isDisplayReady();
             snap.halTvReady = bridge.isTvReady();
@@ -1566,10 +1574,10 @@ public final class DynamicEngineService extends Service {
 
     private OutputPump.Frame interpolateFrame(OutputPump.Frame last) {
         JointLaserGammaEngine.StepResult r = jointEngine.advance(SystemClock.elapsedRealtime());
-        return r == null ? null : new OutputPump.Frame(r.lutResult.lut, r.targetLaser, last.cfg, true);
+        return r == null ? null : new OutputPump.Frame(r.lutResult.rgb, r.targetLaser, last.cfg, true);
     }
 
-    private void commitLutAndLaserOrdered(char[] lut, int targetLaser) {
+    private void commitLutAndLaserOrdered(char[][] lut, int targetLaser) {
         // Live MT5877 measurement: setLaserLevel (TX 116) blocks synchronously ~48.8 ms until HW settles,
         // while setGammaLut256 (TX 13) takes ~7.8 ms. Always write laser FIRST, then LUT SECOND in BOTH
         // directions so dark->bright transitions never stall 3 frames at (old dim laser * low-gain LUT).
@@ -1595,15 +1603,16 @@ public final class DynamicEngineService extends Service {
         }
     }
 
-    private void commitLutIfChanged(char[] lut) {
-        if (lut == null || lut.length != 256) return;
-        if (!hasAppliedLut || !Arrays.equals(lastAppliedBaseLut, lut)) {
+    private void commitLutIfChanged(char[][] lut) {
+        if (lut == null) return;
+        if (!hasAppliedLut || !Arrays.equals(lastAppliedLut[0], lut[0])
+                || !Arrays.equals(lastAppliedLut[1], lut[1]) || !Arrays.equals(lastAppliedLut[2], lut[2])) {
             long t0 = System.nanoTime();
-            boolean sent = bridge.setGammaLut256(lut);
+            boolean sent = bridge.setGammaLut256Rgb(lut[0], lut[1], lut[2]);
             stats.recordNs(LoopStats.LUT_WRITE, t0, System.nanoTime());
             if (sent) {
-                System.arraycopy(lut, 0, lastAppliedBaseLut, 0, 256);
-                setInverseLut(lut);
+                for (int c = 0; c < 3; c++) System.arraycopy(lut[c], 0, lastAppliedLut[c], 0, 256);
+                setInverseLut(lut[1]); // Post-LUT capture fallback only; green carries most of the luma
                 hasAppliedLut = true;
             }
         }

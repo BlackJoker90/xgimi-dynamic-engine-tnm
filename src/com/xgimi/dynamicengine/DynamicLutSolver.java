@@ -99,7 +99,8 @@ public final class DynamicLutSolver {
     private DynamicLutSolver() {}
 
     public static final class Result {
-        public final char[] lut;
+        public final char[] lut;     // The curve shown in graphs; green when the channels differ
+        public final char[][] rgb;   // What is written to the projector: R, G, B
         public final double opticalLevel;
         public final double linearGain;
         public final double codeScale;
@@ -108,13 +109,50 @@ public final class DynamicLutSolver {
 
         public Result(char[] lut, double opticalLevel, double linearGain,
                       double codeScale, double effectiveKnee, boolean isIdentity) {
-            this.lut = lut;
+            this(gray(lut), opticalLevel, linearGain, codeScale, effectiveKnee, isIdentity);
+        }
+
+        Result(char[][] rgb, double opticalLevel, double linearGain,
+               double codeScale, double effectiveKnee, boolean isIdentity) {
+            this.rgb = rgb;
+            this.lut = rgb[1];
             this.opticalLevel = opticalLevel;
             this.linearGain = linearGain;
             this.codeScale = codeScale;
             this.effectiveKnee = effectiveKnee;
             this.isIdentity = isIdentity;
         }
+    }
+
+    /** One curve on all three channels. */
+    static char[][] gray(char[] lut) {
+        return new char[][] { lut, lut, lut };
+    }
+
+    static char[][] blendWithIdentity(char[][] rgb, double scale) {
+        return new char[][] {
+                blendWithIdentity(rgb[0], scale), blendWithIdentity(rgb[1], scale), blendWithIdentity(rgb[2], scale) };
+    }
+
+    /**
+     * Gain by codeScale in code values, linear up to the knee, then a rational C1-continuous shoulder
+     * mapping [knee, codeScale] -> [knee, 1.0]: y(knee)=knee, slope 1 at the knee, y(codeScale)=1.
+     */
+    private static double shoulder(double u, double knee, double codeScale) {
+        if (codeScale <= 1.0005 || u <= knee) return clamp(u, 0.0, 1.0);
+        double spanIn = codeScale - knee;
+        double spanOut = 1.0 - knee;
+        double t = clamp((u - knee) / spanIn, 0.0, 1.0);
+        double m = spanIn / spanOut;
+        return knee + spanOut * ((m * t) / (1.0 + (m - 1.0) * t));
+    }
+
+    static char[] shoulderLut(double codeScale, double knee) {
+        char[] lut = new char[LUT_SIZE];
+        for (int i = 1; i < LUT_SIZE; i++) {
+            lut[i] = (char) Math.round(shoulder(codeScale * i / 255.0, knee, codeScale) * MAX_LUT_VAL);
+        }
+        return lut;
     }
 
     public static char[] buildIdentityLut() {
@@ -526,18 +564,7 @@ public final class DynamicLutSolver {
             if (useDynGamma) {
                 y = clamp(Math.pow(xShaped, gammaExp), 0.0, 1.0);
             } else {
-                double u = s * xShaped;
-                if (s <= 1.0005 || u <= knee) {
-                    y = clamp(u, 0.0, 1.0);
-                } else {
-                    // Rational C1-continuous shoulder mapping [knee, s] -> [knee, 1.0]
-                    // Guarantees y(knee)=knee, dy/du|_{knee}=1.0, y(s)=1.0, and dy/du > 0 everywhere.
-                    double spanIn = s - knee;
-                    double spanOut = 1.0 - knee;
-                    double t = clamp((u - knee) / spanIn, 0.0, 1.0);
-                    double m = spanIn / spanOut;
-                    y = knee + spanOut * ((m * t) / (1.0 + (m - 1.0) * t));
-                }
+                y = shoulder(s * xShaped, knee, s);
             }
 
             int q = (int) Math.round(clamp(y, 0.0, 1.0) * MAX_LUT_VAL);

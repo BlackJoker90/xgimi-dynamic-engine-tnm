@@ -23,7 +23,7 @@ final class SettingsCodec {
             "hudEnabled", "blockNativeDble",
             "opticalScatterGuardEnabled", "irisMode", "autoIrisPerFormat",
             "sdrIrisMode", "hdrIrisMode", "hdr10pIrisMode", "dvIrisMode",
-            "nativeContrastRatio", "ansiContrastRatio"));
+            "nativeContrastRatio", "ansiContrastRatio", "laserCalibration"));
 
     private SettingsCodec() {}
 
@@ -98,6 +98,7 @@ final class SettingsCodec {
         m.put("laserCurveMode", s.laserCurveMode);
         m.put("hudEnabled", s.hudEnabled);
         m.put("blockNativeDble", s.blockNativeDble);
+        m.put("laserCalibration", s.laserCalibration);
         m.put("opticalScatterGuardEnabled", s.opticalScatterGuardEnabled);
         m.put("irisMode", s.irisMode);
         m.put("autoIrisPerFormat", s.autoIrisPerFormat);
@@ -594,6 +595,19 @@ final class SettingsCodec {
             Boolean v = asBool(json.get("blockNativeDble"));
             if (v == null) return "Invalid blockNativeDble";
             next.blockNativeDble = v;
+        }
+        if (json.containsKey("laserCalibration")) {
+            Object v = json.get("laserCalibration");
+            if (!(v instanceof String)) return "Invalid laserCalibration";
+            String text = (String) v;
+            if (!text.trim().isEmpty()) {
+                try {
+                    LaserCalibration.parse(text);
+                } catch (IllegalArgumentException e) {
+                    return e.getMessage();
+                }
+            }
+            next.laserCalibration = text.trim().isEmpty() ? "" : text;
         }
         if (json.containsKey("transitionSpeed")) {
             Integer v = asInt(json.get("transitionSpeed"));

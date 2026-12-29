@@ -842,6 +842,8 @@ public final class JointLaserGammaEngine {
     /** The LUT the engine holds at a steady laser level below the given ceiling. */
     static DynamicLutSolver.Result lutForLevel(
             int laser, int ceilingLaser, boolean isHdr, int hdrType, ConfigStore.Settings cfg) {
+        LaserCalibration cal = LaserCalibration.active(cfg, isHdr, hdrType, ceilingLaser);
+        if (cal != null) return cal.compensation(laser);
         boolean dynIris = cfg.opticalScatterGuardEnabled && cfg.irisMode == ConfigStore.IRIS_DYNAMIC;
         return solveLut(DynamicLutSolver.laserToOptical(laser, ceilingLaser, cfg.laserCurveMode),
                 0.0, dynIris, isHdr, hdrType, cfg, 0.0, 0);

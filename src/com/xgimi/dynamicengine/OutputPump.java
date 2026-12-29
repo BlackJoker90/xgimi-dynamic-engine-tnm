@@ -9,12 +9,12 @@ final class OutputPump {
     static final long MIN_STEP_GAP_MS = 20L;
 
     static final class Frame {
-        final char[] lut;
+        final char[][] lut; // R, G, B
         final int laser;
         final ConfigStore.Settings cfg;
         final boolean interpolate;
 
-        Frame(char[] lut, int laser, ConfigStore.Settings cfg, boolean interpolate) {
+        Frame(char[][] lut, int laser, ConfigStore.Settings cfg, boolean interpolate) {
             this.lut = lut;
             this.laser = laser;
             this.cfg = cfg;

@@ -8,6 +8,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -56,6 +57,9 @@ public final class DynamicEngineUnitTests {
         testSignalState();
         testLaserCeiling();
         testMeasureMode();
+        testCalibrationParse();
+        testCalibrationCompensation();
+        testCalibrationStorage();
         testSeparateSpeeds();
         testAdvanceBetweenFrames();
         testOutputPump();
@@ -1060,6 +1064,176 @@ public final class DynamicEngineUnitTests {
                     httpCall(url, "POST", "/api/measure", "{\"off\":true}", null).code == 401);
         } catch (Exception e) {
             check("Measure API test: " + e, false);
+        } finally {
+            server.stop();
+        }
+    }
+
+    // Synthetic laser: the channels lose light differently, so a gray scale needs per-channel LUTs
+    private static final double[][] PRIMARIES = { {0.68, 0.31}, {0.17, 0.77}, {0.14, 0.05} };
+    private static final int[] CAL_LEVELS = { 25, 100, 200, 300 };
+    private static final double[][] CAL_LIGHT = {
+            {0.100, 0.125, 0.090}, {0.370, 0.402, 0.351}, {0.702, 0.690, 0.681}, {1.0, 1.0, 1.0} };
+
+    private static String calibrationText(double gamma, int[] levels, double[][] light) {
+        double[] reference = { 4.2, 14.5, 1.4 };
+        StringBuilder sb = new StringBuilder("gamma " + gamma + "\n");
+        String[] names = { "rot", "gruen", "blau" };
+        for (int c = 0; c < 3; c++) sb.append(names[c] + " " + PRIMARIES[c][0] + " " + PRIMARIES[c][1] + "\n");
+        for (int i = 0; i < levels.length; i++) {
+            double x = 0, y = 0, z = 0;
+            for (int c = 0; c < 3; c++) {
+                double l = reference[c] * light[i][c];
+                x += l * PRIMARIES[c][0] / PRIMARIES[c][1];
+                y += l;
+                z += l * (1 - PRIMARIES[c][0] - PRIMARIES[c][1]) / PRIMARIES[c][1];
+            }
+            sb.append(String.format(Locale.US, "%d %.8f %.8f %.8f\n", levels[i], x / (x + y + z), y / (x + y + z), y));
+        }
+        return sb.toString();
+    }
+
+    private static String parseError(String text) {
+        try {
+            LaserCalibration.parse(text);
+            return "";
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
+    }
+
+    private static void testCalibrationParse() {
+        String head = "gamma 2,4\n# Kommentar\n\nrot 0,68 0,31\ngrün\t0.17\t0.77\nblau 0.14 0.05 # blau\n";
+        String good = head + "100 0.3130 0.3270 7,5\r\n300\t0.3127 0.3290 20,10\n";
+        LaserCalibration cal = LaserCalibration.parse(good);
+        check("Calibration accepts decimal comma, tabs, comments, CRLF and grün",
+                cal.gamma() == 2.4 && cal.floorLaser() == 100 && cal.referenceLaser() == 300);
+
+        LaserCalibration synth = LaserCalibration.parse(calibrationText(2.4, CAL_LEVELS, CAL_LIGHT));
+        boolean solved = true;
+        for (int i = 0; i < CAL_LEVELS.length; i++) {
+            for (int c = 0; c < 3; c++) {
+                solved &= Math.abs(synth.lightAt(CAL_LEVELS[i])[c] - CAL_LIGHT[i][c]) < 1e-5;
+            }
+        }
+        check("Channel light is solved from xyY in the three primaries", solved);
+        double mid = synth.lightAt(150)[1];
+        check("Light is interpolated linearly between levels", Math.abs(mid - (0.402 + 0.690) / 2) < 1e-5);
+
+        boolean lowest = true;
+        for (double r = 0.09; r <= 1.0; r += 0.013) {
+            int laser = synth.laserFor(r, 3);
+            lowest &= synth.ratio(laser) >= r - 1e-6 && (laser == 25 || synth.ratio(laser - 1) < r);
+        }
+        check("laserFor returns the lowest level that still delivers the ratio", lowest);
+        check("The lowest measured level and the given floor bound the laser",
+                synth.laserFor(0.0, 3) == 25 && synth.laserFor(0.0, 60) == 60 && synth.laserFor(1.0, 25) == 300);
+
+        check("Bad number reports its line", parseError(head + "100 0.31 abc 7\n").startsWith("Zeile 7:"));
+        check("Fewer than two levels are rejected", parseError(head + "300 0.3127 0.3290 20\n").contains("zwei"));
+        check("Gamma outside 1.6..3.0 is rejected",
+                parseError(good.replace("gamma 2,4", "gamma 3,2")).startsWith("Zeile 1:"));
+        check("Collinear primaries are rejected",
+                parseError(good.replace("blau 0.14 0.05", "blau 0.425 0.54")).contains("Linie"));
+        check("Light that does not rise with the laser level is rejected with its line",
+                parseError(head + "100 0.3127 0.3290 30\n300 0.3127 0.3290 20\n").startsWith("Zeile 8:"));
+        check("A white outside the primaries is rejected",
+                parseError(head + "100 0.60 0.20 5\n300 0.3127 0.3290 20\n").startsWith("Zeile 7:"));
+        check("A level given twice is rejected",
+                parseError(head + "300 0.3127 0.3290 10\n300 0.3127 0.3290 20\n").startsWith("Zeile 8:"));
+    }
+
+    /** The invariant: below the knee every channel has the light of the ceiling with identity LUT. */
+    private static void testCalibrationCompensation() {
+        for (double gamma : new double[] {2.2, 2.4}) {
+            LaserCalibration cal = LaserCalibration.parse(calibrationText(gamma, CAL_LEVELS, CAL_LIGHT));
+            String broken = "";
+            for (int laser = 25; laser <= 300; laser++) {
+                int hi = 1;
+                while (CAL_LEVELS[hi] < laser) hi++;
+                double t = (double) (laser - CAL_LEVELS[hi - 1]) / (CAL_LEVELS[hi] - CAL_LEVELS[hi - 1]);
+                double[] light = new double[3];
+                for (int c = 0; c < 3; c++) {
+                    light[c] = CAL_LIGHT[hi - 1][c] + t * (CAL_LIGHT[hi][c] - CAL_LIGHT[hi - 1][c]);
+                }
+                double ratio = Math.min(light[0], Math.min(light[1], light[2]));
+                char[][] lut = cal.compensation(laser).rgb;
+                for (int i = 0; i < 256; i++) {
+                    double u = i / 255.0 * Math.pow(1.0 / ratio, 1.0 / gamma);
+                    for (int c = 0; c < 3; c++) {
+                        double want = 4095.0 * u * Math.pow(ratio / light[c], 1.0 / gamma);
+                        if (u <= 0.90 && Math.abs(lut[c][i] - want) > 1.01) broken = "laser " + laser + " code " + i;
+                        if (lut[c][i] > 4095 || (i > 0 && lut[c][i] < lut[c][i - 1])) broken = "shape at " + laser;
+                    }
+                }
+            }
+            check("Gamma " + gamma + ": every level keeps the ceiling's R, G, B light below the knee " + broken,
+                    broken.isEmpty());
+        }
+        LaserCalibration cal = LaserCalibration.parse(calibrationText(2.4, CAL_LEVELS, CAL_LIGHT));
+        char[] identity = DynamicLutSolver.buildIdentityLut();
+        check("At the reference level the compensation is the identity",
+                Arrays.equals(cal.compensation(300).rgb[0], identity)
+                        && Arrays.equals(cal.compensation(300).rgb[2], identity));
+
+        ConfigStore.Settings cfg = new ConfigStore.Settings();
+        cfg.laserCalibration = calibrationText(2.4, CAL_LEVELS, CAL_LIGHT);
+        int sdr = XgimiHardwareBridge.HDR_TYPE_SDR;
+        check("Calibration is active for SDR with its reference as ceiling",
+                LaserCalibration.active(cfg, false, sdr, 300) != null);
+        check("HDR or another ceiling switch it off and say why",
+                LaserCalibration.active(cfg, true, XgimiHardwareBridge.HDR_TYPE_HDR10, 300) == null
+                        && LaserCalibration.active(cfg, false, sdr, 500) == null
+                        && LaserCalibration.inactiveReason(cfg, false, sdr, 500).contains("500"));
+        check("Corrected hold uses the calibration",
+                Arrays.equals(JointLaserGammaEngine.lutForLevel(100, 300, false, sdr, cfg).rgb[2],
+                        cal.compensation(100).rgb[2]));
+    }
+
+    private static void testCalibrationStorage() {
+        String text = "gamma 2,4\nrot 0.68 0.31\ngrün\t0.17 0.77\nblau 0.14 0.05\n"
+                + "100 0.3130 0.3270 7,5\n300 0.3127 0.3290 20,1\n";
+        AtomicReference<ConfigStore.Settings> storeRef = new AtomicReference<>(new ConfigStore.Settings());
+        WebControlServer server = new WebControlServer(0, new WebControlServer.Backend() {
+            @Override public ConfigStore.Settings getSettings() { return storeRef.get(); }
+            @Override public void updateSettings(ConfigStore.Settings next) { storeRef.set(next); }
+            @Override public DynamicEngineService.TelemetrySnapshot getTelemetry() {
+                return new DynamicEngineService.TelemetrySnapshot();
+            }
+            @Override public boolean isBypassActive() { return false; }
+            @Override public void setBypassActive(boolean bypass) {}
+            @Override public PresetBook getPresets() { return PresetBook.starter(storeRef.get()); }
+            @Override public void updatePresets(PresetBook book) {}
+        });
+        try {
+            server.start();
+            String url = "http://127.0.0.1:" + server.getPort();
+            Map<String, Object> post = new java.util.LinkedHashMap<>();
+            post.put("laserCalibration", text);
+            HttpResp ok = httpCall(url, "POST", "/api/config", SettingsCodec.toJson(post), null);
+            check("Calibration text survives the HTTP round trip unchanged",
+                    ok.code == 200 && storeRef.get().laserCalibration.equals(text)
+                            && ok.body.contains("\"laserCalibrationTable\":[[100,"));
+            post.put("laserCalibration", "gamma 2.4\nrot x\n");
+            HttpResp bad = httpCall(url, "POST", "/api/config", SettingsCodec.toJson(post), null);
+            check("Invalid calibration text is refused with its line and not stored",
+                    bad.code == 400 && bad.body.contains("Zeile 2") && storeRef.get().laserCalibration.equals(text));
+
+            String backup = httpCall(url, "GET", "/api/backup", null, null).body;
+            httpCall(url, "POST", "/api/reset", "{}", null);
+            check("Reset to defaults keeps the calibration", storeRef.get().laserCalibration.equals(text));
+            storeRef.set(new ConfigStore.Settings());
+            HttpResp restored = httpCall(url, "POST", "/api/backup", backup, null);
+            check("Backup and restore carry the calibration",
+                    restored.code == 200 && storeRef.get().laserCalibration.equals(text));
+            check("Applying a preset does not swap the calibration",
+                    SettingsCodec.withPreset(storeRef.get(), "{\"laserCalibration\":\"\"}")
+                            .laserCalibration.equals(text));
+            post.put("laserCalibration", "");
+            httpCall(url, "POST", "/api/config", SettingsCodec.toJson(post), null);
+            check("An empty text deletes the calibration", storeRef.get().laserCalibration.isEmpty());
+        } catch (Exception e) {
+            check("Calibration storage test: " + e, false);
         } finally {
             server.stop();
         }
