@@ -79,6 +79,15 @@ lauf('haengt', async h => {
   const ms = await h.bis(m, `${t('d-titel')}==='Noch nicht alles zurückgestellt'`, 20000); h.ok(`Fehler benannt nach ${ms} ms`, ms >= 0, await m.js(t('d-titel'))); await h.bild(m, '1-unvollstaendig-390', false);
   await h.rig('ignoreDble=0'); await m.js(`document.querySelector('#d-knoepfe button').click()`); h.ok('zweiter Versuch klappt', await h.bis(m, `${t('d-titel')}==='Jetzt am Projektor bestätigen'`, 15000) >= 0, await m.js(t('d-titel')));
 }),
+...[1440, 768, 390, 320].map(breite => lauf('breite' + breite, async h => {
+  await h.post('/api/dynamics', { on: true }); await h.post('/api/config', { hudEnabled: true, laserCalibration: h.KAL }); await warte(500); const g = await h.seite('/', { breite, hoehe: 900 });
+  for (const v of ['steuern', 'einstellungen', 'kalibrieren']) {
+    await g.js(`location.hash='${v}'`); await warte(350); if (v === 'kalibrieren') { await g.js(`document.querySelector('.stufe .knopf').click()`); await warte(900); }
+    const eng = await g.js(`[...document.querySelectorAll('.knopf')].filter(e => e.offsetParent && (e.scrollWidth > e.clientWidth || e.offsetHeight > 50)).map(e => e.textContent).join()`); h.ok(v + ': kein Knopf bricht um', !eng, eng);
+    const ungleich = await g.js(`[...document.querySelectorAll('.knoepfe, #stufen, #v-kalibrieren > .schritt')].filter(k => new Set([...k.querySelectorAll('.knopf')].filter(e => e.offsetParent).map(e => e.offsetWidth)).size > 1).length`); h.ok(v + ': Knöpfe einer Gruppe gleich breit', !ungleich);
+    h.ok(v + ': passt in die Breite', await g.js(`document.documentElement.scrollWidth`) <= breite);
+  }
+})),
 lauf('beenden', async h => {
   await h.rig('scene=film'); await h.post('/api/dynamics', { on: true }); await warte(900); const g = await h.seite('/#einstellungen'); await g.js(klick('beenden'));
   h.ok('beendet', await h.bis(g, `${t('d-titel')}==='Alles zurückgestellt'`, 9000) >= 0); await h.bild(g, '1-fertig', false); h.ok('Motor aus', (await h.tele()).mode === 'off');

@@ -8,7 +8,7 @@
   --line: #3b3c3e; --field: #6e7072; --before: #a5a6a9; --ok: #8dd5b5; --warn: #ffd47e; --danger: #ffbbb3; --on-danger: #271210;
   --accent: #fbd21f; --accent-hover: #ffe15c; --accent-press: #e6bd0c; --on-accent: #191a1c;
   --ease: cubic-bezier(.16, 1, .3, 1); --gleiten: cubic-bezier(.77, 0, .175, 1);
-  --rand: clamp(16px, 4vw, 40px); --leiste: 0px;
+  --rand: clamp(16px, 4vw, 40px); --leiste: 0px; --knopf: 264px;
 }
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
@@ -51,7 +51,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6p
 footer a { display: inline-block; padding-block: 3px; }
 
 /* Bedienelemente */
-.knopf { min-height: 46px; padding: 10px 18px; border: 1px solid var(--field); border-radius: 8px; background: var(--surface); color: var(--ink); font-weight: 550; line-height: 1.25; cursor: pointer; transition: background-color 150ms ease, scale 120ms var(--ease); }
+/* Knöpfe füllen ihre Spalte bis zur gemeinsamen Breite. Nebeneinander sind sie gleich breit. */
+.knopf { width: 100%; max-width: var(--knopf); min-height: 46px; padding: 10px 18px; border: 1px solid var(--field); border-radius: 8px; background: var(--surface); color: var(--ink); font-weight: 550; line-height: 1.25; cursor: pointer; transition: background-color 150ms ease, scale 120ms var(--ease); }
 .knopf:hover { background: var(--wash); }
 .knopf:active { scale: .975; }
 .knopf:disabled { cursor: default; opacity: .5; }
@@ -63,8 +64,7 @@ footer a { display: inline-block; padding-block: 3px; }
 .knopf.loeschen { border-color: color-mix(in srgb, var(--danger) 60%, transparent); background: color-mix(in srgb, var(--danger) 9%, var(--surface)); color: var(--danger); }
 .knopf.loeschen:hover { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); }
 .knopf.loeschen.voll { border-color: transparent; background: var(--danger); color: var(--on-danger); font-weight: 650; }
-.knopf.klein { min-height: 44px; padding: 8px 14px; font-size: 15px; }
-.knoepfe { display: flex; flex-wrap: wrap; gap: 12px; }
+.knoepfe { display: grid; grid-template-columns: repeat(2, minmax(0, var(--knopf))); gap: 12px; }
 .feld { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--field); border-radius: 10px; background: #1a1a1a; color: var(--ink); font-size: 16px; caret-color: var(--accent); }
 .feld::placeholder { color: #8f9194; }
 .feld[aria-invalid="true"] { border-color: var(--danger); }
@@ -97,7 +97,7 @@ label { display: block; font-size: 15px; font-weight: 550; }
 .hinweis { display: grid; gap: 4px; padding: 16px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: 12px; animation: herein 220ms var(--ease); }
 .hinweis strong { color: var(--warn); font-weight: 600; }
 .hinweis p { font-size: 15px; color: var(--ink-2); }
-.hinweis .knopf { justify-self: start; margin-top: 8px; }
+.hinweis .knopf { margin-top: 8px; }
 .tipp { margin-top: 20px; font-size: 15px; color: var(--ink-2); }
 
 .wirkung { display: grid; gap: 14px; align-content: start; }
@@ -141,8 +141,10 @@ label { display: block; font-size: 15px; font-weight: 550; }
 .reihe .bedien .leise { justify-self: end; }
 .reihe .fehler { grid-column: 1 / -1; }
 .ruecksetzen, .pinreihe { grid-template-columns: minmax(0, 1fr); }
-.ruecksetzen .knopf { justify-self: start; }
-.pinform { display: grid; grid-template-columns: minmax(0, 180px) auto; gap: 8px 12px; justify-content: start; }
+.pinform .knopf { max-width: none; }
+.pinform { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: calc(2 * var(--knopf) + 12px); }
+.pinform .knopf { padding-inline: 8px; }
+#pin-aus { grid-column: 1 / -1; }
 .pinform .fehler { grid-column: 1 / -1; }
 .umschalter { --n: 3; --i: 0; position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 4px; border: 1px solid var(--field); border-radius: 10px; background: var(--ground); }
 .umschalter::before { content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / var(--n)); border-radius: 7px; background: #46484a; translate: calc(var(--i) * 100%) 0; transition: translate 220ms var(--gleiten); }
@@ -165,36 +167,53 @@ label { display: block; font-size: 15px; font-weight: 550; }
 .schritt { margin-top: 32px; padding-top: 26px; border-top: 1px solid var(--line); }
 .schritt > p { margin-top: 5px; max-width: 62ch; color: var(--ink-2); }
 .pruefliste { display: grid; margin-top: 14px; list-style: none; }
-.pruefliste li { display: flex; align-items: center; gap: 12px; min-height: 48px; }
-.pruefliste li > span:not([class]) { flex: 1; }
-.schritt .umschalter { --n: 2; max-width: 340px; margin: 18px 0 0; }
-.schritt .umschalter + .leise { margin-top: 8px; }
+.pruefliste li { display: grid; grid-template-columns: 18px 1fr; align-items: center; gap: 8px 12px; min-height: 40px; }
+.pruefliste .knopf { grid-column: 1 / -1; margin-bottom: 8px; }
+.schritt > p + p { margin-top: 12px; }
+.schritt .umschalter { --n: 2; max-width: 340px; margin: 16px 0 0; }
+.drift { display: grid; gap: 8px; margin-top: 20px; }
+.drift > p { font-size: 15px; }
+.drift .felder + p { margin-top: 6px; }
+.felder { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.felder i { height: 44px; transition: background-color 260ms ease; }
+.felder span { padding-right: 8px; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.felder b { display: block; font-size: 18px; font-weight: 550; color: var(--ink); }
+.ablauf { display: grid; gap: 6px; margin: 18px 0 0; padding: 0 0 0 1.4em; max-width: 62ch; }
+.ablauf li { padding-left: 4px; }
+.ablauf li::marker { font-weight: 650; color: var(--ink-2); }
+.ablauf + p { margin-top: 12px; }
+summary { display: flex; align-items: baseline; gap: 12px; min-height: 44px; list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary span { font-size: 15px; color: var(--ink-2); }
+summary::after { content: ""; width: 9px; height: 9px; margin-left: auto; border: solid var(--ink-2); border-width: 0 2px 2px 0; rotate: 45deg; translate: -4px -2px; transition: rotate 180ms var(--ease); }
+details[open] summary::after { rotate: 225deg; }
 .stufen { display: grid; margin-top: 14px; }
 .stufe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; padding: 16px 0; border-top: 1px solid var(--line); }
 .stufe:first-child { border-top: 0; }
-.stufe .halten { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.stufe .halten .knopf { min-width: 208px; text-align: left; }
+.stufe .knopf { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-inline: 16px 14px; }
+.stufen[data-pruefen] { gap: 12px; }
+.stufen[data-pruefen] .stufe { display: block; padding: 0; border: 0; }
+.stufen[data-pruefen] label { display: none; }
 .stufe[data-an] .knopf { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.stufe .stand { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink-2); }
+.stufe .stand { display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--ink-2); }
 .stufe label, .grund label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .stufe .feld, .grund .feld { font-family: Jost, "DM Sans", sans-serif; font-variant-numeric: tabular-nums; font-size: 18px; text-align: right; }
 .grund { display: grid; max-width: 420px; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 16px; }
 .stufe .fehler, .grund .fehler { grid-column: 1 / -1; }
 .grund .ganz { grid-column: 1 / -1; max-width: calc(50% - 6px); }
 .abschluss { display: grid; gap: 14px; margin-top: 28px; }
-#messende { margin-top: 8px; }
+#messende { margin-top: 12px; }
 .tabelle { overflow-x: auto; margin-top: 14px; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 9px 0 9px 14px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 th:first-child, td:first-child { padding-left: 0; }
 th { font-size: 13px; font-weight: 500; color: var(--ink-2); }
 td { font-family: Jost, "DM Sans", sans-serif; font-variant-numeric: tabular-nums; font-size: 18px; }
-.schritt .tabelle + .leise { margin-top: 14px; }
 
 /* Anmeldung und Dialog */
 .anmeldung { display: grid; gap: 24px; max-width: 340px; margin: 8vh auto; }
 .anmeldung h1 + p { margin-top: -16px; color: var(--ink-2); }
-.anmeldung .knopf { justify-self: start; }
+.anmeldung .knopf { max-width: none; }
 dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--field); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgb(0 0 0 / .55); overscroll-behavior: contain; }
 dialog[open] { animation: auf 220ms var(--ease); }
 dialog[open]::backdrop { animation: blende 220ms ease; }
@@ -217,15 +236,15 @@ dialog::backdrop { background: rgb(0 0 0 / .66); }
   .reihe { grid-template-columns: 168px minmax(0, 1fr) minmax(280px, 340px); gap: 8px 32px; }
   .reihe .bild { order: -1; }
   .reihe .bedien { grid-column: auto; }
-  .ruecksetzen, .pinreihe { grid-template-columns: minmax(0, 1fr) auto; }
-  .ruecksetzen .knopf { justify-self: end; }
+  .ruecksetzen, .pinreihe { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
+  .ruecksetzen .knopf { max-width: none; }
   #v-kalibrieren { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 64px; }
   #v-kalibrieren > * { grid-column: 1; }
   #v-kalibrieren > .vorbereiten { grid-area: 1 / 2 / span 8; align-self: start; position: sticky; top: 98px; margin-top: 4px; padding: 20px 20px 10px; border: 1px solid var(--line); border-radius: 12px; }
   .kippe { justify-content: flex-end; }
   .stufe:not(:first-child) label span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .stufe { grid-template-columns: 300px repeat(3, minmax(0, 1fr)); padding: 12px 0; }
-  .stufe .halten { grid-column: auto; min-height: 46px; }
+  .stufe { grid-template-columns: var(--knopf) repeat(3, minmax(0, 1fr)); padding: 12px 0; }
+  .stufe .knopf { grid-column: auto; }
 }
 @media (max-width: 899px) {
   :root { --leiste: 64px; }
@@ -236,9 +255,11 @@ dialog::backdrop { background: rgb(0 0 0 / .66); }
   nav::after { top: -1px; bottom: auto; }
 }
 @media (max-width: 480px) {
+  :root { --knopf: 100%; }
   .reihe:not(.ruecksetzen, .pinreihe) { grid-template-columns: minmax(0, 1fr) 104px; gap: 14px 16px; }
   .werte { grid-template-columns: repeat(3, minmax(0, auto)); }
-  .dialog-voll .knopf, #d-knoepfe .knopf { flex: 1 1 100%; }
+  .knoepfe { grid-template-columns: 1fr; }
+  .schritt .umschalter { max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { transition-duration: 1ms !important; animation-duration: 1ms !important; animation-iteration-count: 1 !important; }

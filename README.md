@@ -40,7 +40,7 @@ blau 0.1365 0.0462
 ```
 
 The page writes this text. Gamma and primaries come from the raw profile of 2026-12-14; the level rows only show
-the format. The first row's level must be the laser ceiling that the page shows. If "korrigiert" measures too bright at the lower levels,
+the format. The first row's level must be the laser ceiling that the page shows. If "Prüfen" measures too bright at the lower levels,
 raise gamma; if it measures too dark, lower it.
 
 ## Build

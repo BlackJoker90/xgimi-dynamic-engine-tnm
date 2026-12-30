@@ -271,7 +271,7 @@ function zeichneHinweise() {
     kasten.dataset.stand = kennung;
     kasten.replaceChildren(...offen.map(h => el('div', { class: 'hinweis' },
       el('strong', {}, h.titel), el('p'),
-      h.knopf ? el('button', { class: 'knopf klein', type: 'button', onclick: h.tun }, h.knopf) : null)));
+      h.knopf ? el('button', { class: 'knopf', type: 'button', onclick: h.tun }, h.knopf) : null)));
   }
   offen.forEach((h, i) => text(kasten.children[i].querySelector('p'), h.text()));
 }
@@ -571,7 +571,7 @@ function punkt(schritt) {
 const warte = ms => new Promise(r => setTimeout(r, ruhig.matches ? 0 : ms));
 
 function frageEntfernen() {
-  const kopie = el('button', { class: 'knopf klein', type: 'button', onclick: sichereKalibrierung }, 'Kalibrierung sichern');
+  const kopie = el('button', { class: 'knopf', type: 'button', onclick: sichereKalibrierung }, 'Kalibrierung sichern');
   oeffne('App vom Projektor entfernen?', [
     absatz('Die App beendet sich und stellt zurück, was sie geändert hat. Danach fragt dich der Projektor auf der Leinwand, ob er sie löschen soll.'),
     absatz('Gelöscht werden auch deine Einstellungen', werte.laserCalibration.trim() ? ' und die Kalibrierung.' : '.'),
@@ -643,7 +643,9 @@ const komma = s => String(s).trim().replace('.', ',');
 let messung = null;       // { stufe, seit }: gewünschte Stufe, 1000 steht für die Obergrenze
 let korrigiert = false;
 let kalGeladen = false;
-let kalObergrenze = 0;
+let kalObergrenze = 0;    // Obergrenze, für die die Zeilen gebaut sind
+/** Stufe bei vollem Laser. Ruht die App, kennt sie die Helligkeit am Projektor nicht: dann die der Kalibrierung, sonst die übliche. */
+const obergrenze = () => tele.running ? tele.ceil : tabelle().at(-1)?.[0] ?? 300;
 
 function felderAusText(inhalt) {
   const f = { gamma: '', rot: ['', ''], gruen: ['', ''], blau: ['', ''], stufen: {} };
@@ -663,18 +665,16 @@ function baueKalibrieren() {
   const gespeichert = werte.laserCalibration.trim();
   const entwurf = localStorage.getItem(ENTWURF);
   const f = felderAusText(entwurf || gespeichert);
-  const oben = String(tele.ceil || 300);
-  kalObergrenze = tele.ceil;
+  kalObergrenze = obergrenze();
+  const oben = String(kalObergrenze);
   const stufen = [oben, ...MESSSTUFEN.filter(s => s < oben).map(String)];
   for (const s of Object.keys(f.stufen)) if (!stufen.includes(s) && +s < oben) stufen.push(s);
   stufen.sort((a, b) => b - a);
   $('stufen').replaceChildren(...stufen.map(s => {
     const [x, y, Y] = f.stufen[s] || [];
     return el('div', { class: 'stufe', 'data-stufe': s, role: 'group', 'aria-label': 'Laserstufe ' + s },
-      el('div', { class: 'halten' },
-        el('button', { class: 'knopf', type: 'button', onclick: () => halte(+s) }, s === oben ? `Stufe ${s} halten (voll)` : `Stufe ${s} halten`),
-        el('span', { class: 'stand', role: 'status' })),
-      feld('x', x, 'x', '0,3127'), feld('y', y, 'y', '0,3290'), feld('Y', Y, 'Y', 'cd/m²'), el('p', { class: 'fehler', role: 'alert' }));
+      el('button', { class: 'knopf', type: 'button', onclick: () => halte(+s) }, `Stufe ${s} halten`, el('span', { class: 'stand', 'aria-live': 'polite' })),
+      feld('x', x, 'x'), feld('y', y, 'y'), feld('Y', Y, 'Y', 'cd/m²'), el('p', { class: 'fehler', role: 'alert' }));
   }));
   const g = k => f[k][0] ? f[k] : VORGABE[k];
   const gamma = feld('gamma', f.gamma || VORGABE.gamma, 'Gamma', '2,21');
@@ -683,6 +683,21 @@ function baueKalibrieren() {
     const name = { rot: 'Rot', gruen: 'Grün', blau: 'Blau' }[k];
     return [feld(k + '0', g(k)[0], name + ' x'), feld(k + '1', g(k)[1], name + ' y')];
   }), gamma, el('p', { class: 'fehler', role: 'alert' }));
+}
+
+/** Zwei Reihen desselben grauen Testbilds: nur gedimmt und mit Kalibrierung. Der Farbstich ist verdoppelt, sonst sieht man ihn hier kaum. */
+const BEISPIEL = [[300, 100, 100, 100, 100], [200, 72, 71.5, 72, 72], [100, 42, 40, 41, 41], [50, 27, 24, 25.5, 25], [25, 18, 15, 17, 16]];
+function zeichneDrift() {
+  const gemessen = tabelle().length > 0, zeilen = gemessen ? [...tabelle()].reverse() : BEISPIEL;
+  const farbe = ([, r, g, b, licht]) => {
+    const v = 190 * (licht / 100) ** (1 / 2.2);
+    return `rgb(${[r, g, b].map(c => Math.round(Math.max(0, Math.min(255, v * (1 + 2 * (c / licht - 1)))))).join(' ')})`;
+  };
+  $('drift-ohne').replaceChildren(...zeilen.map(z => el('i', { style: 'background:' + farbe(z) })));
+  $('drift-mit').replaceChildren(...zeilen.map(() => el('i', { style: 'background:rgb(190 190 190)' })));
+  $('drift-stufen').replaceChildren(...zeilen.map((z, i) => el('span', {}, el('b', { class: 'ziffern' }, String(z[0])),
+    i === 0 ? 'voller Laser' : i === zeilen.length - 1 ? 'am tiefsten gedimmt' : '')));
+  text($('drift-art'), 'Dasselbe graue Testbild auf jeder Stufe. ' + (gemessen ? 'Aus deiner Messung, der Farbstich ist doppelt so stark gezeichnet.' : 'Das ist ein Beispiel, keine Messung.'));
 }
 
 function alsText() {
@@ -751,15 +766,15 @@ function graugrenze() {
 
 function zeichneKalibrieren() {
   if (!tele || !werte || ansicht !== 'kalibrieren') return;
-  if (!kalGeladen || (tele.ceil !== kalObergrenze && tele.running && !$('stufen').contains(document.activeElement))) {
+  if (!kalGeladen || (obergrenze() !== kalObergrenze && !$('stufen').contains(document.activeElement))) {
     baueKalibrieren();
     kalGeladen = true;
   }
   const aktiv = tele.calibrationState === 'aktiv', gespeichert = tabelle().length > 0;
-  text($('kal-lage'), aktiv ? 'Deine Kalibrierung ist aktiv. Die Farbe bleibt gleich, egal wie weit der Laser herunterfährt.'
+  text($('kal-lage'), aktiv ? `Deine Kalibrierung ist aktiv. Sie gilt, solange am Projektor die Helligkeit für Stufe ${tele.ceil} eingestellt ist.`
     : gespeichert && tele.running ? 'Deine Kalibrierung greift gerade nicht: ' + tele.calibrationState.replace(/^inaktiv: /, '') + '.'
     : gespeichert ? 'Eine Kalibrierung ist gespeichert. Sie greift, sobald die App läuft.'
-    : 'Miss Weiß einmal je Laserstufe. Danach hält die App die Farbe, egal wie weit der Laser herunterfährt.');
+    : 'Hier bringst du der App bei, wie sich dein Weiß beim Dimmen verfärbt. Danach gleicht sie das aus.');
 
   const testbild = tele.running && tele.vssOpen ? `Testbild kommt an, hellster Wert ${zahl(tele.maxRgb / 2.55)}${NB}%` : null;
   const lagen = PRUEFUNGEN.map(p => ({ ok: p.ok(), satz: p.ok() ? p.gut : p.schlecht, p }));
@@ -769,7 +784,7 @@ function zeichneKalibrieren() {
   if (liste.dataset.kennung !== kennung) {
     liste.dataset.kennung = kennung;
     liste.replaceChildren(...lagen.map(l => el('li', {}, l.ok ? zeichen('i-haken', 'haken') : el('span', { class: 'offen' }), el('span'),
-      !l.ok && l.p.knopf ? el('button', { class: 'knopf klein', type: 'button', onclick: l.p.tun }, l.p.knopf) : null)));
+      !l.ok && l.p.knopf ? el('button', { class: 'knopf', type: 'button', onclick: l.p.tun }, l.p.knopf) : null)));
   }
   lagen.forEach((l, i) => text(liste.children[i].children[1], l.satz));
 
@@ -777,8 +792,12 @@ function zeichneKalibrieren() {
   umschalter.children[1].disabled = !aktiv;
   if (!aktiv) korrigiert = false;
   markiere(umschalter, korrigiert ? 1 : 0);
-  text($('komp-text'), korrigiert ? `Mit Korrektur, zum Prüfen. Zeig dafür höchstens ${graugrenze()}${NB}% Grau, sonst fehlt bei der untersten Stufe Reserve.`
-    : 'Ohne Korrektur. Diese Werte braucht die App.' + (aktiv ? '' : ' „Korrigiert“ geht, sobald eine Kalibrierung aktiv ist.'));
+  $('ablauf').hidden = korrigiert;
+  $('stufen').toggleAttribute('data-pruefen', korrigiert);
+  text($('komp-text'), korrigiert
+    ? `Die App korrigiert jetzt. Halte jede Stufe und miss noch einmal: x, y und Y sollen bleiben wie bei Stufe ${tele.ceil}. Zeig dafür höchstens ${graugrenze()}${NB}% Grau, sonst fehlt auf der kleinsten Stufe Reserve. Ist Y auf den kleinen Stufen zu hoch, erhöhe unten das Gamma. Ist es zu niedrig, verringere es.`
+    : aktiv ? 'Beim Messen korrigiert die App nicht. Ist alles gespeichert, kannst du oben auf „Prüfen“ wechseln.' : 'Beim Messen korrigiert die App nicht. „Prüfen“ geht, sobald eine Kalibrierung aktiv ist.');
+  text($('kal-oben'), String(obergrenze()));
 
   const misst = tele.mode === 'measure';
   if (messung && !misst && performance.now() - messung.seit > 3000) messung = null;
@@ -802,6 +821,7 @@ function zeichneKalibrieren() {
   const t = JSON.stringify(tabelle());
   if ($('ergebnis').dataset.t !== t) {
     $('ergebnis').dataset.t = t;
+    zeichneDrift();
     const abw = (c, licht) => { const d = (c / licht - 1) * 100; return (d > .05 ? '+' : d < -.05 ? '\u2212' : '±') + zahl(Math.abs(d), 1) + NB + '%'; };
     $('ergebnis-zeilen').replaceChildren(...[...tabelle()].reverse().map(([stufe, r, g, b, licht]) =>
       el('tr', {}, ...[String(stufe), prozent(licht), abw(r, licht), abw(g, licht), abw(b, licht)].map(v => el('td', {}, v)))));
@@ -814,7 +834,11 @@ $('kal-speichern').addEventListener('click', async () => {
   document.querySelectorAll('#v-kalibrieren .fehler').forEach(e => text(e, ''));
   const melde = (satz, ort) => {
     text(ort ? ort.closest('.stufe, .grund').querySelector('.fehler') : $('kal-fehler'), satz);
-    if (ort) { ort.setAttribute('aria-invalid', 'true'); ort.focus(); }
+    if (ort) {
+      ort.closest('details')?.setAttribute('open', '');
+      ort.setAttribute('aria-invalid', 'true');
+      ort.focus();
+    }
   };
   const halb = stufen.find(z => !z.voll);
   if (halb) return melde('Hier fehlt noch ein Wert.', [...halb.ort.closest('.stufe').querySelectorAll('input')].find(i => !i.value.trim()));

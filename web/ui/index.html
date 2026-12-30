@@ -121,29 +121,47 @@
     <h1 id="t-kalibrieren">Kalibrieren</h1>
     <p id="kal-lage" class="satz"></p>
 
+    <section class="schritt" aria-labelledby="s0">
+      <h2 id="s0">Was die Stufen bedeuten</h2>
+      <p>Die Stufe sagt, wie stark der Laser leuchtet. Mit der Helligkeit, die am Projektor eingestellt ist, bedeutet Stufe <span id="kal-oben">300</span> volle Kraft. In dunklen Szenen fährt die App auf kleinere Stufen herunter, damit Schwarz dunkler wird.</p>
+      <p>Dabei verschiebt sich auch die Farbe von Weiß. Deshalb misst du Weiß auf jeder dieser Stufen einmal. Die App stellt Rot, Grün und Blau danach so nach, dass das Bild bleibt wie bei vollem Laser. Zwischen den Stufen rechnet sie selbst.</p>
+      <figure class="drift">
+        <p>Nur der Laser gedimmt</p>
+        <div id="drift-ohne" class="felder" aria-hidden="true"></div>
+        <p>Mit deiner Kalibrierung</p>
+        <div id="drift-mit" class="felder" aria-hidden="true"></div>
+        <div id="drift-stufen" class="felder" aria-hidden="true"></div>
+        <figcaption id="drift-art" class="leise"></figcaption>
+      </figure>
+    </section>
+
     <section class="schritt vorbereiten" aria-labelledby="s1">
       <h2 id="s1">Vorbereiten</h2>
-      <p>Sonde auf die Leinwand richten und ein graues Testbild zeigen, etwa 30&nbsp;%. Es bleibt in allen Messungen gleich.</p>
+      <p>Sonde auf die Leinwand richten und ein graues Testbild zeigen, etwa 30&nbsp;%. Bis du fertig bist, änderst du am Zuspieler und an der LUT nichts.</p>
       <ul id="pruefliste" class="pruefliste"></ul>
     </section>
 
     <section class="schritt" aria-labelledby="s2">
-      <h2 id="s2">Weiß je Laserstufe messen</h2>
-      <p>Halte eine Stufe, warte auf „liegt an“, miss, trage x, y und Y ein. Mehrere Werte auf einmal einfügen geht auch.</p>
-      <div class="umschalter" role="radiogroup" aria-label="Was gemessen wird">
-        <button type="button" role="radio" data-komp="0">Roh</button>
-        <button type="button" role="radio" data-komp="1">Korrigiert</button>
+      <h2 id="s2">Weiß auf jeder Stufe messen</h2>
+      <div class="umschalter" role="radiogroup" aria-label="Kalibrieren oder prüfen">
+        <button type="button" role="radio" data-komp="0">Kalibrieren</button>
+        <button type="button" role="radio" data-komp="1">Prüfen</button>
       </div>
-      <p id="komp-text" class="leise"></p>
+      <ol id="ablauf" class="ablauf">
+        <li>Tippe auf „Stufe halten“. Der Laser bleibt dann stehen, egal was im Bild passiert.</li>
+        <li>Warte, bis im Knopf „liegt an“ steht, und miss.</li>
+        <li>Trage x, y und Y ein oder füge alle drei auf einmal ein. Dann kommt die nächste Stufe.</li>
+      </ol>
+      <p id="komp-text"></p>
       <div id="stufen" class="stufen"></div>
       <button id="messende" class="knopf" type="button" hidden>Messung beenden</button>
     </section>
 
-    <section class="schritt" aria-labelledby="s3">
-      <h2 id="s3">Gamma und Grundfarben</h2>
-      <p>Vom Projektor selbst, ohne LUT. Vorausgefüllt mit den Rohwerten eines Titan Noir Max vom 14. Dezember 2026. Für ein anderes Gerät miss sie neu.</p>
+    <details id="grundwerte" class="schritt">
+      <summary><h2>Gamma und Grundfarben</h2><span>vorausgefüllt</span></summary>
+      <p>Daraus berechnet die App die Korrektur. Es sind die Werte des Projektors selbst, ohne LUT, gemessen an einem Titan Noir Max am 14. Dezember 2026. Meist änderst du hier nichts. Für ein anderes Gerät miss sie neu.</p>
       <div id="grund" class="grund"></div>
-    </section>
+    </details>
 
     <div class="abschluss">
       <p id="kal-fehler" class="fehler" role="alert"></p>
@@ -154,13 +172,12 @@
     </div>
 
     <section id="ergebnis" class="schritt" aria-labelledby="s4" hidden>
-      <h2 id="s4">Gespeichert</h2>
-      <p>So viel Licht bleibt je Stufe, und so weit läuft Weiß ohne Korrektur aus der Farbe. Die Korrektur gleicht genau das aus.</p>
+      <h2 id="s4">Deine Messung</h2>
+      <p>„Licht“ ist die Luminanz gegenüber vollem Laser. Rot, Grün und Blau zeigen, wie weit Weiß ohne Korrektur daneben läge. Genau das gleicht die App aus.</p>
       <div class="tabelle"><table>
         <thead><tr><th scope="col">Stufe</th><th scope="col">Licht</th><th scope="col">Rot</th><th scope="col">Grün</th><th scope="col">Blau</th></tr></thead>
         <tbody id="ergebnis-zeilen"></tbody>
       </table></div>
-      <p class="leise">Zum Prüfen oben „Korrigiert“ wählen und dieselben Stufen messen. x und y sollen sich dann nicht mehr ändern. Ist Y bei den unteren Stufen zu hoch, erhöhe das Gamma. Ist es zu niedrig, verringere es.</p>
     </section>
   </section>
 </main>
