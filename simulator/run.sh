@@ -2,12 +2,14 @@
 # Runs the real service against fake Android classes and a simulated projector. Needs SDK_BT and SDK_JAR like build.sh.
 #   simulator/run.sh check [A…]    every scenario at once: switching, restoring, ending, copy protection; or only the named parts
 #   simulator/run.sh page [name…]  drives the page in headless Chrome, screenshots in build/page (Node 22+, Chrome); or only these checks
+#   simulator/run.sh try           runs simulator/page/try.mjs, a check of your own that is not kept
 #   simulator/run.sh pictures      draws the pictures of the README into docs/images
 #   simulator/run.sh serve [port]  the page at http://127.0.0.1:18787, the scene at port+1, e.g. /?scene=cellar&dble=1
+# SIM_PORT is the first of the ports it may use (18800), so that two copies of this folder can run at once.
 setopt no_bg_nice; set -euo pipefail
 cd "${0:A:h:h}"
 : "${JAVA_HOME:=/opt/homebrew/opt/openjdk@21}"; : "${SDK_BT:?set SDK_BT}"; : "${SDK_JAR:?set SDK_JAR}"
-J=$JAVA_HOME/bin; B=build/simulator; CP=$B/out:web:$SDK_JAR; P=com.xgimi.dynamicengine
+: "${SIM_PORT:=18800}"; J=$JAVA_HOME/bin; B=build/simulator; CP=$B/out:web:$SDK_JAR; P=com.xgimi.dynamicengine
 rm -rf $B; mkdir -p $B/{gen,src,out}
 "$SDK_BT/aapt2" compile --dir res -o $B/res.zip
 "$SDK_BT/aapt2" link -I "$SDK_JAR" --manifest AndroidManifest.xml -o $B/res.apk --java $B/gen $B/res.zip
@@ -31,14 +33,15 @@ what=${1:-check}; (( $# )) && shift
 case $what in
   check) (( $# )) || set -- A B C D E F G H I J
     typeset -a pids; rc=0; i=0
-    for p; do [[ $p == [A-J] ]] || { echo "FAIL no part is called $p"; rc=1; continue; }; i=$((i + 1)); "$J/java" -Dport=$((18800 + i * 10)) -cp $CP $P.Desktop scenario $p > $B/$p.txt 2>&1 & pids+=$!; done
+    for p; do [[ $p == [A-J] ]] || { echo "FAIL no part is called $p"; rc=1; continue; }; i=$((i + 1)); "$J/java" -Dport=$((SIM_PORT + i * 10)) -cp $CP $P.Desktop scenario $p > $B/$p.txt 2>&1 & pids+=$!; done
     for q in $pids; do wait $q || rc=1; done
     cat $B/?.txt | grep '^ok  \|^FAIL\| failed$'; exit $rc;;
   page) mkdir -p build/page; export SIM_JAVA=$J/java SIM_CP=$CP
-    SIM_PORT=18850 node simulator/page/keyboard.mjs "$@" > build/page/keyboard.txt 2>&1 & k=$!
-    rc=0; SIM_PORT=18800 node simulator/page/states.mjs "$@" | tee build/page/states.txt || rc=1; wait $k || rc=1; cat build/page/keyboard.txt
-    for n; do cat build/page/{states,keyboard}.txt | grep -q "^[okFAIL]* *$n: " || { echo "FAIL no check is called $n"; rc=1; }; done; exit $rc;;
-  pictures) mkdir -p build/page docs/images; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=18800 node simulator/page/pictures.mjs;;
+    SIM_PORT=$((SIM_PORT + 80)) node simulator/page/keyboard.mjs "$@" > build/page/keyboard.txt 2>&1 & k=$!
+    rc=0; SIM_PORT=$SIM_PORT node simulator/page/states.mjs "$@" | tee build/page/states.txt || rc=1; wait $k || rc=1; cat build/page/keyboard.txt
+    for n; do grep -qh "^[okFAIL]* *$n: " build/page/{states,keyboard}.txt || { echo "FAIL no check is called $n"; rc=1; }; done; exit $rc;;
+  try) mkdir -p build/page; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=$SIM_PORT node simulator/page/try.mjs;;
+  pictures) mkdir -p build/page docs/images; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=$SIM_PORT node simulator/page/pictures.mjs;;
   serve) exec "$J/java" -Dport=${1:-18787} -cp $CP $P.Desktop serve;;
-  *) sed -n 2,6p "$0"; exit 2;;
+  *) sed -n 2,9p "$0"; exit 2;;
 esac

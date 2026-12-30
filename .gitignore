@@ -5,3 +5,4 @@ password.txt
 build/
 *.apk
 *.jks
+.verify/

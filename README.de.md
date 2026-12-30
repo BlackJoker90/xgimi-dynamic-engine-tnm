@@ -293,6 +293,9 @@ Der Simulator führt den echten Dienst an einem simulierten Projektor aus. Er br
 | `simulator/run.sh page` | bedient die Seite in Chrome, in beiden Sprachen |
 | `simulator/run.sh pictures` | zeichnet die Bilder dieser Seite neu |
 
+[`.claude/skills/verify`](.claude/skills/verify/SKILL.md) verbindet das mit einem virtuellen Android-Fernseher und führt für jede
+Funktion auf, wie man beweist, dass sie geht.
+
 </details>
 
 <details>

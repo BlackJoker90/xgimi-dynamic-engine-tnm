@@ -280,6 +280,9 @@ The simulator runs the real service against a simulated projector. It needs `SDK
 | `simulator/run.sh page` | drives the page in Chrome, in both languages |
 | `simulator/run.sh pictures` | draws the pictures of this README again |
 
+[`.claude/skills/verify`](.claude/skills/verify/SKILL.md) puts these together with a virtual Android TV and lists for every feature how
+to prove that it works.
+
 </details>
 
 <details>

@@ -1,0 +1,18 @@
+package com.xgimi.dynamicengine;
+import android.content.*; import android.database.Cursor; import android.net.Uri; import android.os.*; import android.util.Log; import java.util.*; import java.util.concurrent.*;
+/** The projector's four services with real Binder calls, answered in another process. */
+public final class HalProvider extends ContentProvider {
+  static final Map<String,IBinder> all=new ConcurrentHashMap<>(), seen=new ConcurrentHashMap<>();
+  static volatile int laser=300, gate=1, dble=1, tone=0, laserWrites, lutWrites;
+  static IBinder get(String name) throws Exception { Object at=Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null); IBinder k=seen.get(name); if(k!=null&&k.isBinderAlive()) return k;
+    IBinder b=((Context)at).getContentResolver().call(Uri.parse("content://com.xgimi.dynamicengine.hal"),"get",name,null).getBinder("b"); seen.put(name,b); return b; }
+  public Bundle call(String m,String name,Bundle x){ Bundle b=new Bundle(); b.putBinder("b",all.computeIfAbsent(name,Service::new)); return b; }
+  static final class Service extends Binder { final String name; Service(String n){name=n;}
+    protected boolean onTransact(int c,Parcel d,Parcel r,int f) throws RemoteException { if(c>16777215) return super.onTransact(c,d,r,f); d.enforceInterface(name.replace("/default","")); r.writeNoException(); if(name.contains("IDisplayManager")) return dm(c,d,r); if(name.contains("IGmTv")) return tv(c,d,r); if(name.contains("IGmFactory")){ if(c!=128) return false; r.writeBoolean(true); r.writeInt(1); r.writeInt(16); r.writeInt((int)Math.round(251+.501*laser)); r.writeInt((int)Math.round(113+.426*laser)); r.writeInt((int)Math.round(147+.487*laser)); return true; } if(c!=13) return false; d.createCharArray(); d.createCharArray(); d.createCharArray(); SystemClock.sleep(8); if(++lutWrites%20==1) Log.i("Hal","curves "+lutWrites); return true; }
+    static synchronized boolean dm(int c,Parcel d,Parcel r){ switch(c){ case 5: r.writeByte((byte)0); return true; case 26: r.writeBoolean(false); return true; case 27: gate=d.readInt(); Log.i("Hal","gate "+gate); return true; case 28: r.writeBoolean(gate!=0); return true;
+      case 116: for(int i=0;i<6;i++) d.readInt(); laser=d.readInt(); SystemClock.sleep(48); r.writeBoolean(true); if(++laserWrites%10==1) Log.i("Hal","laser "+laser+" writes "+laserWrites); return true;
+      case 117: r.writeBoolean(true); r.writeInt(1); r.writeInt(28); r.writeInt(1); r.writeInt(12); r.writeInt(3); r.writeInt((int)Math.round(laser*1.15)); r.writeInt(0); r.writeInt(1000); return true;
+      case 172: dble=d.readInt(); r.writeBoolean(true); return true; case 174: r.writeInt(dble); return true; } return false; }
+    static boolean tv(int c,Parcel d,Parcel r){ switch(c){ case 34: r.writeInt(39); return true; case 78: r.writeInt(0); return true; case 115: r.writeBoolean(true); return true; case 116: r.writeInt(4); return true; case 174: d.readInt(); tone=d.readInt(); r.writeBoolean(true); return true; case 175: r.writeInt(tone); return true; case 199: r.writeInt(0); return true; case 200: r.writeInt(40); return true; case 76: r.writeInt(120); return true; case 77: r.writeInt(10); return true; case 75: r.writeInt(1); return true; } return false; } }
+  public boolean onCreate(){return true;} public Cursor query(Uri u,String[] a,String b,String[] c,String e){return null;} public String getType(Uri u){return null;} public Uri insert(Uri u,ContentValues v){return null;} public int delete(Uri u,String s,String[] a){return 0;} public int update(Uri u,ContentValues v,String s,String[] a){return 0;}
+}

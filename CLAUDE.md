@@ -10,9 +10,9 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
   `ProjectorOriginals`. Removal is offered only after every part has been read back.
 - **The repository is private** until the owner says otherwise. The signing key stays outside it, in
   `../xgimi-dynamic-engine-tnm-schluessel`. Never print or commit it. Without it, installed copies cannot be updated.
-- **Checks after a change** (with `SDK_BT` and `SDK_JAR` set, see README): `./build.sh --tests-only`,
-  `simulator/run.sh check`, and `simulator/run.sh page` when the page or its endpoints changed. The page check needs
-  Chrome, which does not start inside the Claude Code sandbox.
+- **Checks after a change:** the `verify` skill, `.claude/skills/verify/SKILL.md`. `verify.sh all` runs the unit tests,
+  the simulated projector and the page at once; `verify.sh tv drive` runs the real app on a virtual TV. Chrome and the TV
+  do not start inside the Claude Code sandbox. When a feature changes, its file in `features/` changes with it.
 - **The simulator is not the projector.** A claim about the picture needs a measurement at the screen.
 - The page is plain HTML, CSS and JavaScript in `web/ui`, dark only, in the Calibration-Solutions design. English
   stands in the source, German in `web/ui/language.js`; a missing translation fails the page check. Every number it
