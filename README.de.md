@@ -33,7 +33,7 @@ unter [Messungen](docs/measurements.de.md).
 
 | | Diese App | Verglichen mit | Woher man es weiß |
 |---|---|---|---|
-| **Tiefstes Schwarz in einer Szene** | bis auf 37 % des Lichts, etwa 2,7-mal dunkler | Dynamik aus. Das Original kann genauso tief, tut es aber viel seltener | geschätzt aus den Laserströmen eines Projektors |
+| **Tiefstes Schwarz in einer Szene** | bis auf 37 % des Lichts bei Laserstufe 3, etwa 2,7-mal dunkler | Dynamik aus. Das Original kann genauso tief, tut es aber viel seltener | geschätzt aus den Laserströmen eines Projektors |
 | **Schwarz in dunklen Szenen, im Mittel** | 57 % des Lichts bleiben | 81 % beim Original | berechnet aus acht Filmen |
 | **Grau springt um mehr als 3 %** | 0,2-mal pro Minute | 8,2-mal beim Original | berechnet, schlechtester Fall |
 | **Grau flattert um mehr als 1 %** | 1 % der Zeit | 11 % beim Original | berechnet, schlechtester Fall |

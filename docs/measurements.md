@@ -48,12 +48,12 @@ Rig: XGIMI Titan Noir Max, firmware 1.3.44, iris f/4, laser step 3 (level 300 of
 | black | 100% white | – | – | – |
 | 30% grey: x, y, Y | black | – | – | – |
 
-**5. The calibrated picture**, the same patches with dimming off and on
+**5. The calibrated picture**, the same patches three times
 
-| | Dimming off | This app |
-|---|---|---|
-| ΔE2000, average | – | – |
-| ΔE2000, largest | – | – |
+| | Dimming off | This app | XGIMI's DBLE High |
+|---|---|---|---|
+| ΔE2000, average | – | – | – |
+| ΔE2000, largest | – | – | – |
 
 ## Calculated
 
@@ -82,15 +82,17 @@ not part of this repository.
 ## Estimated
 
 The light of the laser levels in the first table comes from the currents that the projector reported on 30 December 2026.
-At the lowest level 37.4% is left, so black would be about 2.7 times darker.
+At the lowest level 37.4% is left, so black would be about 2.7 times darker. That holds for laser step 3, whose full light is
+level 300. With another laser step the share is different.
 
 ## How to measure
 
 You need a probe, and patterns with a window and a grey surround. The names in brackets are those in ColourSpace.
 
 **Get ready.** Warm up for 30 minutes in a dark room. Play SDR and leave the LUT and the source alone. DBLE is off and the
-status line is not in the picture. Do not move the probe until the last reading. Note one reading with the probe covered:
-that is its own black.
+status line is not in the picture. Compare only readings of the same probe at the same place. With two probes, use one for
+white and grey (steps 1, 2 and 5, and the grey window of step 4) and the other for black (step 3 and the black windows of
+step 4). Note one reading of the black probe while it is covered: that is its own black.
 
 **1. Light at each level.** Open **Calibrate** and show 30% grey. Choose **Hold level** for 300, wait for **ready** and 20
 seconds more, and measure x, y and Y. Go on with 200, 100, 50 and 25, then 300 once more. If the two readings of 300 differ
@@ -107,13 +109,18 @@ the limit of the probe is in the reading. Choose **Stop measuring**.
 
 **4. The app decides.** Show a window of 10% (Patch Size) in a grey surround (BG Colour) and measure in the middle. Wait 20
 seconds after every change, because the light sinks slowly. Note the laser level that the page shows. Take all the patterns
-with **Off** first, then with **On**. For DBLE, choose **Stop the app** in the settings and set DBLE in the projector's
-picture menu. Your calibration stays.
+with **Off** first, then with **On**.
 
 - Never use a completely black picture here: after a second the laser goes off, and you measure the room.
+- The surround throws stray light into the window, with **Off** and **On** alike. The brighter it is, the less of the darker
+  laser shows in the reading. It shows best with 10% grey and in step 3.
 - Keep the last surround, 100% white. There the laser stays full and black gains nothing. That belongs in the result.
 
 **5. The calibrated picture.** Run your usual verification with **Off** and again with **On**, with 4 seconds of delay before
-each reading (Extra Delay). White needs about three seconds after a dark patch.
+each reading (Extra Delay). White needs about three seconds after a dark patch. With **On**, the laser is off on a completely
+black patch.
+
+**6. DBLE, last of all.** Choose **Stop the app** in the settings, set DBLE to High in the projector's picture menu, and repeat
+steps 4 and 5. Then set DBLE to off and open the app on the projector again. Your calibration is still there.
 
 **Not covered:** jumps and flutter. They need a recording of the light over time, not single readings.

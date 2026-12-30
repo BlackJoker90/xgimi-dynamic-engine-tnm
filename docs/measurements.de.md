@@ -47,12 +47,12 @@ Aufbau: XGIMI Titan Noir Max, Firmware 1.3.44, Iris f/4, Laserstufe 3 (300 von 1
 | schwarz | 100 % Weiß | – | – | – |
 | 30 % Grau: x, y, Y | schwarz | – | – | – |
 
-**5. Das kalibrierte Bild**, dieselben Farbfelder ohne und mit Dynamik
+**5. Das kalibrierte Bild**, dieselben Farbfelder dreimal
 
-| | Dynamik aus | Diese App |
-|---|---|---|
-| ΔE2000, Mittel | – | – |
-| ΔE2000, größter Wert | – | – |
+| | Dynamik aus | Diese App | DBLE High von XGIMI |
+|---|---|---|---|
+| ΔE2000, Mittel | – | – | – |
+| ΔE2000, größter Wert | – | – | – |
 
 ## Berechnet
 
@@ -82,15 +82,18 @@ Werkzeug gehört nicht zu diesem Repository.
 ## Geschätzt
 
 Das Licht der Laserstufen in der ersten Tabelle stammt aus den Strömen, die der Projektor am 30. Dezember 2026 gemeldet hat.
-Auf der kleinsten Stufe bleiben 37,4 %, Schwarz wäre also etwa 2,7-mal dunkler.
+Auf der kleinsten Stufe bleiben 37,4 %, Schwarz wäre also etwa 2,7-mal dunkler. Das gilt für die Laserstufe 3 des Projektors,
+deren volles Licht hier 300 heißt. Mit einer anderen ist der Anteil anders.
 
 ## So misst du
 
 Du brauchst eine Sonde und Testbilder mit Fenster und grauer Umgebung. In Klammern steht, wie es in ColourSpace heißt.
 
 **Vorbereiten.** Lass den Projektor 30 Minuten warmlaufen, der Raum ist dunkel. Spiel SDR und lass LUT und Zuspieler, wie sie
-sind. DBLE ist aus, die Statuszeile steht nicht im Bild. Beweg die Sonde bis zum letzten Wert nicht mehr. Notiere einen Wert
-mit abgedeckter Sonde: Das ist ihr eigenes Schwarz.
+sind. DBLE ist aus, die Statuszeile steht nicht im Bild. Vergleiche nur Werte derselben Sonde an derselben Stelle. Hast du
+zwei, nimm eine für Weiß und Grau (Schritte 1, 2 und 5 und das graue Fenster in Schritt 4) und die andere für Schwarz
+(Schritt 3 und die schwarzen Fenster in Schritt 4). Notiere von der Sonde für Schwarz einen Wert mit Abdeckung: Das ist ihr
+eigenes Schwarz.
 
 **1. Licht auf jeder Stufe.** Öffne **Kalibrieren** und zeig 30 % Grau. Tippe bei 300 auf **Stufe halten**, warte auf **liegt
 an** und noch 20 Sekunden, dann miss x, y und Y. Weiter mit 200, 100, 50 und 25, danach noch einmal 300. Liegen die beiden
@@ -108,14 +111,20 @@ weniger, steckt Streulicht oder die Grenze der Sonde im Wert. Tippe auf **Messun
 
 **4. Die App entscheidet.** Zeig ein Fenster von 10 % (Patch Size) in grauer Umgebung (BG Colour) und miss in der Mitte.
 Warte nach jeder Änderung 20 Sekunden, denn das Licht sinkt langsam. Notiere die Laserstufe, die auf der Seite steht. Nimm
-zuerst alle Testbilder mit **Aus**, dann mit **An**. Für DBLE wählst du in den Einstellungen **App beenden** und stellst DBLE
-im Bildmenü des Projektors ein. Deine Kalibrierung bleibt.
+zuerst alle Testbilder mit **Aus**, dann mit **An**.
 
 - Nimm hier nie ein ganz schwarzes Bild: Nach einer Sekunde geht der Laser aus, und du misst den Raum.
+- Die Umgebung wirft Streulicht in das Fenster, mit **Aus** genauso wie mit **An**. Je heller sie ist, desto weniger siehst du
+  im Wert vom dunkleren Laser. Am besten zeigt er sich bei 10 % Grau und in Schritt 3.
 - Lass die letzte Umgebung, 100 % Weiß, nicht weg. Dort bleibt der Laser voll und Schwarz gewinnt nichts. Das gehört ins
   Ergebnis.
 
 **5. Das kalibrierte Bild.** Lass deine übliche Verifikation mit **Aus** laufen und noch einmal mit **An**, mit 4 Sekunden
-Wartezeit vor jedem Wert (Extra Delay). Weiß braucht nach einem dunklen Feld etwa drei Sekunden.
+Wartezeit vor jedem Wert (Extra Delay). Weiß braucht nach einem dunklen Feld etwa drei Sekunden. Mit **An** ist der Laser bei
+einem ganz schwarzen Feld aus.
+
+**6. DBLE, ganz zum Schluss.** Wähle in den Einstellungen **App beenden**, stell DBLE im Bildmenü des Projektors auf High und
+wiederhole die Schritte 4 und 5. Schalte DBLE danach aus und öffne die App am Projektor wieder. Deine Kalibrierung ist noch
+da.
 
 **Nicht enthalten:** Springen und Flattern. Dafür braucht es eine Aufzeichnung des Lichts über die Zeit, keine Einzelwerte.

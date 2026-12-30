@@ -34,7 +34,7 @@ own screen are in [Measurements](docs/measurements.md).
 
 | | This app | Compared with | How it is known |
 |---|---|---|---|
-| **Deepest black in a scene** | down to 37% of the light, about 2.7 times darker | dimming off. The original can go as deep, but does so far less often | estimated from the laser currents of one projector |
+| **Deepest black in a scene** | down to 37% of the light at laser step 3, about 2.7 times darker | dimming off. The original can go as deep, but does so far less often | estimated from the laser currents of one projector |
 | **Black in dark scenes, on average** | 57% of the light left | 81% with the original | calculated from eight films |
 | **Grey jumps by more than 3%** | 0.2 times a minute | 8.2 times with the original | calculated, worst case |
 | **Grey flutters by more than 1%** | 1% of the time | 11% with the original | calculated, worst case |
