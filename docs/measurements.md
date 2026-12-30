@@ -59,19 +59,21 @@ grey surround. With the black surround the window was about 23%.
 
 | Window | Surround | Dimming off | This app | XGIMI's DBLE High |
 |---|---|---|---|---|
-| black, cd/m² | 10% grey | 0.0291 | 0.0136, 2.1 times darker | **0.0123**, 2.4 times darker |
+| black, cd/m² | 10% grey | 0.0291 | 0.0136, 2.1 times darker | **0.0123**, 2.2 times darker* |
 | black, cd/m² | 40% grey | 0.1064 | **0.0900**, 15% darker | 0.0956, 10% darker |
 | black, cd/m² | 80% grey | 0.4374 | 0.4325, no gain | 0.4397, no gain |
 | black, cd/m² | 100% white | 0.7997 | 0.8031, no gain | 0.8034, no gain |
 | 30% grey: x, y, Y | black | 0.3075, 0.3205, 8.787 | 0.3055, 0.3180, 8.737 | 0.3223, 0.2968, 8.301 |
 | 30% grey: ΔE2000 to dimming off | black | – | **0.5** | 9.2 |
 
+\* Compared with 0.0271, read with DBLE off and the app stopped, as DBLE was. The app's own **Off** gave 0.0291, 12 minutes
+later. Why the two differ by 7% here, and not with the other surrounds, is open.
+
 - **All columns** come from one series within 40 minutes, two readings or more for each value.
 - **The brighter the surround**, the more of its stray light is in the reading, in every column alike.
 - **DBLE shifts the colour:** green is missing, so grey turns reddish. It was read with the app stopped. With the app stopped
-  and DBLE off, the same grey was back at 0.3081, 0.3198, 8.785, ΔE2000 0.4. So the shift comes from DBLE. Black with 10%
-  grey around it was 0.0271 then.
-- **DBLE Low** gave the same readings as High, within 0.2%.
+  and DBLE off, the same grey was back at 0.3081, 0.3198, 8.785, ΔE2000 0.4. So the shift comes from DBLE.
+- **DBLE Low**, as set in the projector's menu, gave the same readings as High, within 0.2%.
 - **An hour earlier** black with 10% grey around it was 0.0303 with dimming off and 0.0142 with the app: 2.1 times darker as
   well.
 

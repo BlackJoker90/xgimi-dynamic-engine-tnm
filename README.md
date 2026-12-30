@@ -36,7 +36,7 @@ own screen are in [Measurements](docs/measurements.md).
 |---|---|---|---|
 | **Deepest black** | 0.011 cd/m², 2.4 times darker | 0.027 with dimming off | **measured**, laser held at the lowest level the app uses |
 | **Black window in a dark picture** | 0.014 cd/m², 2.1 times darker | 0.029 with dimming off, 0.012 with XGIMI's DBLE | **measured**, 10% grey around it. With a bright surround neither gains anything |
-| **Colour against XGIMI's DBLE** | grey stays within ΔE2000 0.5 | 9.2 with DBLE High: green is missing | **measured**, 30% grey |
+| **Colour against XGIMI's DBLE** | ΔE2000 0.5 in the same series | 9.2 with DBLE High: green is missing | **measured**, 30% grey |
 | **Grey stays calibrated** | ΔE2000 0.6 on average at the lowest laser level | 0.6 with dimming off, the projector's own drift | **measured**, 30% grey, up to 6 minutes at that level |
 | **Black in dark scenes, on average** | 57% of the light left | 81% with the original | calculated from eight films |
 | **Grey jumps by more than 3%** | 0.2 times a minute | 8.2 times with the original | calculated, worst case |

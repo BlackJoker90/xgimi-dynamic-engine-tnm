@@ -61,19 +61,21 @@ grauer Umgebung. In schwarzer Umgebung war das Fenster etwa 23 % groß.
 
 | Fenster | Umgebung | Dynamik aus | Diese App | DBLE High von XGIMI |
 |---|---|---|---|---|
-| schwarz, cd/m² | 10 % Grau | 0,0291 | 0,0136, 2,1-mal dunkler | **0,0123**, 2,4-mal dunkler |
+| schwarz, cd/m² | 10 % Grau | 0,0291 | 0,0136, 2,1-mal dunkler | **0,0123**, 2,2-mal dunkler* |
 | schwarz, cd/m² | 40 % Grau | 0,1064 | **0,0900**, 15 % dunkler | 0,0956, 10 % dunkler |
 | schwarz, cd/m² | 80 % Grau | 0,4374 | 0,4325, kein Gewinn | 0,4397, kein Gewinn |
 | schwarz, cd/m² | 100 % Weiß | 0,7997 | 0,8031, kein Gewinn | 0,8034, kein Gewinn |
 | 30 % Grau: x, y, Y | schwarz | 0,3075, 0,3205, 8,787 | 0,3055, 0,3180, 8,737 | 0,3223, 0,2968, 8,301 |
 | 30 % Grau: ΔE2000 zu Dynamik aus | schwarz | – | **0,5** | 9,2 |
 
+\* Verglichen mit 0,0271, gemessen mit DBLE aus und beendeter App, so wie DBLE auch. Das **Aus** der App ergab 12 Minuten später
+0,0291. Warum sich beide hier um 7 % unterscheiden und bei den anderen Umgebungen nicht, ist offen.
+
 - **Alle Spalten** stammen aus einer Messreihe von 40 Minuten, mit mindestens zwei Messungen für jeden Wert.
 - **Je heller die Umgebung**, desto mehr von ihrem Streulicht steckt im Wert, in jeder Spalte genauso.
 - **DBLE verschiebt die Farbe:** Grün fehlt, Grau wird rötlich. Gemessen wurde es mit beendeter App. Mit beendeter App und DBLE
-  aus lag dasselbe Grau wieder bei 0,3081, 0,3198, 8,785, ΔE2000 0,4. Die Verschiebung kommt also von DBLE. Schwarz bei 10 %
-  Grau ringsum lag dabei bei 0,0271.
-- **DBLE Low** ergab dieselben Werte wie High, auf 0,2 % genau.
+  aus lag dasselbe Grau wieder bei 0,3081, 0,3198, 8,785, ΔE2000 0,4. Die Verschiebung kommt also von DBLE.
+- **DBLE Low**, so im Menü des Projektors eingestellt, ergab dieselben Werte wie High, auf 0,2 % genau.
 - **Eine Stunde vorher** war Schwarz bei 10 % Grau ringsum 0,0303 mit Dynamik aus und 0,0142 mit der App: auch 2,1-mal dunkler.
 
 In dieser früheren Reihe lag das Grau mit der App einmal ΔE2000 2,3 und einmal 2,8 neben **Aus**, dann 1,0. Darum wurde
