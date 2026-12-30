@@ -33,7 +33,6 @@ final class LightTests {
 
     private static FrameMetrics picture(double peakPct) {
         FrameMetrics m = new FrameMetrics();
-        m.valid = true;
         m.exactUpToPct = peakPct;
         return m;
     }

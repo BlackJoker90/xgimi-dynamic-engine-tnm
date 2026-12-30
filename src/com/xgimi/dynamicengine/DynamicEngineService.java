@@ -36,7 +36,6 @@ public final class DynamicEngineService extends Service {
 
     public static final String ACTION_START = "com.xgimi.dynamicengine.START";
     public static final String ACTION_STOP = "com.xgimi.dynamicengine.STOP";
-    public static final String ACTION_RELOAD = "com.xgimi.dynamicengine.RELOAD";
     public static final String ACTION_TOGGLE_PANEL = "com.xgimi.dynamicengine.TOGGLE_PANEL";
 
     private static final long TICK_STEADY_MS = 40L; // ~25 Hz cinema-matched cadence

@@ -353,8 +353,6 @@ public final class VssLumaCapture implements AutoCloseable {
         analyzeFrame(frameBuf, out, letterboxDetect, subtitleMaskPct, exactBlack, excludeTopPx, isHdr, measuredPeakNits);
         long t2 = SystemClock.elapsedRealtimeNanos();
 
-        out.valid = true;
-        out.timestampMs = SystemClock.elapsedRealtime();
         out.captureMs = (t1 - t0) / 1_000_000f;
         out.analyzeMs = (t2 - t1) / 1_000_000f;
         return true;
@@ -375,7 +373,6 @@ public final class VssLumaCapture implements AutoCloseable {
             throw new IllegalArgumentException("Expected 1920x1080 RGBA buffer");
         }
         analyzeFrame(buf, out, letterboxDetect, subtitleMaskPct, exactBlack, excludeTopPx, isHdr, measuredPeakNits);
-        out.valid = true;
     }
 
     private void analyzeFrame(

@@ -11,7 +11,6 @@ public final class FrameMetrics {
     public static final int WF_COLS = 64;
     public static final int WF_BINS = 32;
 
-    public boolean valid;
 
     // Core scene statistics (0..100%)
     public double meanLumaPct;
@@ -42,12 +41,10 @@ public final class FrameMetrics {
     public int pillarboxRightCols;
 
     // Timing telemetry
-    public long timestampMs;
     public float captureMs;
     public float analyzeMs;
 
     public void reset() {
-        valid = false;
         meanLumaPct = 0.0;
         linearAplPct = 0.0;
         p90LumaPct = 0.0;
