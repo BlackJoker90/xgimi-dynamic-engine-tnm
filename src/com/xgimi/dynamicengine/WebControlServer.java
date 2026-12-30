@@ -55,7 +55,7 @@ public final class WebControlServer {
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
     }
 
-    static final String VERSION = "1.11.0-tnm.6";
+    static final String VERSION = "1.11.0-tnm.7";
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -889,6 +889,7 @@ public final class WebControlServer {
         sb.append(",\"written\":").append(t.outputWritten);
         sb.append(",\"revision\":").append(t.revision);
         sb.append(",\"configRevision\":").append(DynamicEngineService.CONFIG_REVISION);
+        sb.append(",\"since\":").append(RunLog.startedMs());
         sb.append(",\"lightPct\":").append(String.format(Locale.US, "%.2f", t.lightPct));
         sb.append(",\"lightMeasured\":").append(t.lightMeasured);
         sb.append(",\"remoteKey\":").append(RemoteHotkeyService.isConnected());
@@ -1004,6 +1005,21 @@ public final class WebControlServer {
         return sb.append(']').toString();
     }
 
+    private static void appendRun(StringBuilder sb) {
+        RunLog.End end = RunLog.lastEnd();
+        sb.append("{\"since\":").append(RunLog.startedMs()).append(",\"end\":");
+        if (end == null) sb.append("null");
+        else sb.append("{\"time\":").append(end.timeMs).append(",\"crash\":").append(end.isCrash())
+                .append(",\"text\":\"").append(jsonEscape(end.sentence())).append("\"}");
+        sb.append(",\"log\":[");
+        String sep = "";
+        for (RunLog.Line line : RunLog.history()) {
+            sb.append(sep).append('[').append(line.timeMs).append(",\"").append(jsonEscape(line.text)).append("\"]");
+            sep = ",";
+        }
+        sb.append("]}");
+    }
+
     private static String buildStatusJson(
             ConfigStore.Settings s,
             DynamicEngineService.TelemetrySnapshot t,
@@ -1012,7 +1028,9 @@ public final class WebControlServer {
         if (s == null) s = new ConfigStore.Settings();
         if (t == null) t = new DynamicEngineService.TelemetrySnapshot();
         StringBuilder sb = new StringBuilder(5600);
-        sb.append("{\"version\":\"").append(VERSION).append("\",\"bypass\":").append(bypassActive).append(",\"settings\":{");
+        sb.append("{\"version\":\"").append(VERSION).append("\",\"bypass\":").append(bypassActive).append(",\"run\":");
+        appendRun(sb);
+        sb.append(",\"settings\":{");
         sb.append("\"enabled\":").append(s.enabled);
         sb.append(",\"dynamicsOn\":").append(s.dynamicsOn);
         sb.append(",\"bypass\":").append(bypassActive);
@@ -2252,7 +2270,7 @@ public final class WebControlServer {
             "  const dh=$('lblHdrDtmHw');if(dh)dh.textContent=(t.hdrDyTone===1||t.hdrDyTone===0)?('HW DTM: '+dtmLabel(t.hdrDyTone)):'';\n" +
             "  const vn=$('vNativeState');if(vn){vn.textContent='DBLE '+db+' • DTM '+dt;vn.style.color=(t.nativeDble===1||t.hdrDyTone===1)?'var(--amber)':'var(--acc)';}\n" +
             "  const dbBlk=(t.dbleSuppressed>0)?(' (blk '+t.dbleSuppressed+')'):'';\n" +
-            "  const sb=$('lblScopeBadge');if(sb)sb.textContent=sig+' | '+(t.vssOpen?t.vssBackend:'WAIT')+(t.loopMs?(' '+t.loopMs.toFixed(0)+'ms'):'')+fl;\n" +
+            "  const sb=$('lblScopeBadge');if(sb)sb.textContent=sig+' | '+(t.vssOpen?t.vssBackend:t.mode==='dynamics'?'WAIT':'VSS off')+(t.loopMs?(' '+t.loopMs.toFixed(0)+'ms'):'')+fl;\n" +
             "  $('vLut').textContent=t.bypass?('Native ('+(t.hdr?'DBLE+DTM':'DBLE')+')'):((t.gain||1).toFixed(2)+'x | Toe '+fmtSigned(t.lowEndLift||0));\n" +
             "  $('vFftb').textContent=(t.bypass?'STOCK':t.fftb);\n" +
             "  const vd=$('vDiag');if(vd)vd.textContent='APL '+(t.apl||0).toFixed(1)+'% • P99 '+Math.round(t.p995||0)+'%'+fl;\n" +

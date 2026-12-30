@@ -21,8 +21,9 @@ Dynamic Engine ist eine App für den XGIMI Titan Noir Max. Sie dimmt den Laser i
 wird, und stellt Rot, Grün und Blau auf jeder Laserstufe nach, damit das Bild so bleibt, wie es kalibriert wurde. Du
 bedienst sie über eine Webseite auf dem Handy, Tablet oder Computer.
 
-<table><tr><td><b>Hinweis</b><br>Bisher lief die App nur an einem simulierten Projektor. Ihr erster Start und die erste Messung mit ihr an
-einem echten Titan Noir Max stehen noch aus. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
+<table><tr><td><b>Hinweis</b><br>Das ist eine Testversion. Sie lief schon auf einem echten Titan Noir Max, gemessen wurde mit ihr aber noch
+nichts. Dort war die Seite mehrmals weg, und die HDMI-Verbindung setzte aus. Beides ist noch nicht geklärt, auch nicht, ob
+die App an den HDMI-Aussetzern beteiligt ist. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
 
 ## Aus und An
 
@@ -33,7 +34,7 @@ Ein Schalter für einen sauberen A/B-Vergleich.
 </p>
 
 - **Aus** ist dein kalibriertes Bild: voller Laser, keine Korrektur, die Dimmung von XGIMI (DBLE) aus. Nichts bewegt
-  sich, egal was im Bild passiert.
+  sich, egal was im Bild passiert. Die App liest das Bild dann auch nicht mit.
 - **An** lässt den Laser dem Bild folgen.
 - **Vom Projektor bestätigt** steht erst da, wenn Laser und Bildkurve geschrieben sind und DBLE als ausgeschaltet
   zurückgelesen wurde.
@@ -70,8 +71,8 @@ oben rechts.
 ## Installieren
 
 Der Titan Noir Max hat keinen App-Store und versteckt seine Entwickleroptionen. Für die erste Installation brauchst du
-deshalb einmal einen USB-Stick (FAT32 oder exFAT). Es gibt zwei Wege. Beide sind mit dieser Fassung noch nicht
-ausprobiert.
+deshalb einmal einen USB-Stick (FAT32 oder exFAT). Es gibt zwei Wege. Weg A hat an einem Titan Noir Max funktioniert,
+Weg B ist noch nicht ausprobiert.
 
 Ist die Original-App schon installiert, deinstalliere sie zuerst. Sie ist mit einem anderen Schlüssel signiert.
 
@@ -85,6 +86,8 @@ Ist die Original-App schon installiert, deinstalliere sie zuerst. Sie ist mit ei
 1. Lade die `.apk1`-Datei aus den [Releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) und kopiere sie auf den Stick.
 2. Öffne sie im Dateimanager des Projektors und starte die App einmal.
 3. Öffne `http://<projektor-ip>:8787` auf dem Handy.
+
+Eine neuere Version installierst du genauso über die alte. Deine Einstellungen bleiben erhalten.
 
 **Weg B**
 
@@ -107,6 +110,12 @@ schreibt, dass die Installation vom Stick nicht mehr geht. Ein Weg ganz ohne Sti
 beschrieben.
 
 </details>
+
+## Wenn die Seite weg ist
+
+Öffne die App auf dem Projektor. Ihr Startbildschirm sagt auf Englisch, wie die App zuletzt beendet wurde. Auf der Seite
+steht es am Ende der **Einstellungen**, mit einem Protokoll für die Fehlersuche. Nach einem Absturz bleibt die Dynamik
+aus, bis du sie wieder einschaltest.
 
 ## Entfernen
 
@@ -150,6 +159,11 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
   sie eingestellt sind.
 - **Nur diese Seite steuert den Projektor.** Die App antwortet nur, wenn sie über ihre IP-Adresse geöffnet wird, und
   nimmt keine Änderung von einer fremden Webseite an.
+- **Nur „An“ liest das Bild mit.** Das Original liest es auch, wenn seine Dynamik umgangen ist. Verweigert der Projektor
+  das Bild, fragt die App nach 2 s, 4 s, 8 s und so weiter erneut, höchstens alle 10 Minuten. Das Original fragt alle
+  2 s.
+- **Nach einem Absturz** bleibt die Engine aus, und der Laser geht auf volle Stärke zurück. Die App führt ein Protokoll
+  über ihre Starts und Enden.
 - **Entfernt:** der Updater in der App, der Low-Laser RGB Trim, die Windows-Skripte und das Schreiben des
   Dolby-Vision-Werts Tmax beim Start. Die Statuszeile im Bild ist ab Werk aus.
 

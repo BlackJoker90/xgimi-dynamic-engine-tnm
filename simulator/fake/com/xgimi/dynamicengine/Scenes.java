@@ -2,10 +2,10 @@ package com.xgimi.dynamicengine;
 import java.util.*;
 /** Synthetic 1920x1080 RGBA film scenes with 2.39:1 bars. */
 final class Scenes {
-  static volatile String name="film"; static volatile boolean blocked; static final Map<String,byte[]> cache=new HashMap<>();
+  static volatile String name="film"; static volatile boolean blocked; static volatile int opened,read; static final Map<String,byte[]> cache=new HashMap<>();
   static final String[] FILM={"day","room","night","window","day2","cellar","black","stars"}; static final int[] MS={6000,8000,9000,6000,5000,9000,2500,7000};
   static String now(){ if(!"film".equals(name))return name; int total=0;for(int m:MS)total+=m; long t=(System.nanoTime()/1000000L)%total; for(int i=0;i<MS.length;i++){ if(t<MS[i])return FILM[i]; t-=MS[i]; } return FILM[0]; }
-  static void fill(byte[] b){ if(blocked) throw new IllegalStateException("capture blocked"); byte[] s; synchronized(cache){ s=cache.computeIfAbsent(now(),Scenes::draw);} System.arraycopy(s,0,b,0,b.length); }
+  static void fill(byte[] b){ read++; if(blocked) throw new IllegalStateException("capture blocked"); byte[] s; synchronized(cache){ s=cache.computeIfAbsent(now(),Scenes::draw);} System.arraycopy(s,0,b,0,b.length); }
   static byte[] draw(String n){ byte[] b=new byte[1920*1080*4]; Random rnd=new Random(n.hashCode()); double base,peak;
     switch(n){case "day":base=.55;peak=1;break;case "day2":base=.45;peak=.92;break;case "room":base=.12;peak=.55;break;case "night":base=.05;peak=.35;break;case "window":base=.10;peak=1;break;case "cellar":base=.03;peak=.18;break;case "stars":base=.004;peak=.7;break;case "grey50":base=peak=.5;break;case "white":base=peak=1;break;default:base=peak=0;}
     int blobs=n.equals("stars")?300:14; double[][] bl=new double[blobs][]; for(int i=0;i<blobs;i++)bl[i]=new double[]{rnd.nextInt(1920),140+rnd.nextInt(800),n.equals("stars")?2:60+rnd.nextInt(240),rnd.nextDouble()};

@@ -16,6 +16,7 @@ public final class SafetyRecoveryReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = (intent != null) ? intent.getAction() : "";
         Log.i(TAG, "SafetyRecoveryReceiver: " + action);
+        RunLog.add("signal from the projector: " + action);
 
         XgimiHardwareBridge bridge = new XgimiHardwareBridge();
         bridge.connect();

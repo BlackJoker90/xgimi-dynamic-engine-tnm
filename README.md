@@ -22,8 +22,9 @@ corrects red, green and blue at every laser level, so that the picture stays as 
 a web page on your phone, tablet or computer.
 
 > [!NOTE]
-> So far the app has only run against a simulated projector. Its first run and the first measurement with it on a real
-> Titan Noir Max are still to come. The readings in the pictures are sample values.
+> This is a test version. It has run on a real Titan Noir Max, but nothing has been measured with it yet. There the page
+> disappeared several times, and the HDMI connection dropped out. Neither has been explained yet, and whether the app
+> plays a part in the HDMI dropouts is open. The readings in the pictures are sample values.
 
 ## Off and On
 
@@ -34,7 +35,7 @@ One switch, for a clean A/B comparison.
 </p>
 
 - **Off** is your calibrated picture: full laser, no correction, XGIMI's own dimming (DBLE) off. Nothing moves, whatever
-  is on the screen.
+  is on the screen. The app does not read the picture either.
 - **On** lets the laser follow the picture.
 - **Confirmed by the projector** appears only when laser and picture curve are written and DBLE reads back as off.
 
@@ -66,7 +67,7 @@ The page can be locked with a PIN. It comes in English and German; the flag swit
 ## Install
 
 The Titan Noir Max has no app store and hides its developer options. The first installation therefore needs a USB stick
-once (FAT32 or exFAT). There are two routes. Neither has been tried with this build yet.
+once (FAT32 or exFAT). There are two routes. Route A has worked on a Titan Noir Max, route B has not been tried yet.
 
 If the original app is already installed, uninstall it first. It is signed with another key.
 
@@ -80,6 +81,8 @@ If the original app is already installed, uninstall it first. It is signed with 
 1. Take the `.apk1` file from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) and copy it to the stick.
 2. Open it in the file manager of the projector and start the app once.
 3. Open `http://<projector-ip>:8787` on your phone.
+
+A newer version installs over the old one in the same way and keeps your settings.
 
 **Route B**
 
@@ -100,6 +103,11 @@ The file manager is reported to open files that end in `.apk1` on firmware 1.2.5
 says that installing from a stick no longer works. No way without a stick is documented for this model.
 
 </details>
+
+## If the page is gone
+
+Open the app on the projector. Its start screen says how the app last ended, and so does the page at the end of
+**Settings**, with a log for troubleshooting. After a crash the dimming stays off until you switch it on again.
 
 ## Remove
 
@@ -139,6 +147,10 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
   Iris and Dolby Vision, set on the expert page, stay as set.
 - **Only this page controls the projector.** The app answers only when opened by its IP address and takes no change from
   another website.
+- **Only On reads the picture.** The original also reads it with its dynamics bypassed. If the projector refuses, the app
+  asks again after 2 s, 4 s, 8 s and so on, at most every 10 minutes, where the original asks every 2 s.
+- **After a crash** the engine stays off and the laser goes back to full power. The app keeps a log of its starts and
+  ends.
 - **Removed:** the updater inside the app, the low-laser RGB trim, the Windows scripts, and the write of the Dolby
   Vision Tmax setting at start. The status line in the picture is off by default.
 

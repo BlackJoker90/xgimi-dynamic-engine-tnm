@@ -85,6 +85,7 @@ public final class DynamicEngineUnitTests {
         testAntiClipToggleAndElbowLogic();
         testPerModeScreenSizeAndGain();
         AbAndRemovalTests.run();
+        RunLogTests.run();
 
         System.out.printf(Locale.US, "\nSUMMARY: %d passed, %d failed\n", passed, failed);
         if (failed > 0) System.exit(1);

@@ -36,6 +36,7 @@ function text(e, value) { if (e.textContent !== value) e.textContent = value; }
 let tele = null;             // latest telemetry
 let settings = null;         // saved settings
 let settingsRevision = -1;   // revision that `settings` belongs to
+let run = null;              // since when the app has been running, how it last ended, and its log
 let failures = 0;            // failed polls in a row
 let timer = 0;
 
@@ -69,9 +70,10 @@ async function poll() {
   let fresh = false;
   try {
     const t = await api('/api/telemetry');
-    if (!settings || t.configRevision !== settingsRevision) {
+    if (!settings || t.configRevision !== settingsRevision || t.since !== run.since) {
       const s = await api('/api/status');
       settings = s.settings;
+      run = s.run;
       settingsRevision = t.configRevision;
       text($('version'), s.version);
     }
@@ -148,6 +150,7 @@ function draw() {
   $('offline').hidden = true;
   drawControl();
   drawSettings();
+  drawHistory();
   drawCalibrate();
 }
 
@@ -248,6 +251,9 @@ async function attempt(action) {
 
 /* Notices: only what distorts the comparison right now, the most important first, two at most. */
 const NOTICES = [
+  { id: 'ended', when: () => run.end && localStorage.getItem('end-seen') !== String(run.end.time),
+    title: tr('The app had been closed'), text: () => lastEnd() + (run.end.crash && !settings.enabled ? ' ' + tr('Dimming stays off until you switch it on.') : ''),
+    button: tr('Show details'), action: showHistory },
   { id: 'crash', when: () => !target && settings.enabled && !tele.running && tele.lastError,
     title: tr('The app ran into a problem'), text: () => tr('The projector carries on with its normal picture. Message: {0}', tele.lastError),
     button: tr('Restart'), action: () => switchTo(true) },
@@ -259,8 +265,8 @@ const NOTICES = [
   { id: 'xgimi', when: () => tele.mode === 'stock',
     title: tr('This is not a neutral comparison'), text: () => tr('XGIMI’s DBLE shifts the colour on this projector.'),
     button: tr('Leave XGIMI mode'), action: () => switchTo(true) },
-  { id: 'capture', when: () => isOnOrOff() && ready() && !tele.vssOpen,
-    title: tr('No access to the picture'), text: () => tr('Often it is the copy protection of the source. Until then the laser stays at full power, and On and Off look the same.') },
+  { id: 'capture', when: () => tele.mode === 'dynamics' && ready() && !tele.vssOpen,
+    title: tr('No access to the picture'), text: () => tr('Often it is the copy protection of the source. Until then the laser stays at full power, and On and Off look the same. The app asks again less and less often. Switch off and on to try at once.') },
   { id: 'dble', when: () => isOnOrOff() && (tele.nativeDble === 1 || tele.nativeDble === 3),
     title: tr('XGIMI’s DBLE is still on'), text: () => tr('Switch it off in the projector’s picture menu. Otherwise two kinds of dimming work against each other.') },
   { id: 'hdr', when: () => isOnOrOff() && tele.hdr,
@@ -286,6 +292,28 @@ function drawNotices() {
       h.button ? el('button', { class: 'button', type: 'button', onclick: h.action }, h.button) : null)));
   }
   open.forEach((h, i) => text(box.children[i].querySelector('p'), h.text()));
+}
+
+/* ---------- When the app was gone ---------- */
+
+const moment = (ms, seconds) => new Date(ms).toLocaleString(GERMAN ? 'de-DE' : 'en-GB',
+  { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined });
+const lastEnd = () => `${moment(run.end.time)}. ${trMessage(run.end.text)}`;
+
+function showHistory() {
+  localStorage.setItem('end-seen', run.end.time);
+  $('history').open = true;
+  addEventListener('hashchange', () => $('t-history').scrollIntoView(), { once: true }); // after the view has changed
+  location.hash = 'settings';
+}
+
+function drawHistory() {
+  text($('history-state'), tr('The app has been running since {0}.', moment(run.since)) + ' '
+    + (run.end ? tr('Last time it was closed: {0}', lastEnd()) : tr('No unexpected end is known.')));
+  const key = run.log.length + ' ' + (run.log[0] || '');
+  if ($('log').dataset.key === key) return;
+  $('log').dataset.key = key;
+  $('log').replaceChildren(...run.log.map(([ms, line]) => el('li', {}, `${moment(ms, true)}  ${line}`)));
 }
 
 /* ---------- Control: the effect ---------- */
@@ -820,9 +848,7 @@ function drawCalibrate() {
     : saved ? tr('A calibration is saved. It applies as soon as the app is running.')
     : tr('Here you teach the app how your white changes colour when the laser dims. After that it corrects it.'));
 
-  const pattern = tele.running && tele.vssOpen ? tr('Test pattern received, brightest value {0}', percent(tele.maxRgb / 2.55, 0)) : null;
   const checks = CHECKS.map(p => ({ ok: p.ok(), sentence: p.ok() ? p.good : p.bad, p }));
-  if (tele.running) checks.push({ ok: !!pattern, sentence: pattern || tr('No access to the picture. That does not matter for measuring'), p: {} });
   const key = checks.map(l => l.ok + l.p.button).join();
   const list = $('checklist');
   if (list.dataset.key !== key) {

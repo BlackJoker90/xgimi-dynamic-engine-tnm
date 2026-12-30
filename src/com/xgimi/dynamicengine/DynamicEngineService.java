@@ -630,6 +630,7 @@ public final class DynamicEngineService extends Service {
                     Log.i(TAG, "WebControlServer started on port " + webServer.getPort());
                 } catch (Throwable t) {
                     Log.w(TAG, "Failed to start WebControlServer: " + t.getMessage());
+                    RunLog.add("the page could not start: " + t);
                     webServer = null;
                 }
             }
@@ -675,6 +676,7 @@ public final class DynamicEngineService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = (intent != null) ? intent.getAction() : null;
+        if (intent == null) RunLog.add("brought back by Android");
         ConfigStore.Settings prevStart = activeSettings;
         ConfigStore.Settings loadedStart = configStore.load();
         activeSettings = loadedStart;
@@ -732,17 +734,24 @@ public final class DynamicEngineService extends Service {
             overlay.setHudVisible(activeSettings.hudEnabled);
         } else {
             overlay.setHudVisible(false);
-            if (workerRunning) {
-                stopLoopAndRestore(false);
-            }
             startForeground(NOTIF_ID, buildNotification(
                     "Web Remote Active — port " + activeSettings.webUiPort));
+            // A run that was killed or crashed may have left the laser dimmed
+            if (workerRunning || configStore.isHardwareSessionDirty()) {
+                stopLoopAndRestore(false);
+            }
         }
         return START_STICKY;
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        RunLog.add("start screen removed on the projector");
+    }
+
+    @Override
     public void onDestroy() {
+        RunLog.add("service ended");
         sInstance = null;
         unregisterNsdLocked();
         if (webServer != null) {
@@ -817,6 +826,7 @@ public final class DynamicEngineService extends Service {
         RestoreReport report = restoreHardwareBaseline();
         originals.giveBack(bridge, report);
         closeCaptureQuietly();
+        RunLog.state("engine off", false);
         if (bridge != null) {
             bridge.disconnect();
             bridge = null;
@@ -944,6 +954,7 @@ public final class DynamicEngineService extends Service {
                 return;
             } catch (Throwable t) {
                 Log.e(TAG, "Control loop error; restoring laser and LUT", t);
+                RunLog.add("engine error: " + RunLog.describe(t));
                 if (!isCurrentWorker()) return; // stopLoopAndRestore() is already restoring hardware
                 restoreHardwareBaseline();
                 closeCaptureQuietly();
@@ -1083,7 +1094,7 @@ public final class DynamicEngineService extends Service {
         output.start();
 
         long lastReconnectMs = 0L;
-        long lastVssRetryMs = 0L;
+        CaptureRetry captureRetry = new CaptureRetry();
         int consecutiveCaptureFailures = 0;
         boolean activeRamp = false;
 
@@ -1239,10 +1250,20 @@ public final class DynamicEngineService extends Service {
                     nativeDbleType = dble[0];
                 }
             }
-            // Ensure VSSCapture is open (prefer MON_OUT=1, fallback to MAIN=0)
-            if ((vssCapture == null || !vssCapture.isOpen()) && (nowMs - lastVssRetryMs >= 2000L)) {
-                lastVssRetryMs = nowMs;
-                openVssWithFallback();
+            // Only the dynamics need to see the picture. In every other mode nothing of the app touches it.
+            if (mode != EngineMode.DYNAMICS) {
+                closeCaptureQuietly();
+                captureRetry = new CaptureRetry(); // Switching on asks for the picture at once
+            } else if ((vssCapture == null || !vssCapture.isOpen()) && captureRetry.due(nowMs)) {
+                captureRetry.attempt(nowMs);
+                RunLog.state("On, opening the picture access", true);
+                if (openVssWithFallback()) {
+                    consecutiveCaptureFailures = 0;
+                    RunLog.state("On, reading the picture", false);
+                } else {
+                    RunLog.state("On, without access to the picture", false);
+                    RunLog.add("no access to the picture: " + vssCapture.getLastError());
+                }
             }
 
             if (laserGateNeedsOpenRetry && !fftbEngine.isLaserBlanked()) {
@@ -1276,9 +1297,11 @@ public final class DynamicEngineService extends Service {
                     stats.record(LoopStats.CAPTURE, metrics.captureMs);
                     stats.record(LoopStats.ANALYZE, metrics.analyzeMs);
                     consecutiveCaptureFailures = 0;
+                    captureRetry.captured(nowMs);
                 } else {
                     consecutiveCaptureFailures++;
                     if (consecutiveCaptureFailures >= MAX_TRANSIENT_CAPTURE_FAILS) {
+                        RunLog.add("picture access broke off: " + vssCapture.getLastError());
                         closeCaptureQuietly();
                     }
                 }
@@ -1390,6 +1413,7 @@ public final class DynamicEngineService extends Service {
 
             if (mode != prevMode) {
                 prevMode = mode;
+                if (mode != EngineMode.DYNAMICS) RunLog.state(mode.toString(), false);
                 if (needsDbleOff(mode, cfg)) {
                     // Ask now: the last status round may be older than this switch
                     final int[] dble = new int[1];
@@ -1774,7 +1798,8 @@ public final class DynamicEngineService extends Service {
         return report;
     }
 
-    private void openVssWithFallback() {
+    /** Prefers the point before the LUT. If both refuse, the last one stays in vssCapture for its error. */
+    private boolean openVssWithFallback() {
         closeCaptureQuietly();
         int[] points = { ConfigStore.CAPTURE_POINT_MON_OUT, ConfigStore.CAPTURE_POINT_MAIN };
         for (int pt : points) {
@@ -1782,12 +1807,13 @@ public final class DynamicEngineService extends Service {
             try {
                 cap.open();
                 vssCapture = cap;
-                return;
+                return true;
             } catch (Throwable t) {
                 Log.w(TAG, "VSS open point " + pt + " failed: " + t.getMessage());
-                vssCapture = cap; // keep error string visible
+                vssCapture = cap;
             }
         }
+        return false;
     }
 
     private void closeCaptureQuietly() {

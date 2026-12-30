@@ -139,7 +139,9 @@ label { display: block; font-size: 15px; font-weight: 550; }
 .row .input { grid-column: 1 / -1; display: grid; gap: 8px; }
 .row .input .quiet { justify-self: end; }
 .row .error { grid-column: 1 / -1; }
-.reset, .pin-row { grid-template-columns: minmax(0, 1fr); }
+.reset, .pin-row, .row.history { grid-template-columns: minmax(0, 1fr); }
+.log { padding: 0; list-style: none; font-size: 13px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.log li { padding: 6px 0; }
 .pin-form .button { max-width: none; }
 .pin-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: calc(2 * var(--button-width) + 12px); }
 .pin-form .button { padding-inline: 8px; }
@@ -261,7 +263,7 @@ dialog::backdrop { background: rgb(0 0 0 / .66); }
 }
 @media (max-width: 480px) {
   :root { --button-width: 100%; }
-  .row:not(.reset, .pin-row) { grid-template-columns: minmax(0, 1fr) 104px; gap: 14px 16px; }
+  .row:not(.reset, .pin-row, .history) { grid-template-columns: minmax(0, 1fr) 104px; gap: 14px 16px; }
   .readings { grid-template-columns: repeat(3, minmax(0, auto)); }
   .buttons { grid-template-columns: 1fr; }
   .language { width: 136px; }

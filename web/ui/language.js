@@ -63,8 +63,8 @@ const DE = {
   'Laser and picture curve do not answer': 'Laser und Bildkurve antworten nicht',
   'The app keeps trying. If this goes on, restart the projector.': 'Die App versucht es laufend weiter. Bleibt das so, starte den Projektor neu.',
   'No access to the picture': 'Kein Zugriff auf das Bild',
-  'Often it is the copy protection of the source. Until then the laser stays at full power, and On and Off look the same.':
-    'Oft ist es der Kopierschutz der Quelle. Der Laser bleibt so lange auf voller Stärke, An und Aus sehen gleich aus.',
+  'Often it is the copy protection of the source. Until then the laser stays at full power, and On and Off look the same. The app asks again less and less often. Switch off and on to try at once.':
+    'Oft ist es der Kopierschutz der Quelle. Der Laser bleibt so lange auf voller Stärke, An und Aus sehen gleich aus. Die App fragt immer seltener nach. Schalte aus und wieder an, um es sofort zu versuchen.',
   'XGIMI’s DBLE is still on': 'XGIMIs DBLE ist noch an',
   'Switch it off in the projector’s picture menu. Otherwise two kinds of dimming work against each other.':
     'Schalte es im Bildmenü des Projektors aus. Sonst arbeiten zwei Dynamiken gegeneinander.',
@@ -84,6 +84,9 @@ const DE = {
   'no light': 'kein Licht',
   'without dimming': 'ohne Dynamik',
   'Laser level': 'Laserstufe',
+  'The app had been closed': 'Die App war beendet',
+  'Dimming stays off until you switch it on.': 'Die Dynamik bleibt aus, bis du sie wieder einschaltest.',
+  'Show details': 'Details zeigen',
   'Brightest spot': 'Hellste Stelle im Bild',
   'Colour correction': 'Farbkorrektur',
   'Light left in black, last minute': 'Restlicht in der letzten Minute',
@@ -165,6 +168,11 @@ const DE = {
   'The PIN needs 4 to 8 digits.': 'Die PIN braucht 4 bis 8 Ziffern.',
 
   /* Stop and remove */
+  'When the app was gone': 'Wenn die App weg war',
+  'Log for troubleshooting, in English': 'Protokoll für die Fehlersuche, auf Englisch',
+  'The app has been running since {0}.': 'Die App läuft seit {0}.',
+  'Last time it was closed: {0}': 'Zuletzt beendet: {0}',
+  'No unexpected end is known.': 'Es ist kein unerwartetes Ende bekannt.',
   'Stop or remove the app': 'App beenden oder entfernen',
   'Both put the projector back first: laser, picture curve, DBLE and tone mapping are then as they were before the app. You see for each part whether it worked. Only the iris and Dolby Vision stay as you set them on the expert page.':
     'Beides stellt zuerst den Projektor zurück: Laser, Bildkurve, DBLE und Tone Mapping stehen danach wie vor der App. Du siehst für jeden Punkt, ob es geklappt hat. Nur Iris und Dolby Vision bleiben so, wie du sie auf der Expertenseite gestellt hast.',
@@ -252,8 +260,6 @@ const DE = {
   'XGIMI’s DBLE is off': 'XGIMIs DBLE ist aus',
   'XGIMI’s DBLE is on. Switch it off in the projector’s picture menu': 'XGIMIs DBLE ist an. Schalte es im Bildmenü des Projektors aus',
   'No status line in the picture': 'Keine Statuszeile im Bild',
-  'Test pattern received, brightest value {0}': 'Testbild kommt an, hellster Wert {0}',
-  'No access to the picture. That does not matter for measuring': 'Kein Zugriff auf das Bild. Zum Messen ist das egal',
   'The app is idle': 'Die App ruht',
   'Measure white at each level': 'Weiß auf jeder Stufe messen',
   'Calibrate or check': 'Kalibrieren oder prüfen',
@@ -326,6 +332,13 @@ const DE_MESSAGES = [
   ['far too little light for this laser level', 'viel zu wenig Licht für diese Laserstufe'],
   ['not a number: (.*)', 'keine Zahl: $1'],
   ['x and y are not a valid chromaticity', 'x und y sind keine gültige Farbart'],
+  ['It crashed\\.', 'Sie ist abgestürzt.'],
+  ['It stopped responding, so the projector closed it\\.', 'Sie hat nicht mehr reagiert, deshalb hat der Projektor sie beendet.'],
+  ['The projector needed the memory and closed it\\.', 'Der Projektor brauchte den Speicher und hat sie beendet.'],
+  ['It used too much computing power, so the projector closed it\\.', 'Sie hat zu viel Rechenleistung gebraucht, deshalb hat der Projektor sie beendet.'],
+  ['It was stopped from outside, in the settings or by the projector’s own clean-up\\.', 'Sie wurde von außen beendet, in den Einstellungen oder durch das Aufräumen des Projektors.'],
+  ['A part of the projector’s system failed and took it along\\.', 'Ein Teil des Projektorsystems ist ausgefallen und hat sie mitgerissen.'],
+  ['The projector closed it and gave no clear reason\\.', 'Der Projektor hat sie beendet und keinen klaren Grund genannt.'],
 ].map(([en, de]) => [new RegExp('^' + en + '$'), de]);
 
 /** The text in the language of the page, with the values in place of {0} and {1}. */

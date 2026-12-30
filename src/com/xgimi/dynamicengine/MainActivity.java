@@ -13,6 +13,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.text.DateFormat;
+import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -59,6 +62,7 @@ public final class MainActivity extends Activity {
 
     private TextView tvTopBadge;
     private TextView tvTelemetry;
+    private TextView tvHistory;
     private TextView tvWebRemoteInfo;
     private long lastConfigRev = -1L;
     private boolean lastWebRunning = false;
@@ -83,6 +87,7 @@ public final class MainActivity extends Activity {
 
         setContentView(buildRootView());
         syncButtonLabels();
+        RunLog.add("start screen opened");
         if (DynamicEngineService.shouldRunService(settings)) {
             DynamicEngineService.syncFromConfig(this);
         }
@@ -91,6 +96,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        tvHistory.setText(historyText());
         settings = store.load();
         lastConfigRev = DynamicEngineService.CONFIG_REVISION;
         syncButtonLabels();
@@ -373,12 +379,31 @@ public final class MainActivity extends Activity {
         tvTelemetry.setLineSpacing(dp(4), 1.0f);
         rightCard.addView(tvTelemetry);
 
+        tvHistory = new TextView(this);
+        tvHistory.setTextColor(Color.parseColor("#94A3B8"));
+        tvHistory.setTextSize(12f);
+        tvHistory.setPadding(0, dp(12), 0, 0);
+        rightCard.addView(tvHistory);
+
         columns.addView(rightCard, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 0.95f));
 
         root.addView(columns, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         return root;
+    }
+
+    /** Readable here as well, because the page is gone when it matters most. */
+    private static String historyText() {
+        DateFormat time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
+        RunLog.End end = RunLog.lastEnd();
+        StringBuilder sb = new StringBuilder(end == null ? "No unexpected end of the app is known."
+                : "The app was last closed on " + time.format(new Date(end.timeMs)) + ". " + end.sentence());
+        List<RunLog.Line> lines = RunLog.history();
+        for (RunLog.Line line : lines.subList(0, Math.min(6, lines.size()))) {
+            sb.append('\n').append(time.format(new Date(line.timeMs))).append("  ").append(line.text);
+        }
+        return sb.toString();
     }
 
     private void commitConfig() {
@@ -516,7 +541,7 @@ public final class MainActivity extends Activity {
                 XgimiHardwareBridge.hdrTypeLabel(s.hdrType, s.isHdr),
                 s.halDisplayReady ? "OK" : "ERR",
                 s.halLutReady ? "OK" : "ERR",
-                s.vssOpen ? s.vssBackend : "VSS WAIT",
+                s.vssOpen ? s.vssBackend : s.mode == EngineMode.DYNAMICS ? "VSS WAIT" : "VSS OFF",
                 ovOk ? "OK" : "NO", hkOk ? "OK" : "OFF"));
 
         String hwStr = (s.hwCurrentRgb != null && s.hwCurrentRgb.length >= 3)

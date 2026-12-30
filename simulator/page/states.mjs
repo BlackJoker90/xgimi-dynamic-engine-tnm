@@ -149,6 +149,14 @@ run('trouble', async h => {
   await h.rig('dead=1'); await m.js(click('switch')); await wait(9000); h.ok('missing services reported, not as copy protection', await m.js(notices) === 'services', await m.js(notices)); h.ok('no value without a laser', await m.js(`${t('reading-laser')} + ${t('light')}`) === '––', await m.js(`${t('reading-laser')} + ${t('light')}`)); await h.picture(m, '4-dead-390'); console.log('     HAL dead:', JSON.stringify(await h.tele()).slice(0, 60), await m.js(t('state')), '|', await m.js(t('confirmation')), '|', await m.js(notices));
   h.server.kill('SIGKILL'); await wait(2500); await h.picture(m, '5-offline-390', false); h.ok('offline reported', (await m.js(`$('offline').hidden ? '' : $('offline').textContent`)).includes('not answering') && await m.js(`$('switch').disabled`));
 }),
+run('ended', async h => {
+  await h.post('/api/dynamics', { on: true }); const g = await h.page('/', { language: 'de' }), notices = `$('notices').dataset.state`; await wait(600);
+  h.ok('nothing to report without an end', !(await g.js(notices)).includes('ended'), await g.js(notices));
+  await h.rig('end=10'); h.ok('says that the projector closed it', await h.until(g, `document.querySelector('#notices p')?.textContent.includes('von außen beendet')`) >= 0, await g.js(t('notices'))); await h.picture(g, '1-closed', false);
+  await g.js(`document.querySelector('#notices .button').click()`); await wait(500); h.ok('the button leads to the log', await g.js(`view === 'settings' && $('history').open && $('log').children.length > 1 && Math.abs($('t-history').getBoundingClientRect().top) < innerHeight`)); await h.picture(g, '2-log', false);
+  await g.js(`location.reload()`); await wait(900); await g.js(`location.hash='control'`); await wait(500); h.ok('read once is enough', !(await g.js(notices)).includes('ended'), await g.js(notices));
+  await h.rig('end=5'); h.ok('a crash says that dimming stays off', await h.until(g, `(e => e?.includes('abgestürzt') && e.includes('bleibt aus'))(document.querySelector('#notices p')?.textContent)`) >= 0 && (await h.settings()).enabled === false, await g.js(t('notices')));
+}),
 run('dictionary', async h => {
   const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), js = read('web/ui/app.js'), html = read('web/ui/index.html').replaceAll('&nbsp;', '\u00a0'), words = read('web/ui/language.js'), T = `'((?:[^'\\\\]|\\\\.)*)'`;
   const list = (s, r) => [...s.matchAll(r)].map(m => m[1]), known = list(words.slice(0, words.indexOf('DE_COLOURS')), new RegExp(`^  ${T}:`, 'gm')), said = list(js, new RegExp(`\\btr\\(${T}`, 'g'));
@@ -161,7 +169,7 @@ run('dictionary', async h => {
   const de = language === 'de', g = await h.page('/', { width: 1100, language }), m = await h.phone('/', { language });
   const foreign = de ? `/\\b(the|is|are|and|not|your|laser level|level|picture|light|with|on the|of|by|from|red|green|to|it)\\b/i.test(t.replace(/tone mapping|by lawguyman|on lawguyman/gi,''))||/\\d%|\\d\\.\\d(?!\\.)/.test(t)`
     : `/[äöüßÄÖÜ„]|\\b(der|das|den|dem|ist|und|nicht|wird|dein|Stufe|Laserstufe|aus|mit|auf|ein|eine|von|bei|Rot|Blau|Licht)\\b/.test(t)||/\\d\\u00a0%|\\d,\\d/.test(t)`;
-  const only = async where => { const r = await g.js(`(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),r=[];while(w.nextNode()){const n=w.currentNode;if(!n.parentElement.closest('script,noscript,#version'))r.push(n.data)}
+  const only = async where => { const r = await g.js(`(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),r=[];while(w.nextNode()){const n=w.currentNode;if(!n.parentElement.closest('script,noscript,#version,#log'))r.push(n.data)}
     document.querySelectorAll('[aria-label],[placeholder]').forEach(e=>e.closest('.language > *')||r.push(e.getAttribute('aria-label')||'',e.getAttribute('placeholder')||''));
     return r.filter(t=>${foreign})})()`); h.ok(where + ' in one language only', !r.length, r.join(' | ')); };
   const tab = async v => { await g.js(`location.hash='${v}'`); await wait(400); }, ok = `!!document.querySelector('#confirmation .check')`;
@@ -184,7 +192,10 @@ run('messages', async h => {
   const g = await h.page('/calibrate', { language: 'de' }), java = readFileSync(new URL('../../src/com/xgimi/dynamicengine/LaserCalibration.java', import.meta.url), 'utf8');
   const texts = [...java.matchAll(/(?:require\([^;]*?n, |require\([^;]*?line, |line,\s*|getValue\(\)\.line,\s*|IllegalArgumentException\(|return )((?:"[^"]*"|COLOURS\[\w+\]|\(int\) level|cal\.referenceLaser\(\)|ceilingLaser|s)(?:\s*\+\s*(?:"[^"]*"|COLOURS\[\w+\]|\(int\) level|cal\.referenceLaser\(\)|ceilingLaser|s))*)[);]/g)]
     .map(m => m[1].replace(/COLOURS\[\w+\]/g, '"red"').replace(/\(int\) level|cal\.referenceLaser\(\)|ceilingLaser/g, '"300"').replace(/\+ s$/, '+ "abc"').split(/\s*\+\s*/).map(p => JSON.parse(p)).join('')).filter(s => s && !s.startsWith('Line '));
-  const same = await g.js(`${JSON.stringify(texts)}.filter(s => trMessage(s) === s)`); h.ok(`all ${texts.length} messages of the calibration are translated`, texts.length >= 22 && !same.length, texts.length + ': ' + same.join(' | '));
+  const same = await g.js(`${JSON.stringify(texts)}.filter(s => trMessage(s) === s)`); 
+  const ends = [...readFileSync(new URL('../../src/com/xgimi/dynamicengine/RunLog.java', import.meta.url), 'utf8').matchAll(/return "([^"]+\.)"/g)].map(m => m[1]), open = await g.js(`${JSON.stringify(ends)}.filter(s => trMessage(s) === s)`);
+  h.ok(`all ${ends.length} ways to end are translated`, ends.length === 7 && !open.length, open.join(' | '));
+  h.ok(`all ${texts.length} messages of the calibration are translated`, texts.length >= 22 && !same.length, texts.length + ': ' + same.join(' | '));
 }),
 ]);
 await finish();
