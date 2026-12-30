@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="#was-besser-ist">Was besser ist</a> &nbsp;·&nbsp;
   <a href="#aus-und-an">Aus und An</a> &nbsp;·&nbsp;
   <a href="#laser-kalibrieren">Kalibrieren</a> &nbsp;·&nbsp;
   <a href="#einstellungen">Einstellungen</a> &nbsp;·&nbsp;
@@ -21,10 +22,33 @@ Dynamic Engine ist eine App für den XGIMI Titan Noir Max. Sie dimmt den Laser i
 wird, und stellt Rot, Grün und Blau auf jeder Laserstufe nach, damit das Bild so bleibt, wie es kalibriert wurde. Du
 bedienst sie über eine Webseite auf dem Handy, Tablet oder Computer.
 
-<table><tr><td><b>Hinweis</b><br>Das ist eine Testversion. Sie lief schon auf einem echten Titan Noir Max, gemessen wurde mit ihr aber noch
-nichts. Dort hat der Projektor die App beendet, kurz nachdem sie verlassen wurde. Die aktuelle Version hilft dagegen, ist
-bisher aber nur auf virtuellen Android-TV-Geräten geprüft. Auch die HDMI-Verbindung setzte aus. Ob die App daran beteiligt
-ist, ist offen. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
+<table><tr><td><b>Hinweis</b><br>Das ist eine Testversion. Sie läuft auf einem echten Titan Noir Max mit Firmware 1.3.44, mit einer Sonde
+ist aber noch nichts gemessen. Die HDMI-Verbindung setzte dort aus, bis HDMI am Projektor auf Kompatibilität gestellt wurde.
+Ob die App daran beteiligt ist, ist offen. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
+
+## Was besser ist
+
+Jede Zeile sagt, woher man es weiß. Alle Zahlen, auch die gegen diese App, und wie du sie an deiner Leinwand misst, stehen
+unter [Messungen](docs/measurements.de.md).
+
+| | Diese App | Verglichen mit | Woher man es weiß |
+|---|---|---|---|
+| **Tiefstes Schwarz in einer Szene** | bis auf 37 % des Lichts, etwa 2,7-mal dunkler | Dynamik aus. Das Original kann genauso tief, tut es aber viel seltener | geschätzt aus den Laserströmen eines Projektors |
+| **Schwarz in dunklen Szenen, im Mittel** | 57 % des Lichts bleiben | 81 % beim Original | berechnet aus acht Filmen |
+| **Grau springt um mehr als 3 %** | 0,2-mal pro Minute | 8,2-mal beim Original | berechnet, schlechtester Fall |
+| **Grau flattert um mehr als 1 %** | 1 % der Zeit | 11 % beim Original | berechnet, schlechtester Fall |
+| **Die Farbe bleibt kalibriert** | eigene Kurven für Rot, Grün und Blau auf jeder Stufe, die du misst | im Original eine feste Tabelle für alle Projektoren | eingebaut, noch nicht gemessen |
+| **Pumpen und Schwarz, mit dem Auge** | kein Pumpen mehr sichtbar, deutlich tieferes Schwarz | frühere Versionen dieser App | vom Besitzer gesehen am 30. Dezember 2026 |
+
+„Das Original“ ist v1.11.0 von [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine), auf dem diese App
+aufbaut. Neuere Versionen sind nicht verglichen, weil ihr Quelltext nicht veröffentlicht ist.
+
+Was es kostet:
+
+- Nach einem Schnitt von sehr dunkel auf sehr hell braucht das Bild etwa drei Sekunden für sein volles Licht. Eine kleine
+  Lampe im dunklen Bild braucht bis zu etwa 20 Sekunden.
+- Die hellsten Stellen sind 9 % der Zeit mehr als 10 % zu dunkel, beim Original 6 % (berechnet).
+- HDR wird nicht gedimmt. Das Original kann das.
 
 ## Aus und An
 
@@ -60,6 +84,8 @@ korrigiert. Die Seite weist darauf hin, bis du kalibrierst.
 2. Miss ein graues Testbild und trage x, y und Y ein, oder füge alle drei auf einmal ein.
 3. Wiederhole das für fünf Stufen und speichere. Die Werte dazwischen rechnet die App selbst.
 4. Wechsle auf **Prüfen** und miss noch einmal mit eingeschalteter Korrektur.
+
+Unter [Messungen](docs/measurements.de.md#so-misst-du) steht jeder Schritt genau.
 
 ## Einstellungen
 
@@ -197,10 +223,10 @@ zurückgestellt ist.
 
 Das ist eine Fassung von [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine) v1.11.0 für einen
 bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SDR mit Gamma 2,4 durch eine kalibrierte
-3D-LUT schickt, DBLE aus.
+3D-LUT schickt, DBLE aus. Die Liste vergleicht sie mit dieser Version. Das Original hat sich seitdem weiterentwickelt.
 
 - **Voller Laser** richtet sich nach dem Helligkeitsregler. Die Firmware meldet etwa das 1,15-Fache der gesetzten Stufe
-  zurück. Das Original hält das für eine Änderung durch den Nutzer.
+  zurück. Das Original hielt das für eine Änderung durch den Nutzer, bis v1.12.3 es behoben hat.
 - **Kalibrierung** je Laserstufe. SDR dimmt nur so weit, dass den Spitzlichtern zusammen höchstens 0,06 % des Lichts eines
   weißen Bildes fehlen. Alles andere bleibt exakt, denn jede Stufe bekommt eine eigene Kurve für Rot, Grün und Blau. Die
   Kalibrierung gilt, solange ihre höchste Stufe dem vollen Laser entspricht. Bei HDR bleibt der Laser voll.

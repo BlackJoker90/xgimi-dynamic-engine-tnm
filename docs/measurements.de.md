@@ -1,0 +1,121 @@
+# Messungen
+
+[English](measurements.md) · **Deutsch**
+
+Was diese App mit dem Bild macht, woher man das weiß und wie du es an deiner Leinwand misst.
+
+<table><tr><td><b>Wichtig</b><br>Mit einer Sonde ist noch nichts gemessen. Solange die Tabellen unter
+<a href="#gemessen">Gemessen</a> leer sind, ist jede Zahl hier geschätzt oder berechnet.</td></tr></table>
+
+## Gemessen
+
+Aufbau: XGIMI Titan Noir Max, Firmware 1.3.44, Iris f/4, Laserstufe 3 (300 von 1000), SDR, madVR Envy mit einer kalibrierten
+3D-LUT, Leinwand 120 Zoll mit Gain 1,0. Sonden: JETI specbos 2501, Admesy Prometheus.
+
+**1. Licht und Weiß auf jeder Laserstufe**, ohne Korrektur. Das ist die Kalibrierung selbst.
+
+| Laserstufe | x | y | Y (cd/m²) | Anteil am vollen Laser | Vorher geschätzt |
+|---|---|---|---|---|---|
+| 300 | – | – | – | 100 % | 100 % |
+| 200 | – | – | – | – | – |
+| 100 | – | – | – | – | 54,5 % |
+| 50 | – | – | – | – | 43,1 % |
+| 25 | – | – | – | – | 37,4 % |
+| 300 noch einmal | – | – | – | – | 100 % |
+
+**2. Dasselbe Grau mit eingeschalteter Korrektur.** Es soll sich nicht ändern.
+
+| Laserstufe | x | y | Y (cd/m²) | Abweichung von 300 |
+|---|---|---|---|---|
+| 300 | – | – | – | – |
+| 25 | – | – | – | – |
+
+**3. Schwarz bei gehaltenem Laser**
+
+| Laserstufe | Schwarz (cd/m²) | Anteil an 300 |
+|---|---|---|
+| 300 | – | 100 % |
+| 25 | – | – |
+
+**4. Schwarz und Grau, wenn die App selbst entscheidet.** Ein Fenster in der Mitte, 10 % des Bildes, in grauer Umgebung.
+
+| Fenster | Umgebung | Dynamik aus | Diese App | DBLE High von XGIMI |
+|---|---|---|---|---|
+| schwarz | 10 % Grau | – | – | – |
+| schwarz | 40 % Grau | – | – | – |
+| schwarz | 80 % Grau | – | – | – |
+| schwarz | 100 % Weiß | – | – | – |
+| 30 % Grau: x, y, Y | schwarz | – | – | – |
+
+**5. Das kalibrierte Bild**, dieselben Farbfelder ohne und mit Dynamik
+
+| | Dynamik aus | Diese App |
+|---|---|---|
+| ΔE2000, Mittel | – | – |
+| ΔE2000, größter Wert | – | – |
+
+## Berechnet
+
+Der Code der App hat 83 Minuten aus acht Filmen gesehen: Tears of Steel, Sintel, Charge, Cosmos Laundromat, Spring, Sprite
+Fright, Night of the Living Dead und The Last Man on Earth. Dasselbe lief mit dem Original, v1.11.0. Ein Modell des
+Projektors hat aus den Laserstufen und Kurven beider das Licht berechnet. Stand 30. Dezember 2026, 2.0.0-beta.9. Das
+Werkzeug gehört nicht zu diesem Repository.
+
+| | Gerät A: diese App | Gerät A: Original | Gerät B: diese App | Gerät B: Original |
+|---|---|---|---|---|
+| Schwarz in Bildern, die weniger als 80 % des Lichts brauchen (1 = nicht gedimmt) | **0,57** | 0,81 | **0,68** | 0,89 |
+| Auf der kleinsten Laserstufe, Anteil der Zeit | **12,4 %** | 0,5 % | **42,1 %** | 0,5 % |
+| Grau springt um mehr als 3 % in 0,2 s, pro Minute | **0,2-mal** | 8,2-mal | **0,0-mal** | 3,9-mal |
+| Grau flattert um mehr als 1 %, Anteil der Zeit | **1,1 %** | 11,3 % | **0,1 %** | 4,2 % |
+| Grau flattert um mehr als 0,5 %, Anteil der Zeit | 18,6 % | 18,4 % | **4,3 %** | 9,0 % |
+| Die hellsten Stellen sind mehr als 10 % zu dunkel, Anteil der Zeit | 9,2 % | **6,4 %** | 4,3 % | **2,4 %** |
+| Fehlendes Licht über alle Filme | 0,76 % | **0,58 %** | 0,32 % | **0,23 %** |
+
+- **Beide Apps** gehen bis zur selben kleinsten Stufe herunter, 25. Bis 30 zählt als erreicht.
+- **Gerät A und B** sind zwei echte Projektoren mit verschiedenen Laserströmen. A ist der aus dem Aufbau oben.
+- **Springen und Flattern** sind der schlechteste von 21 Fällen: Der Laser wechselt 0,05 s vor bis 0,1 s nach seinen Kurven,
+  und er beginnt bei einem bis zu 15 % kleineren oder größeren Strom zu leuchten als angenommen. Wie spät er wirklich ist,
+  ist noch nicht gemessen.
+- **Das Original** ist hier v1.11.0, auf dem diese App aufbaut. Als fertige App gibt es inzwischen v1.13.4, der Quelltext in
+  seinem Repository ist aber seit v1.11.0 unverändert. Die neueren Versionen sind darum nicht verglichen.
+
+## Geschätzt
+
+Das Licht der Laserstufen in der ersten Tabelle stammt aus den Strömen, die der Projektor am 30. Dezember 2026 gemeldet hat.
+Auf der kleinsten Stufe bleiben 37,4 %, Schwarz wäre also etwa 2,7-mal dunkler.
+
+## So misst du
+
+Du brauchst eine Sonde und Testbilder mit Fenster und grauer Umgebung. In Klammern steht, wie es in ColourSpace heißt.
+
+**Vorbereiten.** Lass den Projektor 30 Minuten warmlaufen, der Raum ist dunkel. Spiel SDR und lass LUT und Zuspieler, wie sie
+sind. DBLE ist aus, die Statuszeile steht nicht im Bild. Beweg die Sonde bis zum letzten Wert nicht mehr. Notiere einen Wert
+mit abgedeckter Sonde: Das ist ihr eigenes Schwarz.
+
+**1. Licht auf jeder Stufe.** Öffne **Kalibrieren** und zeig 30 % Grau. Tippe bei 300 auf **Stufe halten**, warte auf **liegt
+an** und noch 20 Sekunden, dann miss x, y und Y. Weiter mit 200, 100, 50 und 25, danach noch einmal 300. Liegen die beiden
+Werte für 300 mehr als 1 % auseinander, war der Projektor nicht warm: Fang noch einmal an. Tippe auf **Kalibrierung
+speichern**.
+
+*Willst du zeigen, was die App ohne Sonde schafft, miss Schritt 4 einmal, bevor du speicherst.*
+
+**2. Prüfen.** Wechsle auf **Prüfen**, weiter mit 30 % Grau, und miss die Stufen 300 und 25. Ist Y auf 25 um 1 % zu hoch,
+erhöhe das Gamma auf der Seite um etwa 0,02. Ist es zu niedrig, verringere es. Speichere und miss noch einmal.
+
+**3. Schwarz auf jeder Stufe.** Wechsle zurück auf **Kalibrieren** und zeig ein ganz schwarzes Bild. Halte 300 und miss, dann
+halte 25 und miss. Ein gehaltener Laser bleibt auch bei Schwarz an. Der Anteil sollte der aus Schritt 1 sein. Fällt Schwarz
+weniger, steckt Streulicht oder die Grenze der Sonde im Wert. Tippe auf **Messung beenden**.
+
+**4. Die App entscheidet.** Zeig ein Fenster von 10 % (Patch Size) in grauer Umgebung (BG Colour) und miss in der Mitte.
+Warte nach jeder Änderung 20 Sekunden, denn das Licht sinkt langsam. Notiere die Laserstufe, die auf der Seite steht. Nimm
+zuerst alle Testbilder mit **Aus**, dann mit **An**. Für DBLE wählst du in den Einstellungen **App beenden** und stellst DBLE
+im Bildmenü des Projektors ein. Deine Kalibrierung bleibt.
+
+- Nimm hier nie ein ganz schwarzes Bild: Nach einer Sekunde geht der Laser aus, und du misst den Raum.
+- Lass die letzte Umgebung, 100 % Weiß, nicht weg. Dort bleibt der Laser voll und Schwarz gewinnt nichts. Das gehört ins
+  Ergebnis.
+
+**5. Das kalibrierte Bild.** Lass deine übliche Verifikation mit **Aus** laufen und noch einmal mit **An**, mit 4 Sekunden
+Wartezeit vor jedem Wert (Extra Delay). Weiß braucht nach einem dunklen Feld etwa drei Sekunden.
+
+**Nicht enthalten:** Springen und Flattern. Dafür braucht es eine Aufzeichnung des Lichts über die Zeit, keine Einzelwerte.

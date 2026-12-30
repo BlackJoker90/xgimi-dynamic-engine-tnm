@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="#what-is-better">What is better</a> &nbsp;·&nbsp;
   <a href="#off-and-on">Off and On</a> &nbsp;·&nbsp;
   <a href="#calibrate-the-laser">Calibrate</a> &nbsp;·&nbsp;
   <a href="#settings">Settings</a> &nbsp;·&nbsp;
@@ -22,10 +23,33 @@ corrects red, green and blue at every laser level, so that the picture stays as 
 a web page on your phone, tablet or computer.
 
 > [!NOTE]
-> This is a test version. It has run on a real Titan Noir Max, but nothing has been measured with it yet. There the
-> projector closed the app soon after it was left. The current version answers that and has been tested on virtual
-> Android TV devices only. The HDMI connection also dropped out; whether the app plays a part is open. The readings in
-> the pictures are sample values.
+> This is a test version. It runs on a real Titan Noir Max with firmware 1.3.44, but nothing has been measured with a probe
+> yet. The HDMI connection dropped out there until HDMI was set to compatibility on the projector; whether the app plays a
+> part is open. The readings in the pictures are sample values.
+
+## What is better
+
+Every line says how it is known. All numbers, the ones that speak against this app too, and the way to measure them on your
+own screen are in [Measurements](docs/measurements.md).
+
+| | This app | Compared with | How it is known |
+|---|---|---|---|
+| **Deepest black in a scene** | down to 37% of the light, about 2.7 times darker | dimming off. The original can go as deep, but does so far less often | estimated from the laser currents of one projector |
+| **Black in dark scenes, on average** | 57% of the light left | 81% with the original | calculated from eight films |
+| **Grey jumps by more than 3%** | 0.2 times a minute | 8.2 times with the original | calculated, worst case |
+| **Grey flutters by more than 1%** | 1% of the time | 11% with the original | calculated, worst case |
+| **Colour stays calibrated** | own curves for red, green and blue at every level you measured | one fixed table for every projector in the original | built in, not measured yet |
+| **Pumping and black, by eye** | none visible any more, clearly deeper black | earlier versions of this app | seen by the owner on 30 December 2026 |
+
+"The original" is v1.11.0 of [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine), on which this app is
+built. Newer versions are not compared, because their source is not published.
+
+What it costs:
+
+- After a cut from very dark to very bright the picture needs about three seconds to reach its full light. A small lamp in a
+  dark picture can take up to about 20 seconds.
+- The brightest parts are more than 10% too dark for 9% of the time, 6% with the original (calculated).
+- HDR is not dimmed. The original does that.
 
 ## Off and On
 
@@ -58,6 +82,8 @@ corrected. The page says so until you calibrate.
 2. Measure a grey test pattern and enter x, y and Y, or paste all three at once.
 3. Repeat this for five levels and save. The app works out the levels in between.
 4. Switch to **Check** and measure again with the correction on.
+
+[Measurements](docs/measurements.md#how-to-measure) has every step in detail.
 
 ## Settings
 
@@ -189,9 +215,10 @@ part. Only when all of them are confirmed does the projector ask whether to dele
 
 This is a build of [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine) v1.11.0, made for one setup: iris
 f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.4 through a calibrated 3D LUT, DBLE off.
+The list compares it with that version. The original has moved on since.
 
 - **Full laser** follows the brightness slider. The firmware reads back about 1.15 times the applied level, which the
-  original takes for a change by the user.
+  original took for a change by the user, until v1.12.3 repaired it.
 - **Calibration** per laser level. SDR dims only so far that the highlights together lose at most 0.06% of the light of a
   white picture. Everything else stays exact, because each level gets its own curve for red, green and blue. The
   calibration applies while its highest level equals full laser. With HDR the laser stays full.

@@ -13,7 +13,9 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
 - **Checks after a change:** the `verify` skill, `.claude/skills/verify/SKILL.md`. `verify.sh all` runs the unit tests,
   the simulated projector and the page at once; `verify.sh tv drive` runs the real app on a virtual TV. Chrome and the TV
   do not start inside the Claude Code sandbox. When a feature changes, its file in `features/` changes with it.
-- **The simulator is not the projector.** A claim about the picture needs a measurement at the screen.
+- **The simulator is not the projector.** A claim about the picture needs a measurement at the screen. Every line under
+  "What is better" in the README names what it is compared with and how it is known: measured, calculated, estimated or
+  seen. Readings go into `docs/measurements.md` and its German twin first.
 - The page is plain HTML, CSS and JavaScript in `web/ui`, dark only, in the Calibration-Solutions design. English
   stands in the source, German in `web/ui/language.js`; a missing translation fails the page check. Every number it
   shows comes from the app or is labelled as estimated.
