@@ -1,0 +1,99 @@
+import { lauf, warte, schluss } from './lauf.mjs';
+const t = id => `document.getElementById('${id}').textContent`, klick = id => `document.getElementById('${id}').click()`;
+await Promise.all([
+lauf('steuern', async h => {
+  await h.post('/api/config', { laserCalibration: h.KAL }); await h.rig('scene=keller');
+  const g = await h.seite(), m = await h.handy();
+  h.ok('ruht am Anfang', await g.js(t('lage')) === 'App ruht', await g.js(t('lage'))); await h.bild(g, '1-ruht');
+  await g.js(klick('schalter')); let ms = await h.bis(g, `${t('bestaetigt')}==='Vom Projektor bestätigt' && ${t('lage')}==='Dynamik ist an'`);
+  h.ok(`An bestätigt nach ${ms} ms`, ms >= 0);
+  await warte(2500); await h.bild(g, '2-an'); await h.bild(m, '2-an-390'); await h.bild(m, '2-an-390-erst', false);
+  h.ok('Restlicht niedrig', parseFloat((await g.js(t('licht'))).replace(',', '.')) < 45, await g.js(t('licht')));
+  await g.js(klick('schalter')); ms = await h.bis(g, `${t('bestaetigt')}==='Vom Projektor bestätigt' && ${t('lage')}==='Dynamik ist aus'`);
+  h.ok(`Aus bestätigt nach ${ms} ms`, ms >= 0); await h.bis(g, `${t('licht')}==='100\\u00a0%'`, 1500);
+  h.ok('Aus zeigt 100 %', await g.js(t('licht')) === '100\u00a0%', await g.js(t('licht')));
+  await h.bild(g, '3-aus'); await h.bild(m, '3-aus-390');
+  h.ok('zweites Gerät folgt', await m.js(t('lage')) === 'Dynamik ist aus');
+  for (let i = 0; i < 9; i++) { await g.js(klick('schalter')); await warte(40); }
+  await h.bis(g, `${t('bestaetigt')}==='Vom Projektor bestätigt'`); const x = await h.tele();
+  h.ok('9 schnelle Tipper enden bei An', x.mode === 'dynamics' && await g.js(t('lage')) === 'Dynamik ist an', x.mode);
+  await h.rig('scene=schwarz'); await h.bis(g, `${t('licht')}==='0\\u00a0%'`, 5000); await h.bild(g, '4-schwarz'); 
+  h.ok('Schwarzbild zeigt Laser aus', (await g.js(t('w-laser'))) === 'aus', await g.js(t('w-laser')));
+}),
+lauf('regler', async h => {
+  await h.post('/api/dynamics', { on: true }); await h.rig('scene=keller'); const g = await h.seite('/#einstellungen'), m = await h.handy('/#einstellungen');
+  await h.bild(g, '1-frisch'); await h.bild(m, '1-frisch-390');
+  h.ok('Empfohlen-Knopf ruht', await g.js(`$('empfohlen').disabled`));
+  await g.js(`document.querySelectorAll('.umschalter')[0].children[0].click()`); await warte(300);
+  await g.js(`document.querySelectorAll('.umschalter')[2].children[0].click()`); await warte(300);
+  await g.js(`document.querySelectorAll('.kippe')[0].click()`); await warte(300);
+  await g.js(`document.querySelectorAll('.kippe')[1].click()`); await warte(300);
+  await g.js(`document.querySelectorAll('.kippe')[2].click()`); await warte(500);
+  const s = (await (await fetch(h.B + '/api/status')).json()).settings;
+  h.ok('Werte kommen an', s.sdrDimmingFloor === 100 && s.dimSpeed === 0 && s.fftbEnabled === false && s.subtitleMaskPct === 0 && s.hudEnabled === true, JSON.stringify([s.sdrDimmingFloor, s.dimSpeed, s.fftbEnabled, s.subtitleMaskPct, s.hudEnabled]));
+  await h.bild(g, '2-anders');
+  await g.js(klick('empfohlen')); await warte(500); const r = (await (await fetch(h.B + '/api/status')).json()).settings;
+  h.ok('Empfohlen stellt zurück', r.sdrDimmingFloor === 25 && r.dimSpeed === 1 && r.fftbEnabled === true && r.subtitleMaskPct === 14 && r.hudEnabled === false);
+  h.ok('Iris und Rest unberührt', Object.keys(s).filter(k => s[k] !== r[k] && typeof s[k] !== 'object').sort().join() === 'dimSpeed,fftbEnabled,hudEnabled,sdrDimmingFloor,subtitleMaskPct', Object.keys(s).filter(k => s[k] !== r[k]).join());
+  await h.post('/api/config', { sdrDimmingFloor: 60 }); await warte(900); await h.bild(g, '3-eigener');
+  await g.js(`$('neue-pin').value='12'; document.querySelector('#pinform .knopf').click()`); await warte(200); h.ok('kurze PIN abgelehnt', (await g.js(t('neue-pin-fehler'))).includes('4 bis 8'));
+  await g.js(`$('neue-pin').value='4711'; document.querySelector('#pinform .knopf').click()`); await warte(900);
+  h.ok('PIN an', (await g.js(t('pin-lage'))).startsWith('Diese Seite fragt'), await g.js(t('pin-lage')));
+  await h.bis(m, `!$('anmeldung').hidden`); await h.bild(m, '4-pin-390', false);
+  await m.js(`$('pin').value='1234'; document.querySelector('#anmeldung .knopf').click()`); await warte(500); h.ok('falsche PIN', (await m.js(t('pin-fehler'))).includes('stimmt nicht'), await m.js(t('pin-fehler')));
+  await m.js(`$('pin').value='4711'; document.querySelector('#anmeldung .knopf').click()`); await warte(700); h.ok('richtige PIN', await m.js(`$('anmeldung').hidden && !$('v-einstellungen').hidden`));
+}),
+lauf('kalibrieren', async h => {
+  await h.rig('scene=grau50'); const g = await h.seite('/messen'), m = await h.handy('/messen');
+  h.ok('/messen öffnet Kalibrieren', await g.js('ansicht') === 'kalibrieren'); await h.bild(g, '1-ruht');
+  await h.post('/api/dynamics', { on: true }); await warte(1200); await h.bild(g, '2-bereit'); await h.bild(m, '2-bereit-390');
+  await g.js(`document.querySelectorAll('.stufe .knopf')[2].click()`); let ms = await h.bis(g, `document.querySelectorAll('.stufe .stand')[2].textContent==='liegt an'`);
+  const x = await h.tele(); h.ok(`Stufe 100 liegt an nach ${ms} ms`, ms >= 0 && x.laser === 100, x.laser); await h.bild(g, '3-misst'); await h.bild(m, '3-misst-390');
+  await g.js(`document.querySelectorAll('.stufe .knopf')[0].click()`); ms = await h.bis(g, `document.querySelectorAll('.stufe .stand')[0].textContent==='liegt an'`); h.ok('Stufe 300 liegt an', ms >= 0 && (await h.tele()).laser === 300);
+  await g.js(`(()=>{const e=document.querySelector('.stufe input');const d=new DataTransfer();d.setData('text','0.3127\\t0.3290\\t20');e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))})()`);
+  h.ok('Einfügen verteilt', await g.js(`[...document.querySelectorAll('.stufe')[0].querySelectorAll('input')].map(i=>i.value).join('|')`) === '0,3127|0,3290|20');
+  await g.js(klick('kal-speichern')); await warte(200); h.ok('eine Stufe reicht nicht', (await g.js(t('kal-fehler'))).includes('mindestens zwei'));
+  const zeilen = [['0,3130','0,3270','14,4'],['0,3150','0,9230','8,2'],['0,3190','0,3150','4,9'],['0,3260','0,3040','3,1']];
+  await g.js(`${JSON.stringify(zeilen)}.forEach((z,i)=>document.querySelectorAll('.stufe')[i+1].querySelectorAll('input').forEach((e,j)=>e.value=z[j]))`);
+  await g.js(klick('kal-speichern')); await warte(500); const f = await g.js(`document.querySelector('[data-stufe="100"] .fehler').textContent`); h.ok('falscher Wert an der richtigen Stufe', /Farbart/.test(f) && await g.js(`document.activeElement.closest('.stufe')?.dataset.stufe`) === '100', f); await h.bild(g, '4-fehler');
+  await g.js(`document.querySelectorAll('.stufe')[2].querySelectorAll('input')[1].value='0,3230'`); await g.js(klick('kal-speichern')); await warte(1200);
+  h.ok('gespeichert und aktiv', (await h.tele()).calibrationState === 'aktiv' && !(await g.js(`$('ergebnis').hidden`)), (await h.tele()).calibrationState + await g.js(t('kal-fehler')));
+  await g.js(`document.querySelector('[data-komp="1"]').click()`); await warte(600); await g.js(`document.querySelectorAll('.stufe .knopf')[4].click()`); ms = await h.bis(g, `document.querySelectorAll('.stufe .stand')[4].textContent==='liegt an'`);
+  const y = await h.tele(); h.ok('korrigiert messen', ms >= 0 && y.laser === 25 && y.measure.compensated === true, JSON.stringify([ms, y.laser, y.measure, await g.js(t('kal-fehler'))])); await h.bild(g, '5-gespeichert'); await h.bild(m, '5-gespeichert-390');
+  await g.js(klick('messende')); await warte(700); h.ok('Messung beendet', (await h.tele()).mode === 'dynamics');
+  await g.js(klick('kal-loeschen')); await warte(400); await h.bild(g, '6-loeschen', false);
+}),
+lauf('entfernen', async h => {
+  await h.rig('dble=1&scene=keller&slow=1'); await h.post('/api/dynamics', { on: true }); await h.post('/api/config', { laserCalibration: h.KAL }); await warte(1500);
+  const g = await h.seite('/#einstellungen'), m = await h.handy('/#einstellungen');
+  await m.js(klick('weg')); await warte(500); await h.bild(m, '1-frage-390', false); await g.js(klick('weg')); await warte(500); await h.bild(g, '1-frage', false);
+  await g.js(`[...document.querySelectorAll('#d-knoepfe button')].at(-1).click()`); h.ok('Behalten schließt', !(await g.js(`dialog.open`)) && (await h.tele()).running);
+  await m.js(`document.querySelector('#d-knoepfe .voll').click()`); await warte(60); await h.bild(m, '2-laeuft-390', false);
+  const ms = await h.bis(m, `${t('d-titel')}==='Jetzt am Projektor bestätigen'`, 15000); h.ok(`zurückgestellt nach ${ms} ms`, ms >= 0, await m.js(t('d-titel'))); await h.bild(m, '3-fertig-390', false);
+  const x = await h.tele(); h.ok('App ruht danach, DBLE wieder an', x.mode === 'off' && (await m.js(t('d-text'))).includes('Steht wieder auf „an“'), await m.js(t('d-text')));
+  h.server.kill('SIGKILL'); await h.bis(m, `${t('d-titel')}==='Die App antwortet nicht mehr'`, 12000); await h.bild(m, '4-weg-390', false); h.ok('merkt, dass die App weg ist', await m.js(t('d-titel')) === 'Die App antwortet nicht mehr', await m.js(t('d-titel')));
+}),
+lauf('haengt', async h => {
+  await h.rig('dble=1&scene=keller'); await h.post('/api/dynamics', { on: true }); await warte(1500); await h.rig('ignoreDble=1');
+  const m = await h.handy('/#einstellungen'); await m.js(klick('weg')); await warte(300); await m.js(`document.querySelector('#d-knoepfe .voll').click()`);
+  const ms = await h.bis(m, `${t('d-titel')}==='Noch nicht alles zurückgestellt'`, 20000); h.ok(`Fehler benannt nach ${ms} ms`, ms >= 0, await m.js(t('d-titel'))); await h.bild(m, '1-unvollstaendig-390', false);
+  await h.rig('ignoreDble=0'); await m.js(`document.querySelector('#d-knoepfe button').click()`); h.ok('zweiter Versuch klappt', await h.bis(m, `${t('d-titel')}==='Jetzt am Projektor bestätigen'`, 15000) >= 0, await m.js(t('d-titel')));
+}),
+lauf('beenden', async h => {
+  await h.rig('scene=film'); await h.post('/api/dynamics', { on: true }); await warte(900); const g = await h.seite('/#einstellungen'); await g.js(klick('beenden'));
+  h.ok('beendet', await h.bis(g, `${t('d-titel')}==='Alles zurückgestellt'`, 9000) >= 0); await h.bild(g, '1-fertig', false); h.ok('Motor aus', (await h.tele()).mode === 'off');
+  await g.js(`document.querySelector('#d-knoepfe button').click(); location.hash='steuern'`); await warte(500); await g.js(klick('schalter')); h.ok('Schalter holt sie zurück', await h.bis(g, `${t('lage')}==='Dynamik ist an' && ${t('bestaetigt')}==='Vom Projektor bestätigt'`) >= 0);
+}),
+lauf('stoerung', async h => {
+  await h.post('/api/dynamics', { on: true }); const m = await h.handy();
+  await h.rig('blocked=1&hdr=1'); await warte(2500); await h.bild(m, '1-hdcp-hdr-390'); h.ok('HDCP und HDR gemeldet', await m.js(`$('hinweise').dataset.stand`) === 'aufnahme,hdr', await m.js(`$('hinweise').dataset.stand`));
+  await h.rig('blocked=0&hdr=0'); await h.post('/api/config', { bypass: true }); await warte(1500); await h.bild(m, '2-xgimi-390'); h.ok('XGIMI-Modus gemeldet', (await m.js(`$('hinweise').dataset.stand`)).startsWith('xgimi'));
+  h.ok('weder An noch Aus markiert', await m.js(`$('schalter').hasAttribute('data-weder')`));
+  await m.js(klick('schalter')); h.ok('Schalter beendet ihn', await h.bis(m, `${t('lage')}==='Dynamik ist an' && ${t('bestaetigt')}==='Vom Projektor bestätigt'`) >= 0);
+  await h.post('/api/measure', { laser: 100, compensated: false }); await warte(900); await h.bild(m, '3-messung-390');
+  await m.js(klick('schalter')); await warte(900); console.log('     Messung + Schalter:', (await h.tele()).mode, await m.js(t('lage')), await m.js(t('bestaetigt')));
+  await h.post('/api/measure', { off: true }); await h.rig('dead=1'); await m.js(klick('schalter')); await warte(9500); await h.bild(m, '4-tot-390'); console.log('     HAL tot:', JSON.stringify(await h.tele()).slice(0, 60), await m.js(t('lage')), '|', await m.js(t('bestaetigt')), '|', await m.js(`$('hinweise').dataset.stand`));
+  h.server.kill('SIGKILL'); await warte(2500); await h.bild(m, '5-offline-390', false); h.ok('Offline gemeldet', (await m.js(`$('leitung').hidden ? '' : $('leitung').textContent`)).includes('antwortet nicht') && await m.js(`$('schalter').disabled`));
+}),
+]);
+await schluss();

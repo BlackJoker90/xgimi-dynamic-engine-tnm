@@ -1,0 +1,40 @@
+#!/bin/zsh
+# Runs the real service against fake Android classes and a simulated projector. Needs SDK_BT and SDK_JAR like build.sh.
+#   simulator/run.sh check         every scenario at once: switching, restoring, ending, copy protection
+#   simulator/run.sh page          drives the page in headless Chrome, screenshots in build/page (Node 22+, Chrome)
+#   simulator/run.sh serve [port]  the page at http://127.0.0.1:18787, the scene at port+1, e.g. /?scene=keller&dble=1
+#   simulator/run.sh speeds        how long the light takes after a hard cut, per speed setting
+setopt no_bg_nice; set -euo pipefail
+cd "${0:A:h:h}"
+: "${JAVA_HOME:=/opt/homebrew/opt/openjdk@21}"; : "${SDK_BT:?set SDK_BT}"; : "${SDK_JAR:?set SDK_JAR}"
+J=$JAVA_HOME/bin; B=build/simulator; CP=$B/out:web:$SDK_JAR; P=com.xgimi.dynamicengine
+rm -rf $B; mkdir -p $B/{gen,src,out}
+"$SDK_BT/aapt2" compile --dir res -o $B/res.zip
+"$SDK_BT/aapt2" link -I "$SDK_JAR" --manifest AndroidManifest.xml -o $B/res.apk --java $B/gen $B/res.zip
+for f in src/com/xgimi/dynamicengine/*.java; do
+  case ${f:t} in MainActivity.java|OverlayController.java|RemoteHotkeyService.java|SafetyRecoveryReceiver.java) ;; *) cp $f $B/src/;; esac
+done
+# The capture needs Android's hidden API: scenes take its place.
+python3 -I - $B/src/VssLumaCapture.java <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+i = s.index('            int trigRet = '); j = s.index('            boolean allSentinelsIntact = true;')
+s = s[:i] + '            Thread.sleep(60);\n            Scenes.fill(frameBuf);\n' + s[j:]
+a = '    public synchronized void open() throws IOException {'
+assert s.count(a) == 1
+s = s.replace(a, a + '\n        if (Scenes.blocked) throw new IOException("Capture blocked (simulated)");\n        opened = true; vssInstance = new Object(); if (true) return;')
+open(p, 'w').write(s)
+PY
+"$J/javac" -nowarn -Xlint:-deprecation -encoding UTF-8 -cp "$SDK_JAR" -sourcepath "" -d $B/out $(find simulator/fake simulator/run $B/src $B/gen -name '*.java') 2>&1 | grep -v '^Note\|^Hinweis\|^Picked\|warning' || true
+case ${1:-check} in
+  check) typeset -a pids; rc=0; i=0
+    for p in A B C D; do i=$((i + 1)); "$J/java" -Dport=$((18800 + i * 10)) -cp $CP $P.Desktop scenario $p > $B/$p.txt 2>&1 & pids+=$!; done
+    for q in $pids; do wait $q || rc=1; done
+    cat $B/?.txt | grep '^ok  \|^FAIL\| failed$'; exit $rc;;
+  page) mkdir -p build/page; export SIM_JAVA=$J/java SIM_CP=$CP
+    SIM_PORT=18850 node simulator/page/tastatur.mjs > build/page/tastatur.txt 2>&1 & k=$!
+    rc=0; SIM_PORT=18800 node simulator/page/zustaende.mjs || rc=1; wait $k || rc=1; cat build/page/tastatur.txt; exit $rc;;
+  serve) exec "$J/java" -Dport=${2:-18787} -cp $CP $P.Desktop serve;;
+  speeds) exec "$J/java" -cp $CP $P.Speeds;;
+  *) sed -n 2,6p "$0"; exit 2;;
+esac

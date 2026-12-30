@@ -1,0 +1,87 @@
+package com.xgimi.dynamicengine;
+import java.io.*; import java.net.*; import java.nio.charset.StandardCharsets; import java.util.*; import java.util.concurrent.*;
+import android.content.*;
+/** Runs the real service against the simulated projector: "scenario" checks it, "serve" keeps it open for the browser. */
+public final class Desktop {
+  static final int PORT=Integer.getInteger("port",18787); static int pass,fail;
+  static void ok(String n,boolean c){ if(c)pass++; else{fail++;} System.out.println((c?"ok    ":"FAIL  ")+n); }
+  static DynamicEngineService svc;
+  static void onMain(Runnable r) throws Exception { android.os.Handler.MAIN.submit(r).get(); }
+  static void start() throws Exception { onMain(()->{ svc=new DynamicEngineService(); svc.onCreate(); svc.onStartCommand(new Intent().setAction(DynamicEngineService.ACTION_START),0,1); }); }
+  static void destroy() throws Exception { onMain(()->svc.onDestroy()); }
+  static String http(String m,String path,String body) throws Exception { HttpURLConnection c=(HttpURLConnection)new URL("http://127.0.0.1:"+PORT+path).openConnection(); c.setRequestMethod(m); if(body!=null){c.setDoOutput(true);c.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));} int code=c.getResponseCode(); InputStream in=code<400?c.getInputStream():c.getErrorStream(); return code+" "+new String(in.readAllBytes(),StandardCharsets.UTF_8); }
+  static DynamicEngineService.TelemetrySnapshot t(){return DynamicEngineService.TELEMETRY.get();}
+  static boolean until(long ms,Callable<Boolean> c) throws Exception { long end=System.nanoTime()+ms*1000000L; while(System.nanoTime()<end){ if(c.call())return true; Thread.sleep(5);} return c.call(); }
+  /** Switches like the page does and returns how long the projector took to confirm. */
+  static long sw(boolean on) throws Exception { long t0=System.nanoTime(); String r=http("POST","/api/dynamics","{\"on\":"+on+"}"); long rev=Long.parseLong(r.replaceAll(".*\"revision\":(\\d+).*","$1")); EngineMode want=on?EngineMode.DYNAMICS:EngineMode.REFERENCE; boolean c=until(6000,()->t().mode==want&&t().revision>=rev&&t().outputWritten); long ms=(System.nanoTime()-t0)/1000000; if(!c)System.out.println("  not confirmed: mode "+t().mode+" rev "+t().revision+"/"+rev+" written "+t().outputWritten); return c?ms:-1; }
+  static String remove(boolean u) throws Exception { return http("POST","/api/remove","{\"uninstall\":"+u+"}"); }
+  static FakePrefs prefs(){return FakePrefs.of("dynamic_engine_prefs");}
+  static int writes(){return FakeProjectorHal.laserWrites+FakeProjectorHal.dbleWrites+FakeProjectorHal.toneWrites;}
+
+  public static void main(String[] a) throws Exception {
+    prefs().edit().putInt("web_ui_port",PORT).commit();
+    if(a.length>0&&a[0].equals("serve")){serve(a);return;}
+    Thread limit=new Thread(()->{ try{Thread.sleep(60000);}catch(InterruptedException e){return;} System.out.println("FAIL  not finished after 60 s, is port "+PORT+" free?"); Runtime.getRuntime().halt(1); }); limit.setDaemon(true); limit.start();
+    FakeProjectorHal.dble.put("3S",1); FakeProjectorHal.dble.put("5S",1); FakeProjectorHal.tone.put("3S",1); Scenes.name="keller";
+    start(); Thread.sleep(300);
+    switch(a.length>1?a[1]:"A"){case "B":partB();return;case "C":partC();return;case "D":partD();return;}
+    ok("fresh start: engine off, projector untouched",!t().serviceRunning&&writes()==0);
+    http("POST","/api/dynamics","{\"on\":false}"); Thread.sleep(300); ok("switching off with the engine off does nothing",writes()==0&&!svcEnabled());
+    long ms=sw(true); ok("on: confirmed after "+ms+" ms",ms>=0);
+    ok("on: native DBLE and tone mapping off",FakeProjectorHal.dble()==0&&FakeProjectorHal.tone()==0);
+    until(8000,()->FakeProjectorHal.laser<120); ok("on: dark scene dims the laser to "+FakeProjectorHal.laser,FakeProjectorHal.laser<120);
+    ms=sw(false); ok("off: confirmed after "+ms+" ms",ms>=0);
+    ok("off: laser "+FakeProjectorHal.laser+", identity LUT, DBLE still off",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.dble()==0);
+    boolean still=true; String[] sc={"tag","schwarz","sterne","keller"}; for(String s:sc){Scenes.name=s; for(int i=0;i<60;i++){Thread.sleep(10); still&=FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.gate;}}
+    ok("off: nothing moves over four scenes, black included",still);
+    http("POST","/api/config","{\"sdrDimmingFloor\":50}"); Thread.sleep(300); ok("off: a changed setting does not switch it on",t().mode==EngineMode.REFERENCE&&FakeProjectorHal.laser==300);
+    FakeProjectorHal.slider=4; until(3000,()->FakeProjectorHal.laser==400); ok("off: follows the brightness slider to "+FakeProjectorHal.laser,FakeProjectorHal.laser==400); FakeProjectorHal.slider=3; until(3000,()->FakeProjectorHal.laser==300);
+    http("POST","/api/config","{\"sdrDimmingFloor\":25}");
+    ms=sw(true); int first=FakeProjectorHal.laser; ok("on again: confirmed after "+ms+" ms, first level "+first,ms>=0&&first<300);
+    DynamicEngineService.toggleDynamics(); until(2000,()->t().mode==EngineMode.REFERENCE); ok("remote: double MUTE switches off",t().mode==EngineMode.REFERENCE); DynamicEngineService.toggleDynamics(); until(2000,()->t().mode==EngineMode.DYNAMICS); ok("remote: and on",t().mode==EngineMode.DYNAMICS);
+
+    finish(); }
+  static void partB() throws Exception { long ms; sw(false); Thread.sleep(200); sw(true); sw(false);
+    http("POST","/api/config","{\"bypass\":true}"); until(2000,()->t().mode==EngineMode.STOCK&&FakeProjectorHal.dble()==1); ok("stock mode runs native DBLE",FakeProjectorHal.dble()==1&&FakeProjectorHal.laser==300);
+    ms=sw(false); ok("off out of stock mode: DBLE off, full laser ("+ms+" ms)",FakeProjectorHal.dble()==0&&FakeProjectorHal.laser==300);
+    http("POST","/api/measure","{\"laser\":100,\"compensated\":false}"); until(2000,()->t().mode==EngineMode.MEASURE&&t().outputWritten); ok("measuring from off holds 100",FakeProjectorHal.laser==100&&FakeProjectorHal.lutIdentity());
+    int w=writes(); DynamicEngineService.toggleDynamics(); Thread.sleep(300); ok("the remote cannot disturb a measurement",t().mode==EngineMode.MEASURE&&writes()==w);
+    http("POST","/api/measure","{\"off\":true}"); until(2000,()->FakeProjectorHal.laser==300); ok("after measuring it is off as before",t().mode==EngineMode.REFERENCE&&FakeProjectorHal.laser==300);
+
+    Random rnd=new Random(7); boolean last=false; for(int i=0;i<40;i++){last=rnd.nextBoolean(); http("POST","/api/dynamics","{\"on\":"+last+"}"); Thread.sleep(rnd.nextInt(120));} EngineMode want=last?EngineMode.DYNAMICS:EngineMode.REFERENCE; until(3000,()->t().mode==want&&t().outputWritten); ok("40 fast switches end where the last one said ("+want+")",t().mode==want&&(last?FakeProjectorHal.laser<300:FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()));
+
+    Scenes.name="schwarz"; sw(true); until(6000,()->!FakeProjectorHal.gate); ok("black picture switches the laser off",!FakeProjectorHal.gate); ms=sw(false); ok("off during black opens the laser at once ("+ms+" ms)",FakeProjectorHal.gate&&FakeProjectorHal.laser==300);
+    sw(true); until(6000,()->!FakeProjectorHal.gate);
+    String r=remove(false); ok("end during black: "+r,r.contains("\"complete\":true")&&r.contains("\"dialog\":\"none\""));
+    ok("ended: laser open at 300, identity LUT, DBLE and tone mapping as before",FakeProjectorHal.gate&&FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.dble()==1&&FakeProjectorHal.tone()==1&&Context.started.isEmpty());
+    w=writes(); DynamicEngineService.toggleDynamics(); http("POST","/api/config","{\"bypass\":true}"); http("POST","/api/config","{\"bypass\":false}"); http("POST","/api/config","{\"hdr10UseNativeDtm\":true}"); http("POST","/api/config","{\"hdr10UseNativeDtm\":false}"); http("POST","/api/config","{\"dimSpeed\":2}"); Thread.sleep(800);
+    ok("ended: remote, stock mode and settings write nothing any more",writes()==w&&!t().serviceRunning&&FakeProjectorHal.dble()==1);
+    FakeProjectorHal.slider=5; FakeProjectorHal.laser=500; r=remove(false); ok("ending again leaves a newly chosen brightness alone: laser "+FakeProjectorHal.laser,FakeProjectorHal.laser==500&&r.contains("\"part\":\"laser\",\"state\":\"unchanged\"")); FakeProjectorHal.slider=3; FakeProjectorHal.laser=300;
+
+    finish(); }
+  static void partC() throws Exception { String r;
+    Scenes.name="keller"; sw(true); FakeProjectorHal.pictureMode=5; until(4000,()->FakeProjectorHal.dble()==0); FakeProjectorHal.ignoreDble=true; r=remove(true); ok("a refused DBLE write stops the removal: "+r,r.contains("\"complete\":false")&&r.contains("\"dialog\":\"none\"")&&Context.started.isEmpty());
+    FakeProjectorHal.ignoreDble=false; r=remove(true); ok("the other picture mode is named: "+r,r.contains("other_mode")&&r.contains("3 SDR")&&FakeProjectorHal.dble()==1&&Context.started.isEmpty());
+    FakeProjectorHal.pictureMode=3; r=remove(true); ok("in that mode it completes and asks: "+Context.started,r.contains("\"dialog\":\"requested\"")&&FakeProjectorHal.dble()==1&&Context.started.toString().contains("DELETE package:com.xgimi.dynamicengine")); Context.started.clear();
+
+    sw(true); until(8000,()->FakeProjectorHal.laser<120); FakeProjectorHal.dead=true; r=remove(true); ok("projector services gone: reported, not claimed: "+r,r.contains("\"complete\":false")&&Context.started.isEmpty());
+    FakeProjectorHal.dead=false; r=remove(true); ok("services back: everything restored: "+r,r.contains("\"complete\":true")&&FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.dble()==1&&FakeProjectorHal.tone()==1);
+
+    finish(); }
+  static void partD() throws Exception { String r;
+    destroy(); prefs().edit().putBoolean("hw_dirty_session",true).putInt("hw_saved_ceiling_laser",300).putString("hw_originals","dble 3 SDR 1\n").commit(); FakeProjectorHal.laser=40; FakeProjectorHal.dble.put("3S",0); FakeProjectorHal.lut=new char[][]{new char[256],new char[256],new char[256]}; start(); Thread.sleep(300);
+    r=remove(true); ok("after a killed app: "+r,r.contains("\"complete\":true")&&FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.dble()==1);
+
+    Scenes.name="keller"; sw(true); until(8000,()->FakeProjectorHal.laser<120); Scenes.blocked=true; until(9000,()->!t().vssOpen&&FakeProjectorHal.laser==300); System.out.println("  vssOpen="+t().vssOpen+" laser="+FakeProjectorHal.laser+" identity="+FakeProjectorHal.lutIdentity()+" mid="+(int)FakeProjectorHal.lut[1][128]+" top="+(int)FakeProjectorHal.lut[1][255]); ok("no capture (HDCP): back to full laser",!t().vssOpen&&FakeProjectorHal.laser==300&&Math.abs(FakeProjectorHal.lut[1][128]-2056)<=8); Scenes.blocked=false; until(9000,()->t().vssOpen&&FakeProjectorHal.laser<120); ok("capture back: dims again to "+FakeProjectorHal.laser,FakeProjectorHal.laser<120);
+    destroy(); ok("service destroyed: projector as before",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.dble()==1&&FakeProjectorHal.tone()==1&&FakeProjectorHal.gate);
+    finish(); }
+  static void finish(){ System.out.println(pass+" ok, "+fail+" failed"); Runtime.getRuntime().halt(fail>0?1:0); }
+  static boolean svcEnabled(){return prefs().getBoolean("enabled",false);}
+
+  static void serve(String[] a) throws Exception {
+    start(); System.out.println("http://127.0.0.1:"+PORT+"/");
+    com.sun.net.httpserver.HttpServer c=com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1",PORT+1),0);
+    c.createContext("/",x->{ String q=x.getRequestURI().getQuery(); if(q!=null)for(String kv:q.split("&")){String[] p=kv.split("=",2);switch(p[0]){case "scene":Scenes.name=p[1];break;case "blocked":Scenes.blocked=p[1].equals("1");break;case "slider":FakeProjectorHal.slider=Integer.parseInt(p[1]);FakeProjectorHal.laser=FakeProjectorHal.slider*100;break;case "dble":FakeProjectorHal.dble.put(FakeProjectorHal.key(),Integer.parseInt(p[1]));break;case "ignoreDble":FakeProjectorHal.ignoreDble=p[1].equals("1");break;case "mode":FakeProjectorHal.pictureMode=Integer.parseInt(p[1]);break;case "hdr":FakeProjectorHal.hdrType=Integer.parseInt(p[1]);break;case "dead":FakeProjectorHal.dead=p[1].equals("1");break;case "slow":FakeProjectorHal.slow=p[1].equals("1");break;}} byte[] b=("laser="+FakeProjectorHal.laser+" lutIdentity="+FakeProjectorHal.lutIdentity()+" dble="+FakeProjectorHal.dble()+" started="+Context.started).getBytes(); x.sendResponseHeaders(200,b.length); x.getResponseBody().write(b); x.close(); });
+    c.start(); Thread.sleep(Long.MAX_VALUE);
+  }
+}

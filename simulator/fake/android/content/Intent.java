@@ -1,0 +1,2 @@
+package android.content;
+public class Intent { public static final String ACTION_DELETE="android.intent.action.DELETE"; public static final int FLAG_ACTIVITY_NEW_TASK=0x10000000; String a; android.net.Uri u; public Intent(){} public Intent(String a,android.net.Uri u){this.a=a;this.u=u;} public Intent(Context c,Class<?> k){} public Intent setAction(String a){this.a=a;return this;} public String getAction(){return a;} public Intent addFlags(int f){return this;} public String getDataString(){return u==null?null:u.toString();} }

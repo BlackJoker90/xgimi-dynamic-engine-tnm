@@ -45,13 +45,19 @@ raise gamma; if it measures too dark, lower it.
 
 ## Build
 
-Needs JDK 17 or newer, the Android build tools and a platform `android.jar`.
+Needs JDK 17 or newer, the Android build tools and a platform `android.jar`. Without Android Studio, unpack
+`build-tools_r36_macosx.zip` and `platform-36_r02.zip` from `https://dl.google.com/android/repository/`.
 
 ```
 SDK_BT=<build-tools dir> SDK_JAR=<android.jar> KEY_DIR=<folder outside the repo> ./build.sh [--tests-only]
 ```
 
 The signing key is created in `KEY_DIR` on the first build. Keep it: an update needs the same key.
+
+## Try it without a projector
+
+`simulator/run.sh serve` runs the real service against a simulated projector and serves the page at
+`http://127.0.0.1:18787`. `simulator/run.sh check` and `simulator/run.sh page` run the scenarios and drive the page.
 
 ## Install
 
