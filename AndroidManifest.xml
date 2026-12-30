@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.xgimi.dynamicengine"
-    android:versionCode="31"
-    android:versionName="1.11.0-tnm.7">
+    android:versionCode="32"
+    android:versionName="1.11.0-tnm.8">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -15,6 +15,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Android grants this one only from a computer, see install-mac.sh. Some XGIMI projectors are reported to grant it by themselves. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <queries>
+        <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS" /></intent>
+    </queries>
 
     <uses-feature
         android:name="android.software.leanback"
@@ -50,7 +56,7 @@
         <service
             android:name=".RemoteHotkeyService"
             android:exported="true"
-            android:label="XGIMI Dynamic Engine Hotkey"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

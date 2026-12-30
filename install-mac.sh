@@ -1,13 +1,14 @@
 #!/bin/zsh
 # Installs or removes the built APK on the projector over network ADB.
-#   ./install-mac.sh <projector-ip> [--uninstall]
+#   ./install-mac.sh <projector-ip> [<apk> | --uninstall]
 set -euo pipefail
+APK=${2:+${2:A}}   # before the cd, so a relative path means what it says
 cd "${0:A:h}"
 
 die() { print -u2 -- "$1"; exit 1; }
 
 IP=${1:-}
-[[ -n $IP && ( -z ${2:-} || ${2:-} == --uninstall ) ]] || die "Usage: ./install-mac.sh <projector-ip> [--uninstall]"
+[[ -n $IP && ( -z ${2:-} || $2 == --uninstall || $2 == *.apk ) ]] || die "Usage: ./install-mac.sh <projector-ip> [<apk> | --uninstall]"
 command -v adb >/dev/null || die "adb not found. Install it with: brew install android-platform-tools"
 
 PKG=com.xgimi.dynamicengine
@@ -57,19 +58,20 @@ restore_projector() {
 
 if [[ ${2:-} == --uninstall ]]; then
   [[ "$(adb -s "$DEV" shell pm path $PKG)" == package:* ]] || die "$PKG is not installed."
-  adb -s "$DEV" shell am start -n $PKG/.MainActivity >/dev/null   # The app holds the original values, so it has to run
+  adb -s "$DEV" shell am start -n $PKG/.MainActivity >/dev/null 2>&1   # The app holds the original values, so it has to run
   restore_projector || die "The projector is not fully restored, so nothing was uninstalled. The line above names the part.
 Open http://$IP:8787, Settings, \"Remove the app\": it explains what to do. If the page does not open,
 turn on the Web Remote in the app on the projector."
   set_accessibility
   adb -s "$DEV" uninstall $PKG
-  print "Laser, LUT, DBLE and tone mapping are as before the app. Now turn off Network ADB on the projector."
+  print "Laser, LUT, DBLE and tone mapping are as before the app. Now close Network ADB on the projector:
+  adb -s $DEV shell settings put global adb_enabled 0"
   exit 0
 fi
 
-V=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
-APK=build/XgimiDynamicEngine-v$V.apk
-[[ -f $APK ]] || die "$APK is missing. Run ./build.sh first."
+apks=(build/XgimiDynamicEngine-*.apk(Nom))
+APK=${APK:-${apks[1]:-}}
+[[ -f $APK ]] || die "${APK:-No APK in build}: not found. Take the .apk from the releases on GitHub and give its path behind the IP address."
 
 if ! out=$(adb -s "$DEV" install -r "$APK" 2>&1); then
   [[ $out == *INSTALL_FAILED_UPDATE_INCOMPATIBLE* ]] \
@@ -79,11 +81,23 @@ Turn its engine off, uninstall it on the projector, then run this again. Its set
 fi
 print -- "$out"
 
-for op in SYSTEM_ALERT_WINDOW ACCESS_RESTRICTED_SETTINGS; do
+# The last two are what makes a projector end an app it takes for unused
+for op in SYSTEM_ALERT_WINDOW ACCESS_RESTRICTED_SETTINGS RUN_ANY_IN_BACKGROUND START_FOREGROUND; do
   adb -s "$DEV" shell appops set $PKG $op allow || print -u2 "Could not grant $op"
   adb -s "$DEV" shell appops set --uid $PKG $op allow || print -u2 "Could not grant $op for the uid"
 done
+adb -s "$DEV" shell cmd appops write-settings >/dev/null || true   # else a restart soon after this undoes them
+# With this the app switches its accessibility service on again by itself if the projector ever takes it away
+adb -s "$DEV" shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS || print -u2 "Could not grant WRITE_SECURE_SETTINGS"
 set_accessibility $HOTKEY
 adb -s "$DEV" shell settings put secure accessibility_enabled 1
 adb -s "$DEV" shell am start -n $PKG/.MainActivity >/dev/null
-print "Installed $V. Open http://$IP:8787 on your phone. Now turn off Network ADB on the projector."
+V=$(adb -s "$DEV" shell dumpsys package $PKG | sed -n 's/.*versionName=//p' | tr -d '\r' | head -1)
+print "Installed $V from $APK. Open http://$IP:8787 on your phone."
+print "Waiting 15 s, until the projector has written it all to disk."
+sleep 15
+[[ "$(adb -s "$DEV" shell dumpsys accessibility)" == *"label=XGIMI Dynamic Engine"* ]] \
+  && print "It stays on, also when you leave it." \
+  || print -u2 "It does not stay on yet: the projector did not start its accessibility service."
+print "The projector lets everyone in your network in through Network ADB. Close it now:
+  adb -s $DEV shell settings put global adb_enabled 0"

@@ -115,7 +115,7 @@ label { display: block; font-size: 15px; font-weight: 550; }
 .scale-none, .scale-full { position: absolute; top: 26px; font-size: 13px; color: var(--ink-2); }
 .scale-none { left: -9px; } .scale-full { right: -9px; }
 .readings { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px 20px; padding: 14px 0; border-block: 1px solid var(--line); }
-.readings dt { font-size: 13px; color: var(--ink-2); }
+.readings dt { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
 .readings dd { font-size: 18px; font-weight: 550; }
 .trace { display: grid; gap: 10px; }
 .trace h2 { margin-bottom: 8px; }

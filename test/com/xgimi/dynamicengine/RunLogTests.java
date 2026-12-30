@@ -14,6 +14,7 @@ final class RunLogTests {
         testEnds();
         testUnrecorded();
         testLog();
+        testAccessibilityList();
         testCaptureRetry();
     }
 
@@ -40,7 +41,10 @@ final class RunLogTests {
         check("Every end has its own sentence", end(5, 11, SERVICE).sentence().equals("It crashed.")
                 && end(6, 0, SERVICE).sentence().contains("stopped responding")
                 && end(10, 0, SERVICE).sentence().contains("from outside")
-                && end(2, 9, SERVICE).sentence().contains("no clear reason"));
+                && end(2, 9, SERVICE).sentence().contains("no clear reason")
+                && end(9, 0, CACHED).sentence().contains("computing power"));
+        check("Ended for being unused is not told as too much computing", new RunLog.End(1L, 9, 0, CACHED,
+                "[EXCESSIVE CPU USAGE] excessive binder traffic during cached").sentence().contains("took it for unused"));
     }
 
     /** The previous run started at 1000 s, this one at 2000 s. */
@@ -52,12 +56,15 @@ final class RunLogTests {
         List<RunLog.End> none = Collections.emptyList();
         List<RunLog.End> recorded = Collections.singletonList(new RunLog.End(1_200_000L, 10, 0, SERVICE, ""));
         List<RunLog.End> older = Collections.singletonList(new RunLog.End(900_000L, 10, 0, SERVICE, ""));
-        check("What Android recorded needs no guess", unrecorded(recorded, "crashed", 0L) == null);
+        check("What Android recorded needs no guess", unrecorded(recorded, RunLog.OPENING, 0L) == null);
         check("An older record says nothing about the last run", unrecorded(older, RunLog.ENGINE_OFF, 0L) != null);
         RunLog.End gone = unrecorded(none, RunLog.ENGINE_OFF, 0L);
         check("Gone while the page was on: told, and no crash", gone != null && !gone.isCrash()
                 && gone.sentence().contains("did not record why"));
         check("Switched off with the projector: nothing to tell", unrecorded(none, "On, reading the picture", 1_800_000L) == null);
+        RunLog.End error = unrecorded(recorded, "crashed", 0L);
+        check("An error counts as a crash even after Android's record of the end", error != null && error.isCrash()
+                && error.timeMs > recorded.get(0).timeMs);
         check("Not in use: nothing to tell", unrecorded(none, RunLog.UNUSED, 0L) == null);
         RunLog.End opening = unrecorded(none, RunLog.OPENING, 1_800_000L);
         check("Gone while opening the picture access is a crash, even if the projector was switched off afterwards",
@@ -68,11 +75,29 @@ final class RunLogTests {
     private static void testLog() {
         String log = "";
         for (int i = 0; i < 100; i++) log = RunLog.append(log, i, "line " + i);
-        check("The log keeps the latest 40 lines", log.split("\n").length == 40
-                && log.startsWith("60 line 60\n") && log.endsWith("99 line 99\n"));
+        check("The log keeps the latest 60 lines", log.split("\n").length == 60
+                && log.startsWith("40 line 40\n") && log.endsWith("99 line 99\n"));
         check("The same trouble again adds nothing", RunLog.append(log, 200, "line 99").equals(log));
+        String start = "1 started, old\n2 allowed: old\n3 started, new\n4 allowed: new\n";
+        for (int i = 0; i < 100; i++) start = RunLog.append(start, 5, i % 2 == 0 ? "start screen opened" : "start screen left");
+        check("Opening and leaving the start screen never pushes out what the latest start found", start.split("\n").length == 60
+                && start.startsWith("3 started, new\n4 allowed: new\n") && !start.contains("old"));
         check("Every start counts", RunLog.append("5 started\n", 6, "started").equals("5 started\n6 started\n"));
+        check("The spaces Android's file format adds never reach the next line",
+                RunLog.append("5 started\n    ", 6, "started").equals("5 started\n6 started\n"));
         check("A line break stays in its line", RunLog.append("", 5, "a\nb").equals("5 a b\n"));
+    }
+
+    private static void testAccessibilityList() {
+        String own = "a.b/a.b.RemoteHotkeyService", other = "c.d/c.d.Reader";
+        check("An empty list gets the app's service", Anchor.withService(null, "a.b").equals(own)
+                && Anchor.withService("", "a.b").equals(own));
+        check("Other services stay in the list", Anchor.withService(other, "a.b").equals(other + ":" + own));
+        check("In the list already, long or short: unchanged",
+                Anchor.withService(own + ":" + other, "a.b").equals(own + ":" + other)
+                        && Anchor.withService("a.b/.RemoteHotkeyService", "a.b").equals("a.b/.RemoteHotkeyService"));
+        check("An app with a longer name is not this one",
+                Anchor.withService("x." + own, "a.b").equals("x." + own + ":" + own));
     }
 
     private static void testCaptureRetry() {

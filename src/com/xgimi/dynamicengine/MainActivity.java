@@ -14,6 +14,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -63,7 +64,12 @@ public final class MainActivity extends Activity {
     private TextView tvTopBadge;
     private TextView tvTelemetry;
     private TextView tvLastEnd;
+    private TextView tvKept;
+    private Button btnKeep;
+    private boolean hasSwitchPage;
     private TextView tvHistory;
+    private LinearLayout rightCard;
+    private int refreshes;
     private TextView tvWebRemoteInfo;
     private long lastConfigRev = -1L;
     private boolean lastWebRunning = false;
@@ -74,6 +80,7 @@ public final class MainActivity extends Activity {
         @Override
         public void run() {
             refreshTelemetry();
+            if (refreshes++ % 8 == 0) showHistory();
             uiHandler.postDelayed(this, 250L);
         }
     };
@@ -89,16 +96,14 @@ public final class MainActivity extends Activity {
         setContentView(buildRootView());
         syncButtonLabels();
         RunLog.add("start screen opened");
-        if (DynamicEngineService.shouldRunService(settings)) {
-            DynamicEngineService.syncFromConfig(this);
-        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        showHistory();
         settings = store.load();
+        // Here and not in onCreate: Android ends the service first and keeps this screen for a while
+        if (DynamicEngineService.shouldRunService(settings)) DynamicEngineService.syncFromConfig(this);
         lastConfigRev = DynamicEngineService.CONFIG_REVISION;
         syncButtonLabels();
         uiHandler.removeCallbacks(uiRefreshTask);
@@ -109,6 +114,13 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         uiHandler.removeCallbacks(uiRefreshTask);
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // By then Android has decided what the app is worth off the screen
+        uiHandler.postDelayed(() -> RunLog.add("start screen left, " + Anchor.rank()), 5000L);
     }
 
     @Override
@@ -146,7 +158,6 @@ public final class MainActivity extends Activity {
         titleBox.addView(tvTitle);
         titleBox.addView(tvTopBadge);
         tvLastEnd = new TextView(this);
-        tvLastEnd.setTextColor(Color.parseColor("#FBBF24"));
         tvLastEnd.setTextSize(14f);
         titleBox.addView(tvLastEnd);
         header.addView(titleBox, new LinearLayout.LayoutParams(
@@ -162,6 +173,7 @@ public final class MainActivity extends Activity {
         header.addView(btnMaster, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(header);
+        root.addView(buildKeepRow());
 
         // Two-column body: Controls (left) + Live Telemetry (right)
         LinearLayout columns = new LinearLayout(this);
@@ -315,11 +327,7 @@ public final class MainActivity extends Activity {
         btnHudToggle = makeButton(v -> {
             settings.hudEnabled = !settings.hudEnabled;
             store.save(settings);
-            if (settings.enabled) {
-                android.content.Intent i = new android.content.Intent(this, DynamicEngineService.class);
-                i.setAction(DynamicEngineService.ACTION_TOGGLE_HUD);
-                startService(i);
-            }
+            if (settings.enabled) DynamicEngineService.syncFromConfig(this);
             syncButtonLabels();
         });
         btnOpenOverlay = makeButton(v -> DynamicEngineService.toggleOverlayPanel(this));
@@ -364,7 +372,7 @@ public final class MainActivity extends Activity {
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 1.05f));
 
         // Right Telemetry Card
-        LinearLayout rightCard = new LinearLayout(this);
+        rightCard = new LinearLayout(this);
         rightCard.setOrientation(LinearLayout.VERTICAL);
         rightCard.setBackgroundResource(R.drawable.panel_bg);
         rightCard.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -398,15 +406,57 @@ public final class MainActivity extends Activity {
         return root;
     }
 
+    /** Whether the app stays on, and the way there if it does not. */
+    private View buildKeepRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, 0, 0, dp(12));
+        tvKept = new TextView(this);
+        tvKept.setTextSize(16f);
+        row.addView(tvKept);
+        hasSwitchPage = Anchor.switchPage(this) != null;
+        btnKeep = makeButton(v -> Anchor.openSwitchPage(this));
+        btnKeep.setText(R.string.keep);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42));
+        lp.topMargin = dp(8);
+        row.addView(btnKeep, lp);
+        return row;
+    }
+
+    private void showKept() {
+        boolean stopped = !DynamicEngineService.shouldRunService(settings), kept = !stopped && Anchor.holds();
+        String said = getString(stopped ? R.string.stopped : kept ? R.string.kept
+                : hasSwitchPage ? R.string.not_kept : R.string.not_kept_no_switch);
+        if (said.contentEquals(tvKept.getText())) return;
+        boolean first = tvKept.length() == 0;
+        tvKept.setText(said);
+        tvKept.setTextColor(Color.parseColor(stopped ? "#94A3B8" : kept ? "#4ADE80" : "#FBBF24"));
+        btnKeep.setVisibility(stopped || kept || !hasSwitchPage ? View.GONE : View.VISIBLE);
+        if (first) (btnKeep.getVisibility() == View.VISIBLE ? btnKeep : btnMaster).requestFocus();
+    }
+
     /** Readable here as well, because the page is gone when it matters most. */
     private void showHistory() {
         SimpleDateFormat time = new SimpleDateFormat("d MMM, HH:mm:ss", Locale.US);
         RunLog.End end = RunLog.lastEnd();
         tvLastEnd.setText(end == null ? "No unexpected end of the app is known."
                 : "Last closed on " + time.format(new Date(end.timeMs)) + ". " + end.sentence());
-        StringBuilder sb = new StringBuilder();
-        List<RunLog.Line> lines = RunLog.history();
-        for (RunLog.Line line : lines.subList(0, Math.min(6, lines.size()))) {
+        tvLastEnd.setTextColor(Color.parseColor(end == null ? "#94A3B8" : "#FBBF24"));
+        // The card cuts off what does not fit, so what tells most comes first. The live values wait while something is wrong
+        int place = end != null || !Anchor.holds() ? 0 : rightCard.getChildCount() - 1;
+        if (rightCard.indexOfChild(tvHistory) != place) {
+            rightCard.removeView(tvHistory);
+            rightCard.addView(tvHistory, place);
+        }
+        StringBuilder sb = new StringBuilder("Now ").append(Anchor.allowed(this)).append('\n');
+        List<RunLog.Line> lines = RunLog.history(), shown = new ArrayList<>();
+        for (RunLog.Line line : lines) {
+            if (shown.isEmpty() && line.text.startsWith("started")) shown.add(line);
+        }
+        for (RunLog.Line line : lines) {
+            if (shown.size() < 8 && !shown.contains(line) && !line.text.startsWith("allowed:")) shown.add(line);
+        }
+        for (RunLog.Line line : shown) {
             sb.append(time.format(new Date(line.timeMs))).append("  ").append(line.text).append('\n');
         }
         tvHistory.setText(sb);
@@ -491,6 +541,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshTelemetry() {
+        showKept();
         long rev = DynamicEngineService.CONFIG_REVISION;
         boolean webNow = DynamicEngineService.isWebServerRunning();
         DynamicEngineService.TelemetrySnapshot s = DynamicEngineService.TELEMETRY.get();
@@ -529,10 +580,7 @@ public final class MainActivity extends Activity {
                     + "Native DBLE:  %s\n"
                     + "Laser Level:  %d / 1000\n"
                     + "HW Current:   %s\n\n"
-                    + "Press [ENGINE: OFF] to start.\n"
-                    + "If XgimiEblControl is running,\n"
-                    + "disable it first to avoid\n"
-                    + "VSS / laser contention.",
+                    + "Press [ENGINE: OFF] to start.",
                     hdr ? "HDR10" : "SDR",
                     formatDbleType(dble),
                     curLaser,

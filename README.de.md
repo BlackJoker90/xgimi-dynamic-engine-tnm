@@ -22,8 +22,9 @@ wird, und stellt Rot, Grün und Blau auf jeder Laserstufe nach, damit das Bild s
 bedienst sie über eine Webseite auf dem Handy, Tablet oder Computer.
 
 <table><tr><td><b>Hinweis</b><br>Das ist eine Testversion. Sie lief schon auf einem echten Titan Noir Max, gemessen wurde mit ihr aber noch
-nichts. Dort war die Seite mehrmals weg, und die HDMI-Verbindung setzte aus. Beides ist noch nicht geklärt, auch nicht, ob
-die App an den HDMI-Aussetzern beteiligt ist. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
+nichts. Dort hat der Projektor die App beendet, kurz nachdem sie verlassen wurde. Die aktuelle Version hilft dagegen, ist
+bisher aber nur auf virtuellen Android-TV-Geräten geprüft. Auch die HDMI-Verbindung setzte aus. Ob die App daran beteiligt
+ist, ist offen. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
 
 ## Aus und An
 
@@ -39,8 +40,8 @@ Ein Schalter für einen sauberen A/B-Vergleich.
 - **Vom Projektor bestätigt** steht erst da, wenn Laser und Bildkurve geschrieben sind und DBLE als ausgeschaltet
   zurückgelesen wurde.
 
-Zweimal schnell die Stummtaste auf der Fernbedienung bewirkt dasselbe wie der Schalter. Dafür brauchst du
-[Weg B](#installieren) der Installation.
+Zweimal schnell die Stummtaste auf der Fernbedienung bewirkt dasselbe wie der Schalter, sobald die App
+[an bleiben darf](#installieren).
 
 ## Laser kalibrieren
 
@@ -70,35 +71,56 @@ oben rechts.
 
 ## Installieren
 
-Der Titan Noir Max hat keinen App-Store und versteckt seine Entwickleroptionen. Für die erste Installation brauchst du
-deshalb einmal einen USB-Stick (FAT32 oder exFAT). Es gibt zwei Wege. Weg A hat an einem Titan Noir Max funktioniert,
-Weg B ist noch nicht ausprobiert.
+Der Titan Noir Max hat keinen App-Store. Die App kommt deshalb vom USB-Stick (FAT32 oder exFAT), Updates genauso.
 
 Ist die Original-App schon installiert, deinstalliere sie zuerst. Sie ist mit einem anderen Schlüssel signiert.
 
-| | A: nur der Stick | B: über das Netzwerk |
-|---|---|---|
-| **Du brauchst** | einen USB-Stick | einmal einen USB-Stick, danach einen Mac mit `adb` |
-| **Du bekommst** | die App und ihre Webseite | dazu die Stummtaste, die Statuszeile und Updates ohne Stick |
-
-**Weg A**
-
 1. Lade die `.apk1`-Datei aus den [Releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) und kopiere sie auf den Stick.
-2. Öffne sie im Dateimanager des Projektors und starte die App einmal.
-3. Öffne `http://<projektor-ip>:8787` auf dem Handy.
+2. Öffne sie im Dateimanager des Projektors und starte die App.
+3. Schau auf die Zeile unter dem Titel. Nach ein paar Sekunden wird sie grün: Die App bleibt an, auch wenn du sie verlässt.
+4. Öffne `http://<projektor-ip>:8787` auf dem Handy. Die Adresse steht am Ende der Liste auf dem Startbildschirm.
 
-Eine neuere Version sollte sich genauso über die alte installieren lassen und deine Einstellungen behalten. Das ist noch
-nicht ausprobiert.
+So hat es an einem Titan Noir Max mit Firmware 1.3.44 funktioniert: Mehr als eine Stunde nach dem Verlassen lief die App
+noch. Dass sie nach einem Neustart zurückkommt, ist bisher nur auf virtuellen Geräten geprüft.
 
-**Weg B**
+Damit sie an bleibt, schaltet die App ihre eigene Bedienungshilfe ein, bei jedem Start wieder. Android warnt, dass so ein
+Dienst mitlesen könnte, was du tippst. Dieser hier hört die Tasten der Fernbedienung, reagiert auf diese und zeichnet
+keine auf:
 
-1. Kopiere SystemUI Tuner mit der Endung `.apk1` auf den Stick und schalte damit Netzwerk-ADB ein. Wie das geht, steht
-   beim [Originalprojekt](https://github.com/lawguyman/XgimiDynamicEngine) (englisch).
+| Taste | Was passiert |
+|---|---|
+| Zweimal Stumm | Dynamik an oder aus |
+| Zweimal Stern; Menü, Einstellungen oder Info zweimal oder gehalten | ein kleines Feld mit Einstellungen öffnet sich über dem Bild |
+| Zurück gehalten | die Statuszeile im Bild an oder aus |
+
+<details>
+<summary>Wenn die Zeile gelb bleibt</summary>
+
+<br>
+
+Dann lässt dieser Projektor die App den Dienst nicht einschalten und schließt sie etwa eine Minute, nachdem du sie
+verlässt.
+
+Zeigt der Startbildschirm den Knopf **App anlassen**, drücke ihn, geh in der Liste ganz nach unten, wähle **XGIMI Dynamic
+Engine** und schalte es ein.
+
+Ohne den Knopf brauchst du einmal einen Mac. Dieser Weg ist bisher nur auf virtuellen Geräten geprüft.
+
+1. Lade [SystemUI Tuner 362](https://github.com/zacharee/Tweaker/releases/tag/362) herunter, benenne die Datei in
+   `SystemUITuner.apk1` um und kopiere sie auf den Stick. Installiere und öffne sie auf dem Projektor und drücke **OK**,
+   wenn sie nach USB-Debugging fragt. Laut dem [Originalprojekt](https://github.com/lawguyman/XgimiDynamicEngine) ist
+   Netzwerk-ADB damit an. Behalte sie für spätere Updates.
 2. Installiere `adb` auf dem Mac mit `brew install android-platform-tools`.
-3. Klone dieses Repository, lege die `.apk`-Datei aus den [Releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) darin in einen Ordner namens
-   `build` und starte `./install-mac.sh <projektor-ip>`. Das vergibt auch die Berechtigungen.
-4. Schalte Netzwerk-ADB wieder aus. Der Projektor prüft nicht, wer sich verbindet. Gib Port 5555 deshalb nie im Router
-   frei.
+3. Lade dieses Repository und die `.apk`-Datei aus den [Releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) herunter. Starte im Ordner
+   des Repositorys `./install-mac.sh <projektor-ip> <Pfad zur .apk-Datei>`. Das installiert die App, vergibt die
+   Berechtigungen und sagt am Ende, ob die App an bleibt.
+4. Schließe Netzwerk-ADB wieder mit dem Befehl, den das Skript ausgibt. Der Projektor prüft nicht, wer sich verbindet. Gib
+   Port 5555 deshalb nie im Router frei.
+
+Android 14 sperrt den Dienst [Berichten zufolge](https://github.com/bernhardberger/tvheadend-player/issues/52) wieder,
+wenn ein Update aus einer Datei kommt. Ist die Zeile nach einem Update vom Stick gelb, wiederhole diese Schritte.
+
+</details>
 
 <details>
 <summary>Was über die Endung <code>.apk1</code> bekannt ist</summary>
@@ -114,9 +136,15 @@ beschrieben.
 
 ## Wenn die Seite weg ist
 
-Öffne die App auf dem Projektor. Ihr Startbildschirm sagt auf Englisch, wie die App zuletzt beendet wurde. Auf der Seite
-steht es am Ende der **Einstellungen**, mit einem Protokoll für die Fehlersuche. Nach einem Absturz bleibt die Dynamik
-aus, bis du sie wieder einschaltest.
+Öffne die App auf dem Projektor. Ihr Startbildschirm sagt, ob sie an bleibt, und auf Englisch, wie sie zuletzt beendet
+wurde. Auf der Seite steht beides am Ende der **Einstellungen**, mit einem Protokoll für die Fehlersuche. Nach einem
+Absturz kommt die App nach etwa einer Sekunde von selbst wieder, und die Dynamik bleibt aus, bis du sie wieder
+einschaltest. Stürzt sie immer wieder ab, dauert es jedes Mal länger. Öffnest du die App, ist das Warten vorbei.
+
+Nach einem erzwungenen Beenden, in den Einstellungen oder durch das Aufräumen des Projektors, lässt Android jede App aus,
+bis du sie öffnest.
+
+Willst du die App ganz beenden, nimm auf der Seite **App beenden** oder **App entfernen**.
 
 ## Entfernen
 
@@ -163,8 +191,13 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
 - **Nur „An“ liest das Bild mit.** Das Original liest es auch, wenn seine Dynamik umgangen ist. Verweigert der Projektor
   das Bild, fragt die App nach 2 s, 4 s, 8 s und so weiter erneut, höchstens alle 10 Minuten. Das Original fragt alle
   2 s.
-- **Nach einem Absturz** bleibt die Engine aus, und der Laser geht auf volle Stärke zurück. Die App führt ein Protokoll
-  über ihre Starts und Enden.
+- **Sie läuft dauerhaft.** Ein dauerhafter Dienst allein reicht nicht: Ein Titan Noir Max mit Firmware 1.3.44 hat die App
+  als unbenutzt eingestuft und beendet. Mit einer verbundenen Bedienungshilfe tut Android das nicht.
+- **Nach einem Absturz** bleibt die Engine aus, und der Laser geht auf volle Stärke zurück. Nach einem Fehler im eigenen
+  Code beendet sich die App selbst, weil Android sie sonst nach dem zweiten innerhalb von zwei Minuten eine halbe Stunde
+  lang zurückhält. Einen Fehler im nativen Code des Projektors kann sie so nicht abfangen: Auf virtuellen Geräten begann
+  die halbe Stunde mit dem zweiten oder dritten. Die App führt ein Protokoll über ihre Starts und Enden.
+- **Die Sterntaste** behält beim ersten Druck ihre eigene Funktion. Das Original verschluckt ihn.
 - **Entfernt:** der Updater in der App, der Low-Laser RGB Trim, die Windows-Skripte und das Schreiben des
   Dolby-Vision-Werts Tmax beim Start. Die Statuszeile im Bild ist ab Werk aus.
 

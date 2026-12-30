@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">XGIMI Dynamic Engine</string>
-    <string name="hotkey_desc">Global remote hotkey to toggle the XGIMI Dynamic Engine quick-tune overlay over video.</string>
+    <string name="app_name" translatable="false">XGIMI Dynamic Engine</string>
+    <string name="hotkey_desc">Keeps the app running until you stop or remove it, also after a restart. It sees the keys of the remote, not the picture: press Mute twice quickly to compare with and without dimming.</string>
+    <string name="kept">The app stays on, also when you leave it.</string>
+    <string name="not_kept">The projector closes this app soon after you leave it. To keep it on, press “Keep the app on”, go to the very bottom of the list, choose “XGIMI Dynamic Engine” and switch it on. You do this only once. If the switch is missing, see “If the line stays yellow” in the README on GitHub.</string>
+    <string name="not_kept_no_switch">The projector closes this app soon after you leave it, and its settings have no switch against that. Set the app up from a computer once and it stays on: see “If the line stays yellow” in the README on GitHub.</string>
+    <string name="keep">Keep the app on</string>
+    <string name="stopped">The app is stopped. It runs again once you switch on the engine or “Phone/Tablet Web UI” here.</string>
 </resources>

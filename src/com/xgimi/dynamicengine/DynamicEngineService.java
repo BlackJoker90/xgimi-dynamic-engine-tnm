@@ -42,7 +42,6 @@ public final class DynamicEngineService extends Service {
     public static final String ACTION_STOP = "com.xgimi.dynamicengine.STOP";
     public static final String ACTION_RELOAD = "com.xgimi.dynamicengine.RELOAD";
     public static final String ACTION_TOGGLE_PANEL = "com.xgimi.dynamicengine.TOGGLE_PANEL";
-    public static final String ACTION_TOGGLE_HUD = "com.xgimi.dynamicengine.TOGGLE_HUD";
 
     private static final long TICK_STEADY_MS = 40L; // ~25 Hz cinema-matched cadence
     private static final long TICK_FADE_MS = 25L;   // 40 Hz smooth perceptual FFTB fading
@@ -373,15 +372,7 @@ public final class DynamicEngineService extends Service {
         cfg.hudEnabled = !cfg.hudEnabled;
         store.save(cfg);
         CONFIG_REVISION++;
-        if (cfg.enabled) {
-            Intent i = new Intent(ctx, DynamicEngineService.class);
-            i.setAction(ACTION_TOGGLE_HUD);
-            if (Build.VERSION.SDK_INT >= 26) {
-                ctx.startForegroundService(i);
-            } else {
-                ctx.startService(i);
-            }
-        }
+        if (cfg.enabled) syncFromConfig(ctx);
     }
 
     public void toggleHudDirect() {
@@ -521,14 +512,27 @@ public final class DynamicEngineService extends Service {
         boolean run = shouldRunService(cfg);
         Intent i = new Intent(ctx, DynamicEngineService.class);
         i.setAction(run ? ACTION_START : ACTION_STOP);
-        if (run) {
-            if (Build.VERSION.SDK_INT >= 26) {
+        if (run) Anchor.switchOn(ctx);
+        try {
+            if (run) {
                 ctx.startForegroundService(i);
-            } else {
-                ctx.startService(i);
+                return;
             }
-        } else {
+        } catch (IllegalStateException e) { // From the background Android may refuse the permanent kind only
+            RunLog.add("permanent service refused: " + e);
+        }
+        try {
             ctx.startService(i);
+        } catch (IllegalStateException e) {
+            RunLog.add("service refused: " + e);
+        }
+    }
+
+    private void stayInForeground(String text) {
+        try {
+            startForeground(NOTIF_ID, buildNotification(text));
+        } catch (RuntimeException e) {
+            RunLog.add("permanent service refused: " + e);
         }
     }
 
@@ -600,15 +604,14 @@ public final class DynamicEngineService extends Service {
         activeSettings = next;
         syncWebServerLocked(next);
         if (next.enabled) {
-            startForeground(NOTIF_ID, buildNotification("Active — Laser + 256-pt LUT + FFTB"));
+            stayInForeground("Active — Laser + 256-pt LUT + FFTB");
             startLoop();
             overlay.setHudVisible(next.hudEnabled);
         } else {
             overlay.setHudVisible(false);
             if (workerRunning) stopLoopAndRestore(false);
             if (next.webUiEnabled) {
-                startForeground(NOTIF_ID, buildNotification(
-                        "Web Remote Active — port " + next.webUiPort));
+                stayInForeground("Web Remote Active — port " + next.webUiPort);
             } else {
                 stopForeground(true);
                 stopSelf();
@@ -695,22 +698,16 @@ public final class DynamicEngineService extends Service {
         if (ACTION_TOGGLE_PANEL.equals(action)) {
             syncWebServerLocked(activeSettings);
             if (!activeSettings.enabled && Build.VERSION.SDK_INT >= 26) {
-                startForeground(NOTIF_ID, buildNotification(
-                        activeSettings.webUiEnabled
+                stayInForeground(activeSettings.webUiEnabled
                                 ? ("Web Remote Active — port " + activeSettings.webUiPort)
-                                : "Quick-Tune Overlay"));
+                                : "Quick-Tune Overlay");
             }
             overlay.togglePanel();
             if (activeSettings.enabled) {
-                startForeground(NOTIF_ID, buildNotification("Active — Laser + 256-pt LUT + FFTB"));
+                stayInForeground("Active — Laser + 256-pt LUT + FFTB");
                 startLoop();
                 overlay.setHudVisible(activeSettings.hudEnabled);
             }
-            return shouldRunService(activeSettings) ? START_STICKY : START_NOT_STICKY;
-        }
-
-        if (ACTION_TOGGLE_HUD.equals(action)) {
-            overlay.setHudVisible(activeSettings.enabled && activeSettings.hudEnabled);
             return shouldRunService(activeSettings) ? START_STICKY : START_NOT_STICKY;
         }
 
@@ -729,13 +726,12 @@ public final class DynamicEngineService extends Service {
 
         syncWebServerLocked(activeSettings);
         if (activeSettings.enabled) {
-            startForeground(NOTIF_ID, buildNotification("Active — Laser + 256-pt LUT + FFTB"));
+            stayInForeground("Active — Laser + 256-pt LUT + FFTB");
             startLoop();
             overlay.setHudVisible(activeSettings.hudEnabled);
         } else {
             overlay.setHudVisible(false);
-            startForeground(NOTIF_ID, buildNotification(
-                    "Web Remote Active — port " + activeSettings.webUiPort));
+            stayInForeground("Web Remote Active — port " + activeSettings.webUiPort);
             RunLog.state(RunLog.ENGINE_OFF, false);
             // A run that was killed or crashed may have left the laser dimmed
             if (workerRunning || configStore.isHardwareSessionDirty()) {

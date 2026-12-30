@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotkey_desc">Hält die App am Laufen, bis du sie beendest oder entfernst, auch nach einem Neustart. Sie sieht die Tasten der Fernbedienung, nicht das Bild: Zweimal schnell Stumm drücken vergleicht mit und ohne Dimmen.</string>
+    <string name="kept">Die App bleibt an, auch wenn du sie verlässt.</string>
+    <string name="not_kept">Der Projektor schließt diese App, kurz nachdem du sie verlässt. Damit sie an bleibt: Drücke „App anlassen“, geh in der Liste ganz nach unten, wähle „XGIMI Dynamic Engine“ und schalte es ein. Das machst du nur einmal. Fehlt der Schalter, hilft „Wenn die Zeile gelb bleibt“ in der Anleitung auf GitHub.</string>
+    <string name="not_kept_no_switch">Der Projektor schließt diese App, kurz nachdem du sie verlässt, und in seinen Einstellungen gibt es keinen Schalter dagegen. Richte die App einmal vom Computer aus ein, dann bleibt sie an: „Wenn die Zeile gelb bleibt“ in der Anleitung auf GitHub.</string>
+    <string name="keep">App anlassen</string>
+    <string name="stopped">Die App ist beendet. Sie läuft wieder, sobald du hier die Engine oder „Phone/Tablet Web UI“ einschaltest.</string>
+</resources>

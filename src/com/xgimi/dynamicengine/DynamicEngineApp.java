@@ -36,6 +36,12 @@ public final class DynamicEngineApp extends Application {
         } catch (Throwable t) {
             Log.w("XgimiDynApp", "No log", t);
         }
+        try {
+            RunLog.add(Anchor.allowed(this));
+            if (DynamicEngineService.shouldRunService(new ConfigStore(this).load())) Anchor.switchOn(this);
+        } catch (Throwable t) {
+            RunLog.add("Android does not tell everything: " + t);
+        }
     }
 
     private void readEnds(List<RunLog.End> ends) {

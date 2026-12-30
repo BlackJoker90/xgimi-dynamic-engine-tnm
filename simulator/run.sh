@@ -13,7 +13,7 @@ rm -rf $B; mkdir -p $B/{gen,src,out}
 "$SDK_BT/aapt2" compile --dir res -o $B/res.zip
 "$SDK_BT/aapt2" link -I "$SDK_JAR" --manifest AndroidManifest.xml -o $B/res.apk --java $B/gen $B/res.zip
 for f in src/com/xgimi/dynamicengine/*.java; do
-  case ${f:t} in DynamicEngineApp.java|MainActivity.java|OverlayController.java|RemoteHotkeyService.java|SafetyRecoveryReceiver.java) ;; *) cp $f $B/src/;; esac
+  case ${f:t} in Anchor.java|DynamicEngineApp.java|MainActivity.java|OverlayController.java|RemoteHotkeyService.java|SafetyRecoveryReceiver.java) ;; *) cp $f $B/src/;; esac
 done
 # The capture needs Android's hidden API: scenes take its place.
 python3 -I - $B/src/VssLumaCapture.java <<'PY'

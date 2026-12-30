@@ -6,7 +6,7 @@ await Promise.all([
 run('keyboard', async h => {
   await h.post('/api/dynamics', { on: true }); await h.post('/api/config', { laserCalibration: h.CAL }); const g = await h.page();
   const way = []; for (let i = 0; i < 6; i++) { await g.key('Tab', 'Tab', 9); way.push(await g.js(focused)); } console.log('     Tab order:', way.join(' > '));
-  await g.js(`$('switch').focus()`); await g.key(' ', 'Space', 32, ' '); h.ok('Space switches off', await h.until(g, confirmed('off')) >= 0);
+  await h.until(g, confirmed('on')); await g.js(`$('switch').focus()`); await g.key(' ', 'Space', 32, ' '); h.ok('Space switches off', await h.until(g, confirmed('off')) >= 0);
   await g.key('Enter', 'Enter', 13, '\r'); h.ok('Enter switches on', await h.until(g, confirmed('on')) >= 0);
   await g.picture(h.folder + 'keyboard-focus.png', false);
   await g.js(`location.hash='settings'`); await wait(300); await g.js(`document.querySelector('#controls [tabindex="0"]').focus()`); await g.key('ArrowLeft', 'ArrowLeft', 37); await wait(400);

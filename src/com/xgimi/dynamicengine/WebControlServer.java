@@ -55,7 +55,7 @@ public final class WebControlServer {
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
     }
 
-    static final String VERSION = "1.11.0-tnm.7";
+    static final String VERSION = "1.11.0-tnm.8";
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -893,6 +893,7 @@ public final class WebControlServer {
         sb.append(",\"lightPct\":").append(String.format(Locale.US, "%.2f", t.lightPct));
         sb.append(",\"lightMeasured\":").append(t.lightMeasured);
         sb.append(",\"remoteKey\":").append(RemoteHotkeyService.isConnected());
+        sb.append(",\"kept\":").append(Anchor.holds());
         sb.append(",\"floorLight\":{");
         for (int i = 0; t.floorLightPct != null && i < t.floorLightPct.length; i++) {
             sb.append(i == 0 ? "\"" : ",\"").append(DynamicEngineService.LASER_FLOORS[i])

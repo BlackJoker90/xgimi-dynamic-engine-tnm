@@ -152,6 +152,10 @@ run('trouble', async h => {
 run('ended', async h => {
   await h.post('/api/dynamics', { on: true }); const g = await h.page('/', { language: 'de' }), notices = `$('notices').dataset.state`; await wait(600);
   h.ok('nothing to report without an end', !(await g.js(notices)).includes('ended'), await g.js(notices));
+  h.ok('nothing to do while the app stays on', !(await g.js(t('tip'))).includes('Startbildschirm'), await g.js(t('tip')));
+  await h.rig('kept=0&blocked=1&hdr=1'); h.ok('says that the app does not stay on, and what to do', await h.until(g, `!$('tip').hidden && ${t('tip')}.includes('Startbildschirm')`) >= 0, await g.js(t('tip')));
+  h.ok('and takes no notice about the picture away', await h.until(g, `${notices} === 'capture,hdr'`, 5000) >= 0, await g.js(notices)); await h.picture(g, '1-not-kept', false);
+  await h.rig('kept=1&blocked=0&hdr=0'); h.ok('and stops once it does', await h.until(g, `!${t('tip')}.includes('Startbildschirm')`) >= 0);
   await h.rig('end=10'); h.ok('says that the projector closed it', await h.until(g, `document.querySelector('#notices p')?.textContent.includes('von außen beendet')`) >= 0, await g.js(t('notices'))); await h.picture(g, '1-closed', false);
   await g.js(`document.querySelector('#notices .button').click()`); await wait(500); h.ok('the button leads to the log', await g.js(`view === 'settings' && $('history').open && $('log').children.length > 1 && Math.abs($('t-history').getBoundingClientRect().top) < innerHeight`)); await h.picture(g, '2-log', false);
   await g.js(`location.reload()`); await wait(900); await g.js(`location.hash='control'`); await wait(500); h.ok('read once is enough', !(await g.js(notices)).includes('ended'), await g.js(notices));
@@ -194,7 +198,7 @@ run('messages', async h => {
     .map(m => m[1].replace(/COLOURS\[\w+\]/g, '"red"').replace(/\(int\) level|cal\.referenceLaser\(\)|ceilingLaser/g, '"300"').replace(/\+ s$/, '+ "abc"').split(/\s*\+\s*/).map(p => JSON.parse(p)).join('')).filter(s => s && !s.startsWith('Line '));
   const same = await g.js(`${JSON.stringify(texts)}.filter(s => trMessage(s) === s)`); 
   const ends = [...readFileSync(new URL('../../src/com/xgimi/dynamicengine/RunLog.java', import.meta.url), 'utf8').matchAll(/return "([^"]+\.)"/g)].map(m => m[1]), open = await g.js(`${JSON.stringify(ends)}.filter(s => trMessage(s) === s)`);
-  h.ok(`all ${ends.length} ways to end are translated`, ends.length === 8 && !open.length, open.join(' | '));
+  h.ok(`all ${ends.length} ways to end are translated`, ends.length === 9 && !open.length, open.join(' | '));
   h.ok(`all ${texts.length} messages of the calibration are translated`, texts.length >= 22 && !same.length, texts.length + ': ' + same.join(' | '));
 }),
 ]);

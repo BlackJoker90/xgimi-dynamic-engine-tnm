@@ -237,7 +237,14 @@ function drawControl() {
       '': [],
     }[state]);
   }
-  $('tip').hidden = !tele.remoteKey;
+  $('tip').hidden = tele.kept && !tele.remoteKey;
+  if ($('tip').dataset.kept !== String(tele.kept)) {
+    $('tip').dataset.kept = tele.kept;
+    $('tip').className = tele.kept ? 'tip' : 'tip notice';
+    $('tip').replaceChildren(...tele.kept ? [tr('The remote works too: press Mute twice quickly.')]
+      : [el('strong', {}, tr('The app does not stay on yet')), el('span', {}, tr('The projector closes it soon after you leave it. Its start screen there says how to keep it on.')),
+        el('a', { href: 'https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/blob/main/' + (GERMAN ? 'README.de.md#installieren' : 'README.md#install'), rel: 'noreferrer' }, tr('Open the instructions'))]);
+  }
   drawNotices();
   drawEffect(current, ready() && tele.lightPct >= 0 ? tele.lightPct : null);
 }
@@ -307,9 +314,16 @@ function showHistory() {
   location.hash = 'settings';
 }
 
+// Between two starts the log only changes on the projector, so it is read when someone looks at it
+$('history').addEventListener('toggle', async () => {
+  if (!$('history').open) return;
+  try { run = (await api('/api/status')).run; drawHistory(); } catch { /* the next poll reports it */ }
+});
+
 function drawHistory() {
   text($('history-state'), tr('The app has been running since {0}.', moment(run.since)) + ' '
-    + (run.end ? tr('Last time it was closed: {0}', lastEnd()) : tr('No unexpected end is known.')));
+    + (run.end ? tr('Last time it was closed: {0}', lastEnd()) : tr('No unexpected end is known.')) + ' '
+    + (tele.kept ? tr('It stays on, also when you leave it.') : tr('It does not stay on yet: its start screen on the projector says how to keep it on.')));
   const key = run.log.length + ' ' + (run.log[0] || '');
   if ($('log').dataset.key === key) return;
   $('log').dataset.key = key;

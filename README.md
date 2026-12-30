@@ -22,9 +22,10 @@ corrects red, green and blue at every laser level, so that the picture stays as 
 a web page on your phone, tablet or computer.
 
 > [!NOTE]
-> This is a test version. It has run on a real Titan Noir Max, but nothing has been measured with it yet. There the page
-> disappeared several times, and the HDMI connection dropped out. Neither has been explained yet, and whether the app
-> plays a part in the HDMI dropouts is open. The readings in the pictures are sample values.
+> This is a test version. It has run on a real Titan Noir Max, but nothing has been measured with it yet. There the
+> projector closed the app soon after it was left. The current version answers that and has been tested on virtual
+> Android TV devices only. The HDMI connection also dropped out; whether the app plays a part is open. The readings in
+> the pictures are sample values.
 
 ## Off and On
 
@@ -39,7 +40,7 @@ One switch, for a clean A/B comparison.
 - **On** lets the laser follow the picture.
 - **Confirmed by the projector** appears only when laser and picture curve are written and DBLE reads back as off.
 
-Pressing Mute twice on the remote does the same as the switch. This needs [route B](#install) of the installation.
+Pressing Mute twice on the remote does the same as the switch, once the app is [allowed to stay on](#install).
 
 ## Calibrate the laser
 
@@ -66,32 +67,54 @@ The page can be locked with a PIN. It comes in English and German; the flag swit
 
 ## Install
 
-The Titan Noir Max has no app store and hides its developer options. The first installation therefore needs a USB stick
-once (FAT32 or exFAT). There are two routes. Route A has worked on a Titan Noir Max, route B has not been tried yet.
+The Titan Noir Max has no app store, so the app comes from a USB stick (FAT32 or exFAT). Updates work the same way.
 
 If the original app is already installed, uninstall it first. It is signed with another key.
 
-| | A: only the stick | B: over the network |
-|---|---|---|
-| **You need** | a USB stick | a USB stick once, then a Mac with `adb` |
-| **You get** | the app and its web page | also Mute on the remote, the status line, and updates without the stick |
-
-**Route A**
-
 1. Take the `.apk1` file from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) and copy it to the stick.
-2. Open it in the file manager of the projector and start the app once.
-3. Open `http://<projector-ip>:8787` on your phone.
+2. Open it in the file manager of the projector and start the app.
+3. Look at the line under the title. After a few seconds it turns green: the app stays on, also when you leave it.
+4. Open `http://<projector-ip>:8787` on your phone. The address is at the end of the list on the start screen.
 
-A newer version should install over the old one in the same way and keep your settings. This has not been tried yet.
+This has worked on one Titan Noir Max with firmware 1.3.44: the app was still running more than an hour after it was left.
+That it comes back after a restart has so far been checked on virtual devices only.
 
-**Route B**
+To stay on, the app switches on its own accessibility service, and does so again at every start. Android warns that such
+a service could read what you type. This one hears the keys of the remote, reacts to these and records none:
 
-1. Put SystemUI Tuner on the stick, renamed to end in `.apk1`, and use it to switch on Network ADB. The
-   [original project](https://github.com/lawguyman/XgimiDynamicEngine) describes how.
+| Key | What happens |
+|---|---|
+| Mute twice | dimming on or off |
+| Star twice; Menu, Settings or Info twice or held | a small panel with settings opens over the picture |
+| Back held | the status line in the picture on or off |
+
+<details>
+<summary>If the line stays yellow</summary>
+
+<br>
+
+Then this projector does not let the app switch the service on, and closes the app about a minute after you leave it.
+
+If the start screen shows the button **Keep the app on**, press it, go to the very bottom of the list, choose **XGIMI
+Dynamic Engine** and switch it on.
+
+Without the button it takes a Mac once. This way has only been checked on virtual devices.
+
+1. Download [SystemUI Tuner 362](https://github.com/zacharee/Tweaker/releases/tag/362), rename the file to
+   `SystemUITuner.apk1` and copy it to the stick. Install and open it on the projector, and press **OK** when it asks
+   about USB debugging. According to the [original project](https://github.com/lawguyman/XgimiDynamicEngine), this
+   switches on Network ADB. Keep it for later updates.
 2. On the Mac, install `adb` with `brew install android-platform-tools`.
-3. Clone this repository, put the `.apk` file from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) into a folder named `build` in it, and
-   run `./install-mac.sh <projector-ip>`. It also grants the permissions.
-4. Switch Network ADB off again. The projector does not check who connects, so never forward port 5555 on your router.
+3. Download this repository and the `.apk` file from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases). In the folder of the
+   repository, run `./install-mac.sh <projector-ip> <path to the .apk file>`. It installs the app, grants the permissions
+   and says at the end whether the app stays on.
+4. Close Network ADB again with the command the script prints. The projector does not check who connects, so never
+   forward port 5555 on your router.
+
+Android 14 is [reported](https://github.com/bernhardberger/tvheadend-player/issues/52) to lock the service again when an
+update comes from a file. If the line is yellow after an update from the stick, repeat these steps.
+
+</details>
 
 <details>
 <summary>What is known about the file ending <code>.apk1</code></summary>
@@ -106,8 +129,14 @@ says that installing from a stick no longer works. No way without a stick is doc
 
 ## If the page is gone
 
-Open the app on the projector. Its start screen says how the app last ended, and so does the page at the end of
-**Settings**, with a log for troubleshooting. After a crash the dimming stays off until you switch it on again.
+Open the app on the projector. Its start screen says whether the app stays on and how it last ended. So does the page at
+the end of **Settings**, with a log for troubleshooting. After a crash the app comes back by itself after about a second,
+and the dimming stays off until you switch it on again. If it keeps crashing, each wait is longer than the last. Opening
+the app ends the wait.
+
+After a forced stop, in the settings or by a clean-up of the projector, Android keeps every app off until you open it.
+
+To end the app for good, use **Stop the app** or **Remove the app** on the page.
 
 ## Remove
 
@@ -149,8 +178,13 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
   another website.
 - **Only On reads the picture.** The original also reads it with its dynamics bypassed. If the projector refuses, the app
   asks again after 2 s, 4 s, 8 s and so on, at most every 10 minutes, where the original asks every 2 s.
-- **After a crash** the engine stays off and the laser goes back to full power. The app keeps a log of its starts and
-  ends.
+- **It stays running.** A permanent service is not enough: a Titan Noir Max on firmware 1.3.44 ranked the app as unused
+  and ended it. Android does not do that to an app with a connected accessibility service.
+- **After a crash** the engine stays off and the laser goes back to full power. The app ends itself on an error in its own
+  code, because Android would hold it back for half an hour after the second one within two minutes. An error in the
+  projector's native code cannot be caught this way: on virtual devices the half hour began with the second or third. It
+  keeps a log of its starts and ends.
+- **The star key** keeps its own function on the first press. The original swallows it.
 - **Removed:** the updater inside the app, the low-laser RGB trim, the Windows scripts, and the write of the Dolby
   Vision Tmax setting at start. The status line in the picture is off by default.
 

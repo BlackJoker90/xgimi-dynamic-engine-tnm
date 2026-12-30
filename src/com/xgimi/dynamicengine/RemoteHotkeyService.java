@@ -14,9 +14,11 @@ import java.io.FileDescriptor;
 import java.io.PrintWriter;
 
 /**
- * Global remote-control hotkey listener to summon/dismiss the Quick-Tune Overlay,
+ * While it is connected, Android keeps the app running (see {@link Anchor}). It also is the
+ * global remote-control hotkey listener to summon/dismiss the Quick-Tune Overlay,
  * toggle Instant A/B Bypass, or toggle the Top HUD from any screen (HDMI, Home, apps):
- *  - Double-tap XGIMI Shortcut (Star) button (keyCode=313, scanCode=185, within 750 ms) -> Quick-Tune Panel
+ *  - Double-tap XGIMI Shortcut (Star) button (keyCode=313, scanCode=185, within 750 ms) -> Quick-Tune Panel;
+ *    the first tap still does what the projector uses the button for
  *  - Double-tap or Hold MENU / SETTINGS / MOVE_HOME / INFO (600 ms) -> Quick-Tune Panel
  *  - Double-tap MUTE (within 750 ms; passes 2nd MUTE through so audio unmutes) -> Instant A/B Bypass
  *  - Hold BACK (750 ms) -> Toggle Top HUD Overlay
@@ -46,6 +48,7 @@ public final class RemoteHotkeyService extends AccessibilityService {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private OverlayController fallbackOverlay;
     private long lastStarDownMs;
+    private boolean starIsOurs;
     private long lastMuteDownMs;
     private long lastMenuDownMs;
     private int lastMenuKeyCode = -1;
@@ -83,6 +86,7 @@ public final class RemoteHotkeyService extends AccessibilityService {
         sInstance = this;
         sConnected = true;
         Log.i(TAG, "RemoteHotkeyService connected");
+        RunLog.add("accessibility service connected");
         ConfigStore.Settings cfg = new ConfigStore(this).load();
         if (DynamicEngineService.shouldRunService(cfg)) {
             DynamicEngineService.syncFromConfig(this);
@@ -117,6 +121,7 @@ public final class RemoteHotkeyService extends AccessibilityService {
         }
         sConnected = false;
         sInstance = null;
+        RunLog.add("accessibility service disconnected");
         DynamicEngineService.onAccessibilityUnbound();
         return super.onUnbind(intent);
     }
@@ -135,14 +140,11 @@ public final class RemoteHotkeyService extends AccessibilityService {
 
         if (isStarKey(code, scan)) {
             if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                if (lastStarDownMs > 0L && (now - lastStarDownMs) <= DOUBLE_TAP_WINDOW_MS) {
-                    lastStarDownMs = 0L;
-                    toggleOverlayPanel();
-                } else {
-                    lastStarDownMs = now;
-                }
+                starIsOurs = lastStarDownMs > 0L && (now - lastStarDownMs) <= DOUBLE_TAP_WINDOW_MS;
+                lastStarDownMs = starIsOurs ? 0L : now;
+                if (starIsOurs) toggleOverlayPanel();
             }
-            return true;
+            return starIsOurs;
         }
 
         if (isMuteKey(code)) {

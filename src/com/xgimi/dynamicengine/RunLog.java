@@ -5,8 +5,10 @@ import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Process;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -15,7 +17,7 @@ import java.util.List;
  * nothing else on the projector says why the app disappeared.
  */
 final class RunLog {
-    private static final int MAX_LINES = 40;
+    private static final int MAX_LINES = 60;
 
     /** Own reason, next to Android's, for a run that ended without Android keeping a record of it. */
     static final int NOT_RECORDED = -1;
@@ -75,6 +77,7 @@ final class RunLog {
                 case ApplicationExitInfo.REASON_LOW_MEMORY:
                     return "The projector needed the memory and closed it.";
                 case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE:
+                    if (detail.contains("during cached")) return "The projector took it for unused and closed it.";
                     return "It used too much computing power, so the projector closed it.";
                 case ApplicationExitInfo.REASON_USER_REQUESTED:
                     return "It was stopped from outside, in the settings or by the projector’s own clean-up.";
@@ -139,22 +142,28 @@ final class RunLog {
                 + " min, Android knows " + known.size() + " ends, before that: " + (before.isEmpty() ? "no log" : before));
         state(UNUSED, false);
 
-        if (lastEnd == null || !lastEnd.isCrash() || lastEnd.timeMs <= prefs.getLong("handled_ms", 0L)) return;
-        prefs.edit().putLong("handled_ms", lastEnd.timeMs).commit();
-        if (settings.enabled) {
+        boolean news = lastEnd != null && lastEnd.isCrash() && lastEnd.timeMs > prefs.getLong("handled_ms", 0L);
+        // The projector may have set its clock back since: the app's own word does not depend on the time
+        if ((news || before.equals(CRASHED)) && settings.enabled) {
             settings.enabled = false;
             store.save(settings);
             add("engine left off after the crash");
         }
+        // Android writes these in the order they were given: a crash never counts as handled with the engine still on
+        if (news) prefs.edit().putLong("handled_ms", lastEnd.timeMs).apply();
     }
 
-    /** What the app can tell about the end of its previous run if Android kept no record of it, or null. */
+    /** What the app can tell about the end of its previous run beyond Android's record of it, or null. */
     static End unrecorded(List<End> known, long previousMs, String before, long sinceMs, long bootedMs, long nowMs) {
-        if (previousMs == 0L || !known.isEmpty() && known.get(0).timeMs >= previousMs) return null;
-        // Opening takes moments. A run that never got past it was brought down by it.
-        if (before.equals(CRASHED) || before.equals(OPENING)) {
-            return new End(sinceMs, ApplicationExitInfo.REASON_CRASH, 0, 0, "");
+        if (previousMs == 0L) return null;
+        boolean recorded = !known.isEmpty() && known.get(0).timeMs >= previousMs;
+        // After an error the app ends itself. Android's record then names the signal, so this one has to come after it
+        if (before.equals(CRASHED)) {
+            return new End(recorded ? known.get(0).timeMs + 1L : sinceMs, ApplicationExitInfo.REASON_CRASH, 0, 0, "");
         }
+        if (recorded) return null;
+        // Opening takes moments. A run that never got past it was brought down by it.
+        if (before.equals(OPENING)) return new End(sinceMs, ApplicationExitInfo.REASON_CRASH, 0, 0, "");
         boolean inUse = !before.isEmpty() && !before.equals(UNUSED);
         return inUse && bootedMs < previousMs ? new End(nowMs, NOT_RECORDED, 0, 0, "") : null; // else it was the power
     }
@@ -167,11 +176,25 @@ final class RunLog {
 
     static String append(String lines, long nowMs, String text) {
         String line = text.replace('\n', ' ');
+        // Android's file format adds spaces behind the last line break, which would end up in front of the next line
+        if (!lines.isEmpty()) lines = lines.trim() + "\n";
         // The same trouble again tells nothing new, but every start counts
         if (lines.endsWith(" " + line + "\n") && !line.startsWith("started")) return lines;
-        String all = lines + nowMs + " " + line + "\n";
-        for (int extra = all.split("\n").length - MAX_LINES; extra > 0; extra--) all = all.substring(all.indexOf('\n') + 1);
-        return all;
+        List<String> all = new ArrayList<>(Arrays.asList((lines + nowMs + " " + line).split("\n")));
+        while (all.size() > MAX_LINES) {
+            // What the latest start found outlives everything that came after it
+            int start = latest(all, "started"), allowed = latest(all, "allowed:"), oldest = 0;
+            while (oldest == start || oldest == allowed) oldest++;
+            all.remove(oldest);
+        }
+        return String.join("\n", all) + "\n";
+    }
+
+    private static int latest(List<String> lines, String kind) {
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            if (lines.get(i).startsWith(kind, lines.get(i).indexOf(' ') + 1)) return i;
+        }
+        return -1;
     }
 
     /** What the engine is doing. The next start puts it into the log, so a crash shows where it happened. */
@@ -192,16 +215,18 @@ final class RunLog {
         return sb.toString();
     }
 
-    /** Android's history only says that there was a crash. This keeps where. */
+    /**
+     * Keeps where an error happened and then ends the app itself. Left to Android, the second crash within two minutes
+     * keeps the app away for half an hour, with the laser as dim as it was. Android brings back an app that just ended
+     * within seconds, and waits longer each time if that goes on.
+     */
     static void watchForCrashes() {
-        Thread.UncaughtExceptionHandler android = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             try {
                 crashed(thread, error);
-            } catch (Throwable ignored) {
-                // Android must still get to end the process
+            } finally {
+                Process.killProcess(Process.myPid());
             }
-            if (android != null) android.uncaughtException(thread, error);
         });
     }
 
@@ -224,6 +249,7 @@ final class RunLog {
                     + e.importance + (e.detail.isEmpty() ? "" : ": " + e.detail)));
         }
         for (String line : prefs == null ? new String[0] : prefs.getString("lines", "").split("\n")) {
+            line = line.trim();
             int cut = line.indexOf(' ');
             if (line.matches("\\d{1,18} .*")) all.add(new Line(Long.parseLong(line.substring(0, cut)), line.substring(cut + 1)));
         }
