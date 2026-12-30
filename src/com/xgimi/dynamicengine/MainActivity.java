@@ -628,7 +628,6 @@ public final class MainActivity extends Activity {
                 + "256-pt LUT:   %s\n"
                 + "LUT Samples:  [0]=%d [16]=%d [64]=%d [128]=%d\n"
                 + "FFTB State:   %s (blanked=%s)\n"
-                + "%s"
                 + "Loop Time:    %.1f ms%s",
                 XgimiHardwareBridge.hdrTypeLabel(s.hdrType, s.isHdr), s.hdrType, s.pictureMode, s.hdrDyTone,
                 formatDbleType(s.nativeDbleType), s.dbleSuppressCount,

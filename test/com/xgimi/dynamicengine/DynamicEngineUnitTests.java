@@ -21,7 +21,7 @@ public final class DynamicEngineUnitTests {
     private static int passed = 0;
     private static int failed = 0;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         testLutIdentity();
         testLutEndpointsAndMonotonicity();
         testLutLuminanceInvarianceAndShoulder();
@@ -61,6 +61,7 @@ public final class DynamicEngineUnitTests {
         LightTests.run();
         AbAndRemovalTests.run();
         RunLogTests.run();
+        FormatTests.run();
 
         System.out.printf(Locale.US, "\nSUMMARY: %d passed, %d failed\n", passed, failed);
         if (failed > 0) System.exit(1);
