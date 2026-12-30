@@ -21,10 +21,8 @@ Dynamic Engine ist eine App für den XGIMI Titan Noir Max. Sie dimmt den Laser i
 wird, und stellt Rot, Grün und Blau auf jeder Laserstufe nach, damit das Bild so bleibt, wie es kalibriert wurde. Du
 bedienst sie über eine Webseite auf dem Handy, Tablet oder Computer.
 
-> **Hinweis**
->
-> Bisher ist alles nur an einem simulierten Projektor geprüft. Der erste Start und die erste Messung an einem echten
-> Titan Noir Max stehen noch aus. Die Werte in den Bildern sind Beispielwerte.
+<table><tr><td><b>Hinweis</b><br>Bisher lief die App nur an einem simulierten Projektor. Ihr erster Start und die erste Messung mit ihr an
+einem echten Titan Noir Max stehen noch aus. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
 
 ## Aus und An
 
@@ -75,6 +73,8 @@ Der Titan Noir Max hat keinen App-Store und versteckt seine Entwickleroptionen. 
 deshalb einmal einen USB-Stick (FAT32 oder exFAT). Es gibt zwei Wege. Beide sind mit dieser Fassung noch nicht
 ausprobiert.
 
+Ist die Original-App schon installiert, deinstalliere sie zuerst. Sie ist mit einem anderen Schlüssel signiert.
+
 | | A: nur der Stick | B: über das Netzwerk |
 |---|---|---|
 | **Du brauchst** | einen USB-Stick | einmal einen USB-Stick, danach einen Mac mit `adb` |
@@ -82,7 +82,7 @@ ausprobiert.
 
 **Weg A**
 
-1. Lade die `.apk1`-Datei aus den [Releases](../../releases) und kopiere sie auf den Stick.
+1. Lade die `.apk1`-Datei aus den [Releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) und kopiere sie auf den Stick.
 2. Öffne sie im Dateimanager des Projektors und starte die App einmal.
 3. Öffne `http://<projektor-ip>:8787` auf dem Handy.
 
@@ -91,7 +91,7 @@ ausprobiert.
 1. Kopiere SystemUI Tuner mit der Endung `.apk1` auf den Stick und schalte damit Netzwerk-ADB ein. Wie das geht, steht
    beim [Originalprojekt](https://github.com/lawguyman/XgimiDynamicEngine) (englisch).
 2. Installiere `adb` auf dem Mac mit `brew install android-platform-tools`.
-3. Klone dieses Repository, lege die `.apk`-Datei aus den [Releases](../../releases) darin in einen Ordner namens
+3. Klone dieses Repository, lege die `.apk`-Datei aus den [Releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) darin in einen Ordner namens
    `build` und starte `./install-mac.sh <projektor-ip>`. Das vergibt auch die Berechtigungen.
 4. Schalte Netzwerk-ADB wieder aus. Der Projektor prüft nicht, wer sich verbindet. Gib Port 5555 deshalb nie im Router
    frei.
@@ -106,8 +106,6 @@ Der Dateimanager soll Dateien mit der Endung `.apk1` auf Firmware 1.2.54 bis 1.3
 schreibt, dass die Installation vom Stick nicht mehr geht. Ein Weg ganz ohne Stick ist für dieses Modell nirgends
 beschrieben.
 
-Eine Fassung, die mit einem anderen Schlüssel signiert ist, etwa die des Originals, musst du vorher deinstallieren.
-
 </details>
 
 ## Entfernen
@@ -119,10 +117,8 @@ jeden Punkt. Erst wenn alle bestätigt sind, fragt der Projektor, ob er sie lös
   <img src="docs/images/de/remove.png" width="680" alt="Die Frage vor dem Entfernen und der Bericht, in dem jeder Punkt bestätigt ist">
 </p>
 
-> **Wichtig**
->
-> Deinstalliere die App nicht in den Android-Einstellungen. Dort bekommt sie keine Gelegenheit, DBLE und Tone Mapping
-> zurückzustellen.
+<table><tr><td><b>Wichtig</b><br>Deinstalliere die App nicht in den Android-Einstellungen. Dort bekommt sie keine Gelegenheit, DBLE und
+Tone Mapping zurückzustellen.</td></tr></table>
 
 `./install-mac.sh <projektor-ip> --uninstall` macht dasselbe über Netzwerk-ADB und hält an, wenn ein Punkt nicht
 zurückgestellt ist.

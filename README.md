@@ -22,7 +22,7 @@ corrects red, green and blue at every laser level, so that the picture stays as 
 a web page on your phone, tablet or computer.
 
 > [!NOTE]
-> So far everything has been checked against a simulated projector. The first run and the first measurement on a real
+> So far the app has only run against a simulated projector. Its first run and the first measurement with it on a real
 > Titan Noir Max are still to come. The readings in the pictures are sample values.
 
 ## Off and On
@@ -68,6 +68,8 @@ The page can be locked with a PIN. It comes in English and German; the flag swit
 The Titan Noir Max has no app store and hides its developer options. The first installation therefore needs a USB stick
 once (FAT32 or exFAT). There are two routes. Neither has been tried with this build yet.
 
+If the original app is already installed, uninstall it first. It is signed with another key.
+
 | | A: only the stick | B: over the network |
 |---|---|---|
 | **You need** | a USB stick | a USB stick once, then a Mac with `adb` |
@@ -75,7 +77,7 @@ once (FAT32 or exFAT). There are two routes. Neither has been tried with this bu
 
 **Route A**
 
-1. Take the `.apk1` file from the [releases](../../releases) and copy it to the stick.
+1. Take the `.apk1` file from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) and copy it to the stick.
 2. Open it in the file manager of the projector and start the app once.
 3. Open `http://<projector-ip>:8787` on your phone.
 
@@ -84,7 +86,7 @@ once (FAT32 or exFAT). There are two routes. Neither has been tried with this bu
 1. Put SystemUI Tuner on the stick, renamed to end in `.apk1`, and use it to switch on Network ADB. The
    [original project](https://github.com/lawguyman/XgimiDynamicEngine) describes how.
 2. On the Mac, install `adb` with `brew install android-platform-tools`.
-3. Clone this repository, put the `.apk` file from the [releases](../../releases) into a folder named `build` in it, and
+3. Clone this repository, put the `.apk` file from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases) into a folder named `build` in it, and
    run `./install-mac.sh <projector-ip>`. It also grants the permissions.
 4. Switch Network ADB off again. The projector does not check who connects, so never forward port 5555 on your router.
 
@@ -96,8 +98,6 @@ once (FAT32 or exFAT). There are two routes. Neither has been tried with this bu
 The file manager is reported to open files that end in `.apk1` on firmware 1.2.54 to 1.3.44
 ([Lumen OS](https://github.com/Project-Lumen-OS/lumen-installer)). [Another source](https://avpedia.miraheze.org/wiki/XGIMI_Titan_Noir_Series)
 says that installing from a stick no longer works. No way without a stick is documented for this model.
-
-A copy signed with another key, such as the original release, has to be uninstalled first.
 
 </details>
 
