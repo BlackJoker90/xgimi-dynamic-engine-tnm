@@ -46,8 +46,9 @@ Pressing Mute twice on the remote does the same as the switch, once the app is [
 
 A dimmed laser also shifts the colour of white. The page guides you through measuring that once, with your own probe.
 
-No probe? The app dims all the same, with typical values. That is less precise: grey can turn out too bright or too dark,
-and the colour of white is not corrected. The page says so until you calibrate.
+No probe? The app dims all the same. It works out the light of each level from the currents that your laser reports. That
+comes close, but it is not measured: grey can turn out slightly too bright or too dark, and the colour of white is not
+corrected. The page says so until you calibrate.
 
 <p align="center">
   <img src="docs/images/en/calibrate.png" width="100%" alt="The calibration view explains the laser levels and checks whether everything is ready">
@@ -194,13 +195,16 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
 - **Calibration** per laser level. SDR dims only so far that the highlights together lose at most 0.06% of the light of a
   white picture. Everything else stays exact, because each level gets its own curve for red, green and blue. The
   calibration applies while its highest level equals full laser. With HDR the laser stays full.
-- **Without a calibration** the app takes the light of each level from [a published measurement](https://www.laurentwillen.com/en/test-reviews/projectors-tests-reviews/xgimi-titan-noir-max-test-review/)
-  and corrects no colour. [Another one](https://us.xgimi.com/blogs/buying-guide/titan-noir-max-review-test-on-contrast-noise-calibration)
-  finds much more light at the low levels, so where these values do not fit, grey is wrong and moves with the laser. The
-  original always works with such a guess.
-- **One light per scene.** A brighter scene gets its light with the first picture the app reads of it, a darker one with
-  the second. Within a scene the light rises when the picture needs it and otherwise sinks late and slowly, because every
-  change shows in black. There are no speed settings.
+- **Without a calibration** the app works out the light of each level from the currents of the three lasers, which the
+  projector reports: light grows with the current above a threshold. Two published measurements of a Titan Noir Max differ
+  by three quarters at the lowest level, so no fixed table fits every unit. The currents of two units give both:
+  [this one](https://www.laurentwillen.com/en/test-reviews/projectors-tests-reviews/xgimi-titan-noir-max-test-review/)
+  within 5% up to level 500, [this one](https://us.xgimi.com/blogs/buying-guide/titan-noir-max-review-test-on-contrast-noise-calibration)
+  within 3%. No colour is corrected. The original works with a fixed table.
+- **The light glides.** It rises as soon as the picture needs more and sinks slowly after a second in which it did not. A
+  cut is no exception: the light of a level and the moment it changes are never known exactly, so a large step flashes in
+  grey. The price is that after a cut from a very dark to a very bright scene the highlights need up to three seconds to
+  reach their full light. There are no speed settings.
 - **Laser and curves change together.** They are written at the same time. One after the other, as in the original, grey
   flashes or dips for a moment whenever the light changes.
 - **The bottom 14%** of the picture does not count, so that subtitles do not move the laser. The laser switches off on

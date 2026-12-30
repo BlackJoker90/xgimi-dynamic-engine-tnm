@@ -75,9 +75,9 @@ const DE = {
   'Hide': 'Ausblenden',
   'Dimming is much more precise with a calibration': 'Mit Kalibrierung dimmt der Laser deutlich präziser',
   'Until then the laser stays at full power.': 'Bis dahin bleibt der Laser auf voller Leistung.',
-  'Until then the app works with typical values.': 'Bis dahin rechnet die App mit typischen Werten.',
-  'Right now the app works with typical values of a Titan Noir Max. Grey can turn out too bright or too dark, and white can shift in colour. Measure the laser once with a probe, then it fits your projector.':
-    'Gerade rechnet die App mit typischen Werten eines Titan Noir Max. Grau kann dabei zu hell oder zu dunkel werden und Weiß sich verfärben. Miss den Laser einmal mit einer Sonde, dann passt es zu deinem Projektor.',
+  'Until then the app estimates the light from the currents of your laser.': 'Bis dahin schätzt die App das Licht aus den Strömen deines Lasers.',
+  'Right now the app estimates the light of each level from the currents of your laser. That comes close, but it is not measured: grey can turn out slightly too bright or too dark, and white can shift in colour. Measure the laser once with a probe, then it fits your projector.':
+    'Gerade schätzt die App das Licht jeder Stufe aus den Strömen deines Lasers. Das kommt nah heran, ist aber nicht gemessen: Grau kann etwas zu hell oder zu dunkel werden und Weiß sich verfärben. Miss den Laser einmal mit einer Sonde, dann passt es zu deinem Projektor.',
   'Go to calibration': 'Zur Kalibrierung',
   'Light left in black': 'Restlicht in Schwarz',
   'Diagram: grey steps with black bars. The less light is left, the darker the black steps.': 'Schema: Graustufen mit schwarzen Balken. Je weniger Restlicht, desto dunkler die schwarzen Stufen.',
@@ -295,8 +295,8 @@ const DE = {
     'Deine Kalibrierung ist aktiv. Sie gilt, solange am Projektor die Helligkeit für Stufe {0} eingestellt ist.',
   'Your calibration does not apply right now: {0}.': 'Deine Kalibrierung greift gerade nicht: {0}.',
   'A calibration is saved. It applies as soon as the app is running.': 'Eine Kalibrierung ist gespeichert. Sie greift, sobald die App läuft.',
-  'Here you teach the app how much light your laser gives at each level and how white changes colour. Until then it dims with typical values, which is less precise.':
-    'Hier bringst du der App bei, wie hell dein Laser auf jeder Stufe ist und wie sich Weiß dabei verfärbt. Bis dahin dimmt sie mit typischen Werten, das ist ungenauer.',
+  'Here you teach the app how much light your laser gives at each level and how white changes colour. Until then it estimates the light from the currents of your laser, which is less precise.':
+    'Hier bringst du der App bei, wie hell dein Laser auf jeder Stufe ist und wie sich Weiß dabei verfärbt. Bis dahin schätzt sie das Licht aus den Strömen deines Lasers, das ist ungenauer.',
   'The app is correcting now. Hold each level and measure again: x, y and Y should stay as they are at level {0}. Show no more than {1} grey for this, otherwise the lowest level runs out of headroom. If Y is too high at the low levels, raise the gamma below. If it is too low, reduce it.':
     'Die App korrigiert jetzt. Halte jede Stufe und miss noch einmal: x, y und Y sollen bleiben wie bei Stufe {0}. Zeig dafür höchstens {1} Grau, sonst fehlt auf der kleinsten Stufe Reserve. Ist Y auf den kleinen Stufen zu hoch, erhöhe unten das Gamma. Ist es zu niedrig, verringere es.',
   'You measured nothing below level {0}, so there is nothing to check there.': 'Unter Stufe {0} hast du nichts gemessen, dort gibt es nichts zu prüfen.',
@@ -313,8 +313,8 @@ const DE = {
   'Save calibration': 'Kalibrierung speichern',
   'Delete calibration': 'Kalibrierung löschen',
   'Delete the calibration?': 'Kalibrierung löschen?',
-  'The readings are then gone. The app then dims with typical values: grey and the colour of white can shift with the laser.':
-    'Die Messwerte sind dann weg. Die App dimmt danach mit typischen Werten: Grau und die Farbe von Weiß können sich mit dem Laser verschieben.',
+  'The readings are then gone. The app then estimates the light from the currents of your laser: grey can shift slightly, and white can change colour.':
+    'Die Messwerte sind dann weg. Die App schätzt das Licht danach aus den Strömen deines Lasers: Grau kann sich etwas verschieben und Weiß sich verfärben.',
   'A value is missing here.': 'Hier fehlt noch ein Wert.',
   'Measure at least two levels, including the top one.': 'Miss mindestens zwei Stufen, die oberste gehört dazu.',
   'Your measurement': 'Deine Messung',

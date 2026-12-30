@@ -52,9 +52,7 @@ public final class DynamicEngineUnitTests {
         testDolbyVisionAndHdr10PlusSupport();
         testFourProfileTabsAndIndependentSettings();
         testHdr10DtmChoiceAndSt2084Compensation();
-        testSmarterSceneDetectionAndSmoothness();
         testUsabilityUpgradesPwaCorsAutoIrisAndHdr10Presets();
-        testMadVrInspiredSceneStability();
         testDynamicContrastActiveAreaAndSpecularCap();
         testAntiClipToggle();
         testPerModeScreenSizeAndGain();
@@ -1870,140 +1868,6 @@ public final class DynamicEngineUnitTests {
         }
     }
 
-    private static void fillSceneA(byte[] buf) {
-        // Left-bright cool blue/cyan pattern with vertical structure
-        for (int y = 0; y < 1080; y++) {
-            int rowBase = y * 1920 * 4;
-            int yMod = (y / 90) % 2;
-            for (int x = 0; x < 1920; x++) {
-                int i = rowBase + x * 4;
-                int left = (x < 960) ? 1 : 0;
-                int stripe = ((x / 120) % 2 == 0) ? 1 : 0;
-                int r = left == 1 ? (25 + stripe * 20) : (10 + yMod * 12);
-                int g = left == 1 ? (70 + stripe * 55) : (18 + yMod * 14);
-                int b = left == 1 ? (120 + stripe * 95) : (26 + yMod * 18);
-                buf[i] = (byte) r;
-                buf[i + 1] = (byte) g;
-                buf[i + 2] = (byte) b;
-                buf[i + 3] = (byte) 255;
-            }
-        }
-    }
-
-    private static void fillSceneB(byte[] buf) {
-        // Right-bright warm amber/red pattern unrelated to Scene A
-        for (int y = 0; y < 1080; y++) {
-            int rowBase = y * 1920 * 4;
-            int yMod = ((y / 120) % 2 == 0) ? 1 : 0;
-            for (int x = 0; x < 1920; x++) {
-                int i = rowBase + x * 4;
-                int right = (x >= 960) ? 1 : 0;
-                int checker = (right == 1 && (((x / 160) + yMod) % 2 == 0)) ? 1 : 0;
-                int r = right == 1 ? (110 + checker * 125) : (12 + (yMod ^ 1) * 10);
-                int g = right == 1 ? (75 + checker * 80) : (8 + (yMod ^ 1) * 6);
-                int b = right == 1 ? (20 + checker * 25) : (6 + (yMod ^ 1) * 4);
-                buf[i] = (byte) r;
-                buf[i + 1] = (byte) g;
-                buf[i + 2] = (byte) b;
-                buf[i + 3] = (byte) 255;
-            }
-        }
-    }
-
-    private static void fillPanningStripes(byte[] buf, int offsetX) {
-        for (int y = 0; y < 1080; y++) {
-            int rowBase = y * 1920 * 4;
-            int vGrad = (y * 60) / 1080;
-            for (int x = 0; x < 1920; x++) {
-                int sx = (x + offsetX) % 1920;
-                if (sx < 0) sx += 1920;
-                int band = (sx / 240) % 4;
-                int r, g, b;
-                if (band == 0) { r = 200; g = 60 + vGrad; b = 40; }
-                else if (band == 1) { r = 30; g = 180; b = 80 + vGrad; }
-                else if (band == 2) { r = 40 + vGrad; g = 70; b = 210; }
-                else { r = 18; g = 22; b = 30; }
-                int i = rowBase + x * 4;
-                buf[i] = (byte) r;
-                buf[i + 1] = (byte) g;
-                buf[i + 2] = (byte) b;
-                buf[i + 3] = (byte) 255;
-            }
-        }
-    }
-
-    private static void testSmarterSceneDetectionAndSmoothness() {
-        byte[] buf = new byte[1920 * 1080 * 4];
-        byte[] sceneA = new byte[1920 * 1080 * 4];
-        byte[] sceneB = new byte[1920 * 1080 * 4];
-        fillSceneA(sceneA);
-        fillSceneB(sceneB);
-        FrameMetrics m = new FrameMetrics();
-
-        // 1. Horizontal camera pan rejection (120 px/frame = 1 block/frame shift across 10 frames)
-        VssLumaCapture vssPan = new VssLumaCapture();
-        boolean panFalseCut = false;
-        for (int f = 0; f < 10; f++) {
-            fillPanningStripes(buf, f * 120);
-            vssPan.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-            if (LightControl.isNewScene(m)) panFalseCut = true;
-        }
-        check("Pan rejection: 120px/frame horizontal pan produces zero cuts", !panFalseCut);
-
-        // 2. Partial foreground motion rejection (~15% of blocks changed)
-        VssLumaCapture vssFg = new VssLumaCapture();
-        System.arraycopy(sceneA, 0, buf, 0, buf.length);
-        for (int f = 0; f < 5; f++) {
-            vssFg.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-        }
-        for (int y = 300; y < 700; y++) {
-            int rowBase = y * 1920 * 4;
-            for (int x = 600; x < 1100; x++) {
-                int i = rowBase + x * 4;
-                buf[i] = (byte) 240;
-                buf[i + 1] = (byte) 220;
-                buf[i + 2] = (byte) 180;
-            }
-        }
-        vssFg.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-        check("Partial foreground motion (~15% blocks) does not trigger hard cut", !LightControl.isNewScene(m));
-
-        // 3. Real hard cut detection (Scene A -> unrelated Scene B)
-        VssLumaCapture vssCut = new VssLumaCapture();
-        for (int f = 0; f < 6; f++) {
-            vssCut.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
-        }
-        vssCut.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
-        boolean cutFired = LightControl.isNewScene(m);
-        vssCut.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
-        boolean cutHoldQuiet = !LightControl.isNewScene(m);
-        check("Real hard cut fires on cut frame and settles on hold frame", cutFired && cutHoldQuiet);
-
-        // 4. A slow 16-frame dissolve is no cut (Scene A -> Scene B + 6 steady frames)
-        VssLumaCapture vssDis = new VssLumaCapture();
-        for (int f = 0; f < 6; f++) {
-            vssDis.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
-        }
-        boolean dissolveFalseCut = false;
-        for (int f = 1; f <= 16; f++) {
-            float alpha = f / 16.0f;
-            float inv = 1.0f - alpha;
-            for (int i = 0; i < buf.length; i += 4) {
-                buf[i] = (byte) Math.round((sceneA[i] & 0xFF) * inv + (sceneB[i] & 0xFF) * alpha);
-                buf[i + 1] = (byte) Math.round((sceneA[i + 1] & 0xFF) * inv + (sceneB[i + 1] & 0xFF) * alpha);
-                buf[i + 2] = (byte) Math.round((sceneA[i + 2] & 0xFF) * inv + (sceneB[i + 2] & 0xFF) * alpha);
-                buf[i + 3] = (byte) 255;
-            }
-            vssDis.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-            if (LightControl.isNewScene(m)) dissolveFalseCut = true;
-        }
-        for (int f = 0; f < 6; f++) {
-            vssDis.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
-            if (LightControl.isNewScene(m)) dissolveFalseCut = true;
-        }
-        check("A slow 16-frame dissolve gives no false cut", !dissolveFalseCut);
-    }
-
     private static void testUsabilityUpgradesPwaCorsAutoIrisAndHdr10Presets() {
         // 1. HDR10 Tone Mapping saved/applied/matched/backed up in ProfilePresets
         ConfigStore.Settings base = new ConfigStore.Settings();
@@ -2180,32 +2044,6 @@ public final class DynamicEngineUnitTests {
             System.out.println("FAIL: testUsabilityUpgradesPwaCorsAutoIrisAndHdr10Presets exception: " + e);
             e.printStackTrace(System.out);
         }
-    }
-
-    private static void testMadVrInspiredSceneStability() {
-        // 1. APL-warped luma histogram distance collapses uniform brightness fades
-        float[] prev64 = new float[64];
-        float[] cur64 = new float[64];
-        float[] scratch = new float[64];
-        double prevSum = 0.0, curSum = 0.0;
-        double prevMean = 0.0, curMean = 0.0;
-        for (int i = 0; i < 64; i++) {
-            double x = i + 0.5;
-            double vp = Math.exp(-0.5 * Math.pow((x - 20.0) / 3.0, 2.0));
-            double vc = Math.exp(-0.5 * Math.pow((x - 30.0) / 4.5, 2.0)); // exact 1.5x uniform brightness scale
-            prev64[i] = (float) vp; prevSum += vp;
-            cur64[i] = (float) vc; curSum += vc;
-        }
-        for (int i = 0; i < 64; i++) {
-            prev64[i] /= (float) prevSum; prevMean += prev64[i] * (i + 0.5);
-            cur64[i] /= (float) curSum; curMean += cur64[i] * (i + 0.5);
-        }
-        double raw = 0.0;
-        for (int i = 0; i < 64; i++) raw += Math.abs(cur64[i] - prev64[i]);
-        raw *= 0.5;
-        double warped = VssLumaCapture.computeAplWarpedLumaHistDist(cur64, prev64, scratch, curMean, prevMean);
-        check("APL-warped luma hist collapses uniform fade (warped < 0.08 vs raw > 0.45)",
-                raw > 0.45 && warped < 0.08);
     }
 
     private static void testDynamicContrastActiveAreaAndSpecularCap() {

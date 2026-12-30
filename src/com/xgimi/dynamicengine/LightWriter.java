@@ -42,11 +42,15 @@ final class LightWriter {
     private boolean laserRefused;
     private volatile boolean curvesRefused;
     private volatile boolean complete;
+    private volatile boolean writing;
 
     LightWriter(Projector projector) { this.projector = projector; }
 
     /** The level on the projector, -1 while unknown. */
     int laser() { return laser; }
+
+    /** The level on the projector while it stands still, -1 while unknown or on its way. */
+    int settledLaser() { return writing ? -1 : laser; }
 
     /** The curves on the projector, R, G and B, null while unknown. */
     char[][] curves() { return curves; }
@@ -77,7 +81,12 @@ final class LightWriter {
     /** Both or neither: if the projector refuses one part, it gets the other part of the old light back. */
     void write(char[][] rgb, int level) {
         // While one of its services is gone, the light on the screen stays whole
-        complete = projector.isReady() && (level == laser ? writeCurves(rgb) : writeBoth(rgb, level));
+        writing = true;
+        try {
+            complete = projector.isReady() && (level == laser ? writeCurves(rgb) : writeBoth(rgb, level));
+        } finally {
+            writing = false;
+        }
     }
 
     private boolean writeBoth(char[][] rgb, int level) {

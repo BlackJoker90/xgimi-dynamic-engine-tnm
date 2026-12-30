@@ -285,8 +285,8 @@ const NOTICES = [
   { id: 'calibration', when: () => isOnOrOff() && ready() && !tele.hdr && tele.calibrationState !== 'active',
     title: tr('Dimming is much more precise with a calibration'), text: () => !settings.sdrLutCompensationEnabled
       ? notApplied() + ' ' + tr('Until then the laser stays at full power.')
-      : settings.laserCalibration.trim() ? notApplied() + ' ' + tr('Until then the app works with typical values.')
-      : tr('Right now the app works with typical values of a Titan Noir Max. Grey can turn out too bright or too dark, and white can shift in colour. Measure the laser once with a probe, then it fits your projector.'),
+      : settings.laserCalibration.trim() ? notApplied() + ' ' + tr('Until then the app estimates the light from the currents of your laser.')
+      : tr('Right now the app estimates the light of each level from the currents of your laser. That comes close, but it is not measured: grey can turn out slightly too bright or too dark, and white can shift in colour. Measure the laser once with a probe, then it fits your projector.'),
     button: tr('Go to calibration'), action: () => { location.hash = 'calibrate'; } },
 ];
 
@@ -899,7 +899,7 @@ function drawCalibrate() {
   text($('cal-state'), active ? tr('Your calibration is active. It applies as long as the brightness on the projector is set for level {0}.', tele.ceil)
     : saved && ready() ? notApplied()
     : saved ? tr('A calibration is saved. It applies as soon as the app is running.')
-    : tr('Here you teach the app how much light your laser gives at each level and how white changes colour. Until then it dims with typical values, which is less precise.'));
+    : tr('Here you teach the app how much light your laser gives at each level and how white changes colour. Until then it estimates the light from the currents of your laser, which is less precise.'));
 
   const checks = CHECKS.map(p => ({ ok: p.ok(), sentence: p.ok() ? p.good : p.bad, p }));
   const key = checks.map(l => l.ok + l.p.button).join();
@@ -979,7 +979,7 @@ $('cal-save').addEventListener('click', async () => {
   $('cal-save').removeAttribute('aria-busy');
 });
 $('cal-delete').addEventListener('click', () => openDialog(tr('Delete the calibration?'),
-  [paragraph(tr('The readings are then gone. The app then dims with typical values: grey and the colour of white can shift with the laser.'))],
+  [paragraph(tr('The readings are then gone. The app then estimates the light from the currents of your laser: grey can shift slightly, and white can change colour.'))],
   [button(tr('Delete calibration'), async () => {
     try {
       await save({ laserCalibration: '' });

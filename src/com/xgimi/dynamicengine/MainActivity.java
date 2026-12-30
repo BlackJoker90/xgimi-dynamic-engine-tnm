@@ -612,8 +612,7 @@ public final class MainActivity extends Activity {
                 : "--";
         String errLine = (s.lastError != null && !s.lastError.isEmpty())
                 ? ("\nNote:         " + s.lastError) : "";
-        String flagsStr = (s.bypassActive ? " [STOCK A/B]" : "")
-                + (s.fastCutActive ? " [CUT]" : "");
+        String flagsStr = s.bypassActive ? " [STOCK A/B]" : "";
         String dtmStr = !s.isHdr ? "SDR" : (s.hdrDyTone == 1 ? "ON" : (s.hdrDyTone == 0 ? "OFF" : "--"));
         String laserLine = s.bypassActive
                 ? String.format(Locale.US, "Native DBLE (Base %d / %d — live FPGA unexposed)",

@@ -29,6 +29,8 @@ public final class FakeProjectorHal {
   static boolean tv(int c,Parcel d,Parcel r){ switch(c){ case 34: r.writeInt(pictureMode);return true; case 78: r.writeInt(hdrType);return true; case 115: r.writeBoolean(true);return true; case 116: r.writeInt(gamma);return true;
     case 174: d.readInt(); tone.put(key(),d.readInt()); toneWrites++; r.writeBoolean(true); return true; case 175: r.writeInt(tone()); return true; case 199: iris=d.readInt(); r.writeInt(0); return true; case 200: r.writeInt(iris); return true;
     case 76: r.writeInt(120);return true; case 77: r.writeInt(10);return true; case 75: r.writeInt(1); return true; } return false; }
-  static boolean fac(int c,Parcel d,Parcel r){return false;}
+  /** The laser currents of one real unit; mute = a projector that does not tell them. */
+  public static volatile boolean mute; public static int[] currents(int level){ return new int[]{(int)Math.round(251+.501*level),(int)Math.round(113+.426*level),(int)Math.round(147+.487*level)}; }
+  static boolean fac(int c,Parcel d,Parcel r){ if(c!=128||mute)return false; int[] i=currents(laser); r.writeBoolean(true); r.writeInt(1); r.writeInt(16); for(int x:i)r.writeInt(x); return true; }
   static boolean lut(int c,Parcel d,Parcel r){ if(noLut)lutRefused++; if(c!=13||noLut)return false; lut=new char[][]{d.chars.get(0),d.chars.get(1),d.chars.get(2)}; sleep(slow?8:3); return true; }
 }

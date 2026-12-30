@@ -1,88 +1,72 @@
 package com.xgimi.dynamicengine;
 
 /**
- * Decides how much laser light a picture needs. The curves keep every tone below the knee the same at any level, so
- * only black shows a change of light. A new scene therefore sets the light at once; within a scene it hardly moves.
- * Without a table of the light at each level (HDR) the laser stays full and the curve straight.
+ * Decides how much laser light a picture needs. The curves keep every tone below the knee the same at any level, so only
+ * black changes with the light. But the light of a level is never known exactly, nor the moment at which it changes, and
+ * both errors grow with the size of the step. So the light only glides: up as soon as a picture needs more, down after a
+ * second in which none did. Cuts are no exception, a jump right after a cut is seen as well.
+ * Without the light of each level (HDR) the laser stays full and the curve straight.
  */
 final class LightControl {
-    private static final double NEW_SCENE = 0.25;   // how different the picture is, 0 to 1 ...
-    private static final double UNUSUAL = 4.0;      // ... and how many times more than in the pictures before
-    private static final long HOLD_MS = 3000L;      // the scene must need less light for this long
-    private static final double LESS = 0.25;        // and at least this much less, in log light: a smaller gain in black is not worth a movement
-    private static final double SINK_PER_S = 0.12;  // then the light sinks this fast, in log light
+    // In log light. A curve that arrives 40 ms before or after its laser level is then off by less than 2 % ...
+    private static final double RISE_PER_S = 0.4;
+    private static final double SINK_PER_S = 0.12;  // ... and black falls too slowly to be seen
+    private static final long HOLD_MS = 1000L;
+    private static final long LONGEST_MS = 100L;    // a picture that comes late does not make the step larger
 
     /** A laser level and the curves that belong to it. */
     static final class Light {
         final int laser;
         final DynamicLutSolver.Result curve;
-        final boolean newScene;
 
-        Light(int laser, DynamicLutSolver.Result curve, boolean newScene) {
+        Light(int laser, DynamicLutSolver.Result curve) {
             this.laser = laser;
             this.curve = curve;
-            this.newScene = newScene;
         }
     }
 
     private static final DynamicLutSolver.Result STRAIGHT =
             new DynamicLutSolver.Result(DynamicLutSolver.sharedIdentityLut(), 1.0, 1.0, 1.0, 1.0, true);
 
-    private final double[] needs = new double[256]; // of this scene, a ring that holds HOLD_MS even if pictures come every 12 ms
-    private final long[] times = new long[256];
+    private final double[] needs = new double[128]; // a ring that holds HOLD_MS even if pictures come every 8 ms
+    private final long[] times = new long[128];
     private int count;
-    private long sceneMs;
     private double light;
-    private double goal;
-    private double before;    // what the last picture needed
     private long beforeMs;
     private boolean started;
-    private boolean secondPicture;
 
-    static Light full(int ceiling) { return new Light(ceiling, STRAIGHT, false); }
-
+    /** The next picture gets its light at once, because none is on the screen before it. */
     void reset() { started = false; }
 
-    static boolean isNewScene(FrameMetrics m) {
-        return m.cutCombinedScore >= NEW_SCENE && m.cutAdaptiveRatio >= UNUSUAL;
-    }
-
-    /** The light for this picture. floor is the lowest laser level the owner allows. */
-    Light next(LaserCalibration cal, FrameMetrics m, long nowMs, int floor, int ceiling) {
+    /**
+     * The light for a picture that must stay exact up to this code, in percent.
+     * floor is the lowest laser level the owner allows.
+     */
+    Light next(LaserCalibration cal, double exactUpToPct, long nowMs, int floor, int ceiling) {
         if (cal == null) {
             reset();
-            return full(ceiling);
+            return new Light(ceiling, STRAIGHT);
         }
         int lowest = Math.min(ceiling, Math.max(floor, cal.floorLaser()));
         // Only small highlights may run into the shoulder, everything else stays exact
-        double need = Math.pow(m.exactUpToPct / 100.0 / LaserCalibration.KNEE, cal.gamma());
-        boolean newScene = isNewScene(m);
-        int laser = cal.laserFor(follow(Math.max(cal.ratio(lowest), Math.min(1.0, need)), newScene, nowMs), lowest);
-        return new Light(laser, cal.compensation(laser), newScene);
+        double need = Math.pow(exactUpToPct / 100.0 / LaserCalibration.KNEE, cal.gamma());
+        int laser = cal.laserFor(glide(Math.max(cal.ratio(lowest), Math.min(1.0, need)), nowMs), lowest);
+        return new Light(laser, cal.compensation(laser));
     }
 
-    private double follow(double need, boolean newScene, long nowMs) {
-        if (!started || newScene) {
-            // Brighter at once. Darker only after a second picture, so that a single dark one does not flicker.
-            light = goal = started ? Math.max(light, need) : need;
-            secondPicture = started;
-            started = true;
-            count = 0;
-            sceneMs = nowMs;
-        } else if (secondPicture) {
-            light = goal = Math.max(before, need);
-            secondPicture = false;
-        } else {
-            needs[count % needs.length] = Math.min(before, need); // a flash of one picture does not count
-            times[count++ % times.length] = nowMs;
-            double most = 0.0;
-            for (int i = Math.max(0, count - needs.length); i < count; i++) {
-                if (nowMs - times[i % times.length] < HOLD_MS) most = Math.max(most, needs[i % needs.length]);
-            }
-            if (most > goal || nowMs - sceneMs >= HOLD_MS && most < goal * Math.exp(-LESS)) goal = most;
-            light = Math.max(goal, light * Math.exp(-SINK_PER_S * Math.min(250L, nowMs - beforeMs) / 1000.0));
+    private double glide(double need, long nowMs) {
+        if (!started) count = 0;
+        needs[count % needs.length] = need;
+        times[count++ % times.length] = nowMs;
+        double most = need;
+        for (int i = Math.max(0, count - needs.length); i < count; i++) {
+            if (nowMs - times[i % times.length] < HOLD_MS) most = Math.max(most, needs[i % needs.length]);
         }
-        before = need;
+        double seconds = Math.min(LONGEST_MS, nowMs - beforeMs) / 1000.0;
+        if (!started) light = most;
+        else if (most > light) light = Math.min(most, light * Math.exp(RISE_PER_S * seconds));
+        else light = Math.max(most, light * Math.exp(-SINK_PER_S * seconds));
+        started = true;
         beforeMs = nowMs;
         return light;
     }

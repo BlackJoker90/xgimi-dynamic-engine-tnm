@@ -48,8 +48,9 @@ Zweimal schnell die Stummtaste auf der Fernbedienung bewirkt dasselbe wie der Sc
 Ein gedimmter Laser verschiebt auch die Farbe von Weiß. Die Seite führt dich durch die Messung mit deiner eigenen
 Sonde. Das machst du einmal.
 
-Keine Sonde? Die App dimmt trotzdem, mit typischen Werten. Das ist ungenauer: Grau kann zu hell oder zu dunkel werden, und
-die Farbe von Weiß wird nicht korrigiert. Die Seite weist darauf hin, bis du kalibrierst.
+Keine Sonde? Die App dimmt trotzdem. Das Licht jeder Stufe berechnet sie aus den Strömen, die dein Laser meldet. Das kommt
+nah heran, ist aber nicht gemessen: Grau kann etwas zu hell oder zu dunkel werden, und die Farbe von Weiß wird nicht
+korrigiert. Die Seite weist darauf hin, bis du kalibrierst.
 
 <p align="center">
   <img src="docs/images/de/calibrate.png" width="100%" alt="Die Kalibrierung erklärt die Laserstufen und prüft, ob alles bereit ist">
@@ -203,13 +204,16 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
 - **Kalibrierung** je Laserstufe. SDR dimmt nur so weit, dass den Spitzlichtern zusammen höchstens 0,06 % des Lichts eines
   weißen Bildes fehlen. Alles andere bleibt exakt, denn jede Stufe bekommt eine eigene Kurve für Rot, Grün und Blau. Die
   Kalibrierung gilt, solange ihre höchste Stufe dem vollen Laser entspricht. Bei HDR bleibt der Laser voll.
-- **Ohne Kalibrierung** nimmt die App das Licht jeder Stufe aus [einer veröffentlichten Messung](https://www.laurentwillen.com/en/test-reviews/projectors-tests-reviews/xgimi-titan-noir-max-test-review/)
-  und korrigiert keine Farbe. [Eine andere Messung](https://us.xgimi.com/blogs/buying-guide/titan-noir-max-review-test-on-contrast-noise-calibration)
-  findet auf den kleinen Stufen viel mehr Licht. Passen die Werte nicht zum Gerät, ist Grau falsch und wandert mit dem
-  Laser. Das Original arbeitet immer mit so einer Schätzung.
-- **Ein Licht je Szene.** Eine hellere Szene bekommt ihr Licht mit dem ersten Bild, das die App von ihr liest, eine
-  dunklere mit dem zweiten. Innerhalb einer Szene steigt das Licht, wenn das Bild es braucht, und sinkt sonst spät und
-  langsam, denn jede Änderung sieht man im Schwarz. Regler für das Tempo gibt es nicht.
+- **Ohne Kalibrierung** berechnet die App das Licht jeder Stufe aus den Strömen der drei Laser, die der Projektor meldet:
+  Licht wächst mit dem Strom über einer Schwelle. Zwei veröffentlichte Messungen eines Titan Noir Max unterscheiden sich
+  auf der kleinsten Stufe um drei Viertel, darum passt keine feste Tabelle zu jedem Gerät. Die Ströme zweier Geräte ergeben
+  beide: [diese](https://www.laurentwillen.com/en/test-reviews/projectors-tests-reviews/xgimi-titan-noir-max-test-review/)
+  auf 5 % genau bis Stufe 500, [diese](https://us.xgimi.com/blogs/buying-guide/titan-noir-max-review-test-on-contrast-noise-calibration)
+  auf 3 %. Die Farbe wird nicht korrigiert. Das Original arbeitet mit einer festen Tabelle.
+- **Das Licht gleitet.** Es steigt, sobald das Bild mehr braucht, und sinkt langsam, wenn eine Sekunde lang kein Bild mehr
+  gebraucht hat. Auch ein Schnitt ist keine Ausnahme: Das Licht einer Stufe und der Moment, in dem es wechselt, sind nie
+  genau bekannt, darum blitzt bei einem großen Schritt das Grau. Der Preis: Nach einem Schnitt von sehr dunkel auf sehr hell
+  brauchen Spitzlichter bis zu drei Sekunden für ihr volles Licht. Regler für das Tempo gibt es nicht.
 - **Laser und Kurven wechseln gemeinsam.** Sie werden gleichzeitig geschrieben. Nacheinander, wie im Original, blitzt
   Grau bei jedem Lichtwechsel kurz auf oder sackt ab.
 - **Die unteren 14 %** des Bildes zählen nicht mit, damit Untertitel den Laser nicht bewegen. Ganz aus geht der Laser

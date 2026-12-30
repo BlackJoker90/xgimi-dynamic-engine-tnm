@@ -987,7 +987,6 @@ public final class WebControlServer {
         sb.append(",\"p95Peak\":").append(String.format(Locale.US, "%.1f", t.p95PeakRgbPct));
         sb.append(",\"p995Peak\":").append(String.format(Locale.US, "%.1f", t.p995PeakRgbPct));
         sb.append(",\"nbFrac\":").append(String.format(Locale.US, "%.3f", t.nearBlackDetailFrac));
-        sb.append(",\"cut\":").append(t.fastCutActive);
         sb.append(",\"bypass\":").append(t.bypassActive);
         sb.append(",\"loopMs\":").append(String.format(Locale.US, "%.1f", t.loopLatencyMs));
         sb.append(",\"ts\":").append(t.timestampMs);
@@ -2302,15 +2301,14 @@ public final class WebControlServer {
             "  const vl=$('vLaser');if(vl){vl.textContent=t.bypass?('Native DBLE (Base '+(t.ceil||1000)+')'):(t.blanked?'Blackout (0%)':(t.ceil>0?(lp+'% ('+t.laser+'/'+t.ceil+')'):'--'));vl.style.color=t.bypass?'var(--amber)':'var(--acc)';}\n" +
             "  const sbs=$('sbSig');if(sbs)sbs.textContent=sig+(t.bypass?' • STOCK':'');\n" +
             "  const sbl=$('sbLaser');if(sbl)sbl.textContent=t.bypass?'Native DBLE':(t.blanked?'Blackout':(t.ceil>0?(lp+'% ('+t.laser+')'):'--'));\n" +
-            "  const fl=t.cut?' [CUT]':'';\n" +
             "  const db=dbleLabel(t.nativeDble),dt=t.hdr?dtmLabel(t.hdrDyTone):'SDR';\n" +
             "  const dh=$('lblHdrDtmHw');if(dh)dh.textContent=(t.hdrDyTone===1||t.hdrDyTone===0)?('HW DTM: '+dtmLabel(t.hdrDyTone)):'';\n" +
             "  const vn=$('vNativeState');if(vn){vn.textContent='DBLE '+db+' • DTM '+dt;vn.style.color=(t.nativeDble===1||t.hdrDyTone===1)?'var(--amber)':'var(--acc)';}\n" +
             "  const dbBlk=(t.dbleSuppressed>0)?(' (blk '+t.dbleSuppressed+')'):'';\n" +
-            "  const sb=$('lblScopeBadge');if(sb)sb.textContent=sig+' | '+(t.vssOpen?t.vssBackend:t.mode==='dynamics'?'WAIT':'VSS off')+(t.loopMs?(' '+t.loopMs.toFixed(0)+'ms'):'')+fl;\n" +
+            "  const sb=$('lblScopeBadge');if(sb)sb.textContent=sig+' | '+(t.vssOpen?t.vssBackend:t.mode==='dynamics'?'WAIT':'VSS off')+(t.loopMs?(' '+t.loopMs.toFixed(0)+'ms'):'');\n" +
             "  $('vLut').textContent=t.bypass?('Native ('+(t.hdr?'DBLE+DTM':'DBLE')+')'):((t.gain||1).toFixed(2)+'x | Toe '+fmtSigned(t.lowEndLift||0));\n" +
             "  $('vFftb').textContent=(t.bypass?'STOCK':t.fftb);\n" +
-            "  const vd=$('vDiag');if(vd)vd.textContent='APL '+(t.apl||0).toFixed(1)+'% • P99 '+Math.round(t.p995||0)+'%'+fl;\n" +
+            "  const vd=$('vDiag');if(vd)vd.textContent='APL '+(t.apl||0).toFixed(1)+'% • P99 '+Math.round(t.p995||0)+'%';\n" +
             "  const dl=$('lblDbleLive');if(dl)dl.textContent='DBLE '+db+dbBlk;\n" +
             "  const hl=hwIrisLabel(t.hwIris);\n" +
             "  ['lblHwIris','lblHwIrisProf'].forEach(id=>{const el=$(id);if(el)el.textContent=hl?('HW: '+hl):'';});\n" +
@@ -2407,17 +2405,16 @@ public final class WebControlServer {
             "    ctx.fillText(t.bypass?('LUT: NATIVE '+(t.hdr?'DTM':'STOCK')):('LUT: '+(t.gain||1).toFixed(2)+'x  TOE: '+fmtSigned(t.lowEndLift||0)),hx+250,24);\n" +
             "    ctx.fillStyle='#FBBF24';\n" +
             "    const stTag=t.bypass?'STOCK':t.fftb;\n" +
-            "    ctx.fillText(stTag+(t.cut?' [CUT]':''),hx+450,24);\n" +
+            "    ctx.fillText(stTag,hx+450,24);\n" +
             "    ctx.font='11px monospace';ctx.fillStyle='#94A3B8';\n" +
             "    const rgb=t.hwRgb||[0,0,0];\n" +
             "    ctx.fillText('APL '+(t.apl||0).toFixed(1)+'%  P99.5 '+(t.p995||0).toFixed(1)+'%  PeakRGB P99.5 '+(t.p995Peak||0).toFixed(1)+'%  DAC['+rgb[0]+','+rgb[1]+','+rgb[2]+']',hx+8,40);\n" +
             "  } else {ctx.fillStyle='#64748B';ctx.font='14px sans-serif';ctx.fillText('Waiting for live Titan Noir histogram frames...',hx+130,hy+95);}\n" +
             "  const tx=14,ty=262,tw=W-28,th=84;\n" +
             "  ctx.fillStyle='#090D15';ctx.fillRect(tx,ty,tw,th);ctx.strokeStyle='#1E293B';ctx.strokeRect(tx,ty,tw,th);\n" +
-            "  ctx.font='10px monospace';ctx.fillStyle='#64748B';ctx.fillText('15s TIMELINE  Teal=Laser%  Cyan=LUTGain  Amber=APL%  Red=Cut',tx+6,ty+12);\n" +
+            "  ctx.font='10px monospace';ctx.fillStyle='#64748B';ctx.fillText('15s TIMELINE  Teal=Laser%  Cyan=LUTGain  Amber=APL%',tx+6,ty+12);\n" +
             "  if(frames.length>1){\n" +
-            "    frames.forEach((f,i)=>{if(f.cut){ctx.fillStyle='rgba(248,113,113,0.45)';ctx.fillRect(tx+(i/119)*tw,ty+14,2,th-16);}\n" +
-            "      if(f.blanked||f.bypass){ctx.fillStyle='rgba(167,139,250,0.22)';ctx.fillRect(tx+(i/119)*tw,ty+th-6,Math.max(2,tw/119),4);}});\n" +
+            "    frames.forEach((f,i)=>{if(f.blanked||f.bypass){ctx.fillStyle='rgba(167,139,250,0.22)';ctx.fillRect(tx+(i/119)*tw,ty+th-6,Math.max(2,tw/119),4);}});\n" +
             "    const plot=(fn,col,dash)=>{ctx.save();if(dash)ctx.setLineDash([4,3]);ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();\n" +
             "      frames.forEach((f,i)=>{const x=tx+(i/119)*tw,y=ty+th-4-Math.max(0,Math.min(1,fn(f)))*(th-20);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});ctx.stroke();ctx.restore();};\n" +
             "    plot(f=>f.ceil>0?(f.laser/f.ceil):0,'#25D3B6',false);\n" +

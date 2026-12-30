@@ -7,7 +7,7 @@ import java.util.TreeMap;
 
 /**
  * Colour and brightness of the laser at several levels, parsed from the text the owner pastes, or
- * typical brightness where nobody has measured. Light is relative R, G, B linear light: 1,1,1 at the highest measured level (the
+ * the brightness that its currents tell where nobody has measured. Light is relative R, G, B linear light: 1,1,1 at the highest measured level (the
  * reference), solved from the white's xyY in the projector's own primaries. Immutable, pure Java.
  */
 final class LaserCalibration {
@@ -18,13 +18,6 @@ final class LaserCalibration {
     static final double KNEE = 0.985;
     private static final String[] COLOURS = { "red", "green", "blue" };
 
-    /**
-     * Lumens of white at brightness 1 to 10 (level 100 to 1000), measured on another Titan Noir Max by laurentwillen.com.
-     * Level 3 continues the line from 200 to 100. A candidate: a second published series falls only half as far, but the
-     * laser currents of the owner's projector follow this one to 5 %.
-     */
-    private static final int[] TYPICAL_LEVELS = { 3, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 };
-    private static final double[] TYPICAL_LUMENS = { 564, 940, 1328, 1704, 2068, 2419, 2789, 3137, 3485, 3825, 4177 };
     /** Of the panel without a LUT, measured on a Titan Noir Max; the page fills it in as well. */
     private static final double TYPICAL_GAMMA = 2.21;
 
@@ -117,35 +110,23 @@ final class LaserCalibration {
         return null;
     }
 
-    /** What the light follows: the calibration, else the typical values; null = nothing may dim (HDR, or no curves). */
-    static LaserCalibration forDimming(ConfigStore.Settings cfg, boolean isHdr, int hdrType, int ceilingLaser) {
+    /** What the light follows: the calibration, else the laser currents; null = nothing may dim (HDR, or no curves). */
+    static LaserCalibration forDimming(ConfigStore.Settings cfg, boolean isHdr, int hdrType, int ceilingLaser,
+            LaserCurrents currents) {
         LaserCalibration cal = active(cfg, isHdr, hdrType, ceilingLaser);
         if (cal != null || !cfg.sdrLutCompensationEnabled
                 || ConfigStore.profileForSignal(isHdr, hdrType) != ConfigStore.PROFILE_SDR) return cal;
-        return typical(ceilingLaser);
+        return estimated(ceilingLaser, currents);
     }
 
-    /** Brightness only, up to this ceiling. How the colour of white shifts differs too much to guess: it stays uncorrected. */
-    static LaserCalibration typical(int ceilingLaser) {
-        int n = 0;
-        while (n < TYPICAL_LEVELS.length && TYPICAL_LEVELS[n] < ceilingLaser) n++;
-        if (n == 0) return null; // Full laser is the lowest level there is
-        int[] levels = Arrays.copyOf(TYPICAL_LEVELS, n + 1);
-        double[] luminance = Arrays.copyOf(TYPICAL_LUMENS, n + 1);
-        levels[n] = ceilingLaser;
-        if (n == TYPICAL_LEVELS.length) {
-            luminance[n] = luminance[n - 1];
-        } else {
-            luminance[n] = TYPICAL_LUMENS[n - 1] + (TYPICAL_LUMENS[n] - TYPICAL_LUMENS[n - 1])
-                    * (ceilingLaser - TYPICAL_LEVELS[n - 1]) / (TYPICAL_LEVELS[n] - TYPICAL_LEVELS[n - 1]);
-        }
-        double full = luminance[n];
-        double[][] light = new double[n + 1][3];
-        for (int i = 0; i <= n; i++) {
-            luminance[i] /= full;
-            Arrays.fill(light[i], luminance[i]);
-        }
-        return new LaserCalibration(TYPICAL_GAMMA, levels, light, luminance);
+    /** Brightness only, up to this ceiling. The colour of white shifts by less than the currents can tell: it stays uncorrected. */
+    static LaserCalibration estimated(int ceilingLaser, LaserCurrents currents) {
+        int lowest = XgimiHardwareBridge.FINE_MIN_LASER;
+        if (ceilingLaser <= lowest) return null; // Full laser is the lowest level there is
+        double[] luminance = { currents.light(lowest, ceilingLaser), 1.0 }; // a straight line, like the currents
+        double[][] light = new double[2][3];
+        for (int i = 0; i < 2; i++) Arrays.fill(light[i], luminance[i]);
+        return new LaserCalibration(TYPICAL_GAMMA, new int[] { lowest, ceilingLaser }, light, luminance);
     }
 
     /** The saved calibration if it applies to this signal and ceiling, or null. */

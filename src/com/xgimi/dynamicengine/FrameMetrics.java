@@ -27,10 +27,6 @@ public final class FrameMetrics {
     public final int[] wfPeakRgb64 = new int[WF_COLS];           // 0..255 max(R,G,B) per column
     public double nearBlackDetailFrac;  // Fraction in shadow-detail band (18..56)
 
-    // Shot-boundary detection metrics
-    public double cutCombinedScore;
-    public double cutAdaptiveRatio;
-
     // Unmasked full-frame FFTB metrics
     public int maxRgb;
 
@@ -58,8 +54,6 @@ public final class FrameMetrics {
         Arrays.fill(wfDensity, (byte) 0);
         Arrays.fill(wfPeakRgb64, 0);
         nearBlackDetailFrac = 0.0;
-        cutCombinedScore = 0.0;
-        cutAdaptiveRatio = 0.0;
         maxRgb = 0;
         letterboxTopRows = 0;
         letterboxBottomRows = 0;

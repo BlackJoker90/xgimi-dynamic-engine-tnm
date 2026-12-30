@@ -68,7 +68,7 @@ public final class DynamicEngineService extends Service {
         public boolean outputWritten;        // The hardware accepted laser and LUT of this mode
         public long revision;                // CONFIG_REVISION this tick worked with
         public double lightPct = -1.0;       // Light the laser gives now, 100 at the ceiling; negative = unknown
-        public boolean lightMeasured;        // lightPct comes from the calibration, not from the typical values
+        public boolean lightMeasured;        // lightPct comes from the calibration, not from the laser currents
         public double[] floorLightPct;       // The same light at each of LASER_FLOORS; null = unknown
         public MeasureHold measure;
         public String calibrationState = "not active: the app is not running";
@@ -124,7 +124,6 @@ public final class DynamicEngineService extends Service {
         public double p95PeakRgbPct;
         public double p995PeakRgbPct;
         public double nearBlackDetailFrac;
-        public boolean fastCutActive;
         public boolean bypassActive;
         public int[] lumaHist64 = new int[FrameMetrics.HIST_BINS];
         public int[] peakRgbHist64 = new int[FrameMetrics.HIST_BINS];
@@ -188,6 +187,7 @@ public final class DynamicEngineService extends Service {
     private volatile int activeSignalProfile = ConfigStore.PROFILE_SDR;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final LightControl lightControl = new LightControl();
+    private final LaserCurrents currents = new LaserCurrents();
     private final BlackPicture blackPicture = new BlackPicture();
     private final LightWriter writer = new LightWriter(new LightWriter.Projector() {
         @Override
@@ -894,6 +894,7 @@ public final class DynamicEngineService extends Service {
         private final XgimiHardwareBridge hw;
         private volatile boolean closed;
         private boolean fast;
+        private Status last;
 
         StatusPoller(XgimiHardwareBridge hw) {
             super("DynEngineStatus");
@@ -910,6 +911,17 @@ public final class DynamicEngineService extends Service {
         synchronized void close() {
             closed = true;
             notifyAll();
+        }
+
+        /** Together with their level, unless the laser moved in between or somebody else may have moved it. */
+        private void readCurrents(Status s) {
+            int before = gate == Gate.OPEN ? writer.settledLaser() : -1;
+            s.hwRgb = hw.getCurHwCurrentRgb();
+            int after = writer.settledLaser();
+            boolean same = last != null && last.pictureMode == s.pictureMode && last.hdrType == s.hdrType
+                    && Arrays.equals(last.lumens, s.lumens);
+            last = s;
+            if (same && before > 0 && after > 0 && Math.abs(before - after) <= 4) currents.read((before + after) / 2, s.hwRgb);
         }
 
         @Override
@@ -929,7 +941,7 @@ public final class DynamicEngineService extends Service {
                     s.dvTmaxSize = hw.getDolbyVisionTmaxSize();
                     s.dvTmaxGain = hw.getDolbyVisionTmaxGain();
                     s.dvPicMode = hw.getDolbyVisionPicMode();
-                    s.hwRgb = hw.getCurHwCurrentRgb();
+                    readCurrents(s);
                     if (!closed) latest.set(s);
                 } catch (Throwable t) {
                     Log.w(TAG, "Status poll failed: " + t);
@@ -1129,6 +1141,7 @@ public final class DynamicEngineService extends Service {
                 if (nowHdr != prevHdr) {
                     // Signal mode changed (SDR <-> HDR10): pure RAM-only identity LUT reset (never touch NVRAM gamma)
                     blackPicture.reset();
+                    currents.reset();
                     final boolean stock = prevBypass; // Not before it was handed over
                     output.runExclusive(() -> {
                         lightControl.reset();
@@ -1186,6 +1199,7 @@ public final class DynamicEngineService extends Service {
                 if (st.pictureMode >= 0 && st.pictureMode != picMode) {
                     // The firmware loads laser, curve and tone mapping of the new picture mode
                     picMode = st.pictureMode;
+                    currents.reset();
                     output.runExclusive(() -> {
                         writer.startOver();
                         if (!bypassNow && st.hdrDyTone >= 0 && (st.hdrDyTone > 0) != cfg.hdr10UseNativeDtm) {
@@ -1301,15 +1315,14 @@ public final class DynamicEngineService extends Service {
             }
 
             final LaserCalibration calibration = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
-            final LaserCalibration dimming = LaserCalibration.forDimming(cfg, prevHdr, hdrType, baselineCeilingLaser);
+            final LaserCalibration dimming = LaserCalibration.forDimming(cfg, prevHdr, hdrType, baselineCeilingLaser, currents);
+            final int lowestKnown = calibration != null ? calibration.floorLaser() : currents.lowest(baselineCeilingLaser);
             LightControl.Light light = null; // What the picture needs; null = unknown for now, leave everything as it is
             if (!bypassNow && hold == null) {
-                if (captured) {
-                    light = lightControl.next(dimming, metrics, nowMs,
-                            cfg.dimmingFloor(ConfigStore.PROFILE_SDR), baselineCeilingLaser);
-                } else if (consecutiveCaptureFailures >= MAX_TRANSIENT_CAPTURE_FAILS) {
-                    lightControl.reset();
-                    light = LightControl.full(baselineCeilingLaser); // Nobody can see what is on screen, e.g. DRM
+                boolean blind = consecutiveCaptureFailures >= MAX_TRANSIENT_CAPTURE_FAILS; // e.g. DRM: it may need everything
+                if (captured || blind) {
+                    light = lightControl.next(dimming, captured ? metrics.exactUpToPct : 100.0, nowMs,
+                            Math.max(cfg.dimmingFloor(ConfigStore.PROFILE_SDR), lowestKnown), baselineCeilingLaser);
                 }
             }
 
@@ -1390,7 +1403,7 @@ public final class DynamicEngineService extends Service {
             } else if (light != null) {
                 boolean black = laserMayGoOff && captured && metrics.maxRgb <= BlackPicture.BLACK;
                 // Never below the lowest known level: until the laser is off, a picture may come back at any moment
-                int lowest = dimming == null ? light.laser : dimming.floorLaser();
+                int lowest = dimming == null ? light.laser : lowestKnown;
                 int level = blackPicture.next(black, Math.min(outLaser, light.laser), lowest, nowMs);
                 if (level == BlackPicture.PICTURE_DECIDES) {
                     outLaser = light.laser;
@@ -1520,7 +1533,6 @@ public final class DynamicEngineService extends Service {
             snap.p95PeakRgbPct = captured ? metrics.p95PeakRgbPct : 0.0;
             snap.p995PeakRgbPct = captured ? metrics.p995PeakRgbPct : 0.0;
             snap.nearBlackDetailFrac = captured ? metrics.nearBlackDetailFrac : 0.0;
-            snap.fastCutActive = light != null && light.newScene;
             snap.bypassActive = bypassNow;
             if (captured) {
                 System.arraycopy(metrics.lumaHist64, 0, snap.lumaHist64, 0, FrameMetrics.HIST_BINS);
@@ -1545,8 +1557,8 @@ public final class DynamicEngineService extends Service {
         }
     }
 
-    private static double lightPct(LaserCalibration measured, int laser, int ceiling) {
-        LaserCalibration cal = measured != null ? measured : LaserCalibration.typical(ceiling);
+    private double lightPct(LaserCalibration measured, int laser, int ceiling) {
+        LaserCalibration cal = measured != null ? measured : LaserCalibration.estimated(ceiling, currents);
         return cal == null ? 100.0 : 100.0 * cal.luminanceAt(laser);
     }
 
