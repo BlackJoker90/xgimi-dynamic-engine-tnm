@@ -91,33 +91,33 @@ final class LightTests {
         check("A small bright spot leaves the laser at its lowest", first == cal.ratio(FLOOR));
         check("A growing one raises it bit by bit up to full: at most by " + largest, last > 0.95 && largest < 0.2);
 
+        sameLightWhereverItIs("A line of 600 x 2", 600, 1, 0, 0, 600, 2);
+        sameLightWhereverItIs("A line of 1800 x 1", 60, 1, 0, 0, 1800, 1);
+        sameLightWhereverItIs("A line that leans to the right", 800, 600, 1.5, 1, 4, 1);
+        sameLightWhereverItIs("A line that leans to the left", 800, 600, -1, 1, 4, 1);
+        sameLightWhereverItIs("A row of short upright strokes", 600, 40, 20, 0, 2, 30);
+    }
+
+    /** One shape made of parts, moved by single pixels in both directions. */
+    private static void sameLightWhereverItIs(String name, int left, int parts, double right, int down, int width,
+            int height) {
+        LaserCalibration cal = calibration();
+        VssLumaCapture capture = new VssLumaCapture();
+        FrameMetrics m = new FrameMetrics();
+        byte[] buf = new byte[1920 * 1080 * 4];
         double lowest = 1.0, highest = 0.0;
-        for (int y = 495; y < 510; y++) {
+        for (int shift = 0; shift < 32; shift++) {
             Arrays.fill(buf, (byte) 40);
-            fill(buf, 600, y, 600, 2, 255);
+            for (int part = 0; part < parts; part++) {
+                fill(buf, left + (shift > 15 ? shift - 15 : 0) + (int) Math.floor(part * right),
+                        200 + Math.min(shift, 15) + part * down, width, height, 255);
+            }
             capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
             double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
             lowest = Math.min(lowest, light);
             highest = Math.max(highest, light);
         }
-        check("A thin line needs the same light wherever it is: " + lowest + " to " + highest, highest < lowest * 1.4);
-        for (double slope : new double[] {0, 1.5, -1}) { // Columns per row, 0 = one single row
-            lowest = 1.0;
-            highest = 0.0;
-            for (int shift = 0; shift < 16; shift++) {
-                Arrays.fill(buf, (byte) 40);
-                if (slope == 0) fill(buf, 60, 495 + shift, 1800, 1, 255);
-                for (int row = 0; slope != 0 && row < 600; row++) {
-                    fill(buf, 800 + shift + (int) Math.floor(row * slope), 200 + row, 4, 1, 255);
-                }
-                capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
-                double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
-                lowest = Math.min(lowest, light);
-                highest = Math.max(highest, light);
-            }
-            check("So does one with slope " + slope + ": " + lowest + " to " + highest,
-                    highest < lowest * 1.1);
-        }
+        check(name + " needs the same light wherever it is: " + lowest + " to " + highest, highest < lowest * 1.1);
     }
 
     private static void fill(byte[] buf, int left, int top, int width, int height, int code) {
