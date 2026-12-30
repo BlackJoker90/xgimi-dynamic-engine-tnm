@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { chrome, wait } from './chrome.mjs';
 const ROOT = new URL('../../', import.meta.url).pathname, OUT = ROOT + 'build/page/';   // pictures
-const CAL = `gamma 2.21\nred 0.7215 0.2788\ngreen 0.1125 0.8253\nblue 0.1365 0.0462\n300 0.3127 0.3290 20\n200 0.3130 0.3270 14.4\n100 0.3150 0.3230 8.2\n50 0.3190 0.3150 4.9\n25 0.3260 0.3040 3.1\n`;
+const CAL = `gamma 2.21\nred 0.7215 0.2788\ngreen 0.1125 0.8253\nblue 0.1365 0.0462\n300 0.3127 0.3290 20\n200 0.3130 0.3270 15.4\n100 0.3150 0.3230 10.8\n50 0.3190 0.3150 8.4\n25 0.3260 0.3040 7.2\n`;
 const chosen = process.argv.slice(2);
 const c = await chrome(); const servers = [];
 let port = +process.env.SIM_PORT, failed = 0;

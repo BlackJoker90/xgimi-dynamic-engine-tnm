@@ -40,7 +40,7 @@ await Promise.all(Object.entries(TEXTS).map(([language, w]) => run('pictures-' +
     const box = await sheet.js(`(() => { const r = document.body.firstElementChild.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()`);
     await sheet.clip(DOCS + file, box);
   };
-  const banner = shape => `<div class="banner ${shape}"><header><span class="mark"></span>Dynamic Engine</header><h1>${w.headline}</h1><p>${w.device}</p>${strip('first', 1, w.off, w.full)}${strip('second', .1, w.on, w.follows)}<div class="phone"><img src="${on}"></div></div>`;
+  const banner = shape => `<div class="banner ${shape}"><header><span class="mark"></span>Dynamic Engine</header><h1>${w.headline}</h1><p>${w.device}</p>${strip('first', 1, w.off, w.full)}${strip('second', .36, w.on, w.follows)}<div class="phone"><img src="${on}"></div></div>`;
   await draw(language + '/banner.png', banner('round')); if (language === 'en') await draw('social-preview.png', banner(''));
   await draw(language + '/compare.png', `<div class="pair"><div class="phone"><img src="${off}"></div><div class="phone"><img src="${on}"></div></div>`);
   await draw(language + '/calibrate.png', `<div class="window"><img src="${calibrate}"></div>`);
