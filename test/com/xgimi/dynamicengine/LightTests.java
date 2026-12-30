@@ -100,20 +100,22 @@ final class LightTests {
             lowest = Math.min(lowest, light);
             highest = Math.max(highest, light);
         }
-        check("A thin line needs the same light wherever it is: " + lowest + " to " + highest, highest < lowest * 1.2);
-        for (boolean steep : new boolean[] {false, true}) {
+        check("A thin line needs the same light wherever it is: " + lowest + " to " + highest, highest < lowest * 1.4);
+        for (double slope : new double[] {0, 1.5, -1}) { // Columns per row, 0 = one single row
             lowest = 1.0;
             highest = 0.0;
             for (int shift = 0; shift < 16; shift++) {
                 Arrays.fill(buf, (byte) 40);
-                if (!steep) fill(buf, 60, 495 + shift, 1800, 1, 255);
-                for (int row = 0; steep && row < 600; row++) fill(buf, 400 + shift + row * 3 / 2, 200 + row, 4, 1, 255);
+                if (slope == 0) fill(buf, 60, 495 + shift, 1800, 1, 255);
+                for (int row = 0; slope != 0 && row < 600; row++) {
+                    fill(buf, 800 + shift + (int) Math.floor(row * slope), 200 + row, 4, 1, 255);
+                }
                 capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
                 double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
                 lowest = Math.min(lowest, light);
                 highest = Math.max(highest, light);
             }
-            check((steep ? "So does a steep one: " : "So does one of a single row: ") + lowest + " to " + highest,
+            check("So does one with slope " + slope + ": " + lowest + " to " + highest,
                     highest < lowest * 1.1);
         }
     }

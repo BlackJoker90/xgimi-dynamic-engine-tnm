@@ -45,7 +45,7 @@ public final class Desktop {
     http("POST","/api/config","{\"sdrDimmingFloor\":50}"); Thread.sleep(300); ok("off: a changed setting does not switch it on",t().mode==EngineMode.REFERENCE&&FakeProjectorHal.laser==300);
     FakeProjectorHal.slider=4; until(3000,()->FakeProjectorHal.laser==400); ok("off: follows the brightness slider to "+FakeProjectorHal.laser,FakeProjectorHal.laser==400); FakeProjectorHal.slider=3; until(3000,()->FakeProjectorHal.laser==300);
     http("POST","/api/config","{\"sdrDimmingFloor\":25}");
-    ms=sw(true); int first=FakeProjectorHal.laser; ok("on again: confirmed after "+ms+" ms, first level "+first,ms>=0&&first<300);
+    ms=sw(true); until(150,()->FakeProjectorHal.laser<300); int first=FakeProjectorHal.laser; /* the write may still be on its way */ ok("on again: confirmed after "+ms+" ms, first level "+first,ms>=0&&first<300);
     DynamicEngineService.toggleDynamics(); until(2000,()->t().mode==EngineMode.REFERENCE); ok("remote: double MUTE switches off",t().mode==EngineMode.REFERENCE); DynamicEngineService.toggleDynamics(); until(2000,()->t().mode==EngineMode.DYNAMICS); ok("remote: and on",t().mode==EngineMode.DYNAMICS);
 
     finish(); }
