@@ -194,6 +194,9 @@ public final class DynamicEngineService extends Service {
 
         @Override
         public boolean curves(char[][] rgb) { return sendCurves(rgb); }
+
+        @Override
+        public int full() { return baselineCeilingLaser; }
     });
     private final FrameMetrics metrics = new FrameMetrics();
     private final LoopStats stats = new LoopStats();
@@ -204,6 +207,7 @@ public final class DynamicEngineService extends Service {
     private boolean baselineGammaWasHdr = false;
     private volatile int lastEngineLaser = -1; // Last level this engine really wrote; survives writer.forget()
     private boolean laserGateNeedsOpenRetry = false;
+    private boolean laserGateClosed = false; // Confirmed by the projector
     private int dbleSuppressCount = 0;
     private long lastDbleSuppressAttemptMs = -1L;
     private volatile long irisWriteGraceUntilMs = 0L;
@@ -978,6 +982,8 @@ public final class DynamicEngineService extends Service {
 
         int trackedLumensMode = -1;
         int trackedSysLvl = -1;
+        laserGateNeedsOpenRetry = false;
+        laserGateClosed = false;
 
         if (bridge.isDisplayReady()) {
             // Ensure laser output is awake if recovered from blanked state
@@ -1008,29 +1014,16 @@ public final class DynamicEngineService extends Service {
         }
 
         writer.forget();
-        laserGateNeedsOpenRetry = false;
         dbleSuppressCount = 0;
         lastDbleSuppressAttemptMs = -1L;
         lightControl.reset();
         blackPicture.reset();
 
         ConfigStore.Settings initCfg = activeSettings;
-        boolean prevBypass = bypassActive;
+        boolean prevBypass = false; // The loop hands over
         int hdrDyTone = bridge.isTvReady() ? bridge.getHdrDyToneStatus() : -1;
         int nativeDbleType;
-        if (prevBypass) {
-            if (bridge.isDisplayReady()) {
-                ensureLaserGateOpen();
-                bridge.setLaserLevel(baselineCeilingLaser);
-                originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_ON);
-            }
-            if (bridge.isLutReady()) {
-                bridge.restoreIdentityLutOnly();
-            }
-            if (bridge.isTvReady()) {
-                originals.setTone(bridge, true);
-                hdrDyTone = bridge.getHdrDyToneStatus();
-            }
+        if (bypassActive) {
             nativeDbleType = bridge.isDisplayReady() ? bridge.getDynamicBlackType() : -1;
         } else {
             nativeDbleType = checkAndSuppressNativeDble(
@@ -1125,7 +1118,7 @@ public final class DynamicEngineService extends Service {
                                 originals.setTone(bridge, true);
                             }
                         } else {
-                            bridge.restoreIdentityLutOnly();
+                            writer.write(DynamicLutSolver.gray(DynamicLutSolver.sharedIdentityLut()), baselineCeilingLaser);
                             boolean wantDtm = cfg.hdr10UseNativeDtm;
                             if (bridge.isTvReady() && (bridge.getHdrDyToneStatus() > 0) != wantDtm) {
                                 originals.setTone(bridge, wantDtm);
@@ -1161,7 +1154,7 @@ public final class DynamicEngineService extends Service {
                         trackedLumensMode = st.lumensMode;
                         trackedSysLvl = st.lumens[2];
                         baselineCeilingLaser = ceiling;
-                        output.runExclusive(writer::forgetLaser); // A mode change may have moved the DAC
+                        output.runExclusive(writer::forget); // A mode change may have moved the DAC
                         configStore.markHardwareSessionActive(
                                 baselineCeilingLaser, trackedLumensMode, trackedSysLvl);
                     }
@@ -1244,6 +1237,7 @@ public final class DynamicEngineService extends Service {
             }
 
             boolean captured = false;
+            if (blackPicture.isActive()) lightControl.reset(); // What comes after black starts anew
             boolean laserMayGoOff = cfg.fftbEnabled && !bypassNow && hold == null && (overlay == null || !overlay.isPanelVisible());
             if (vssCapture != null && vssCapture.isOpen()) {
                 int hudSkipPx = (overlay != null) ? overlay.getHudExcludePx() : 0;
@@ -1310,15 +1304,18 @@ public final class DynamicEngineService extends Service {
             final char[][] onProjector = writer.curves();
             int outLaser = writer.laser() > 0 ? writer.laser() : baselineCeilingLaser;
             char[] outLut = onProjector != null ? onProjector[1] : idLutRef;
+            char[][] heldRgb = null;
             double outGain = (light != null) ? light.curve.linearGain : 1.0;
             double outRatio = (light != null) ? light.curve.opticalLevel : 1.0;
 
             // Transition cleanly between App mode (DBLE+DTM OFF) and Stock mode (DBLE+DTM ON)
             if (bypassNow && !prevBypass) {
                 blackPicture.reset();
+                final boolean[] done = new boolean[1];
                 output.runExclusive(() -> {
                     writer.write(idRgb, baselineCeilingLaser);
-                    ensureLaserGateOpen();
+                    done[0] = ensureLaserGateOpen() && writer.holds(idRgb, baselineCeilingLaser);
+                    if (!done[0]) return; // Refused: again with the next round
                     if (bridge.isDisplayReady()) {
                         originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_ON);
                     }
@@ -1329,7 +1326,7 @@ public final class DynamicEngineService extends Service {
                 });
                 nativeDbleType = bridge.isDisplayReady() ? bridge.getDynamicBlackType() : -1;
                 hdrDyTone = bridge.isTvReady() ? bridge.getHdrDyToneStatus() : -1;
-                prevBypass = true;
+                prevBypass = done[0];
             } else if (!bypassNow && prevBypass) {
                 output.runExclusive(() -> {
                     if (bridge.isDisplayReady()) {
@@ -1368,10 +1365,10 @@ public final class DynamicEngineService extends Service {
                 if (heldCompensated) outLaser = Math.max(outLaser, calibration.floorLaser());
                 DynamicLutSolver.Result held = heldCompensated ? calibration.compensation(outLaser) : null;
                 outLut = (held != null) ? held.lut : idLutRef;
-                char[][] holdRgb = (held != null) ? held.rgb : idRgb;
+                heldRgb = (held != null) ? held.rgb : idRgb;
                 outGain = (held != null) ? held.linearGain : 1.0;
                 outRatio = (held != null) ? held.opticalLevel : 1.0;
-                output.submit(new OutputPump.Frame(holdRgb, outLaser));
+                output.submit(new OutputPump.Frame(heldRgb, outLaser));
             } else if (bypassNow) {
                 // Leave laser and LUT untouched so native DBLE + Dynamic Tone Mapping run freely.
                 outLaser = baselineCeilingLaser;
@@ -1398,7 +1395,7 @@ public final class DynamicEngineService extends Service {
                     outLaser = level;
                     output.submit(new OutputPump.Frame(light.curve.rgb, level)); // Only black is on screen
                 } else {
-                    if (!wasOff) output.runExclusive(() -> bridge.setLaserOutputEnabled(false));
+                    if (!laserGateClosed) output.runExclusive(() -> laserGateClosed = bridge.setLaserOutputEnabled(false));
                     outLaser = HW_MIN_LASER;
                     outGain = 1.0;
                 }
@@ -1418,10 +1415,9 @@ public final class DynamicEngineService extends Service {
             snap.halDisplayReady = bridge.isDisplayReady();
             snap.halTvReady = bridge.isTvReady();
             snap.halLutReady = bridge.isLutReady();
-            snap.outputWritten = bypassNow || snap.halDisplayReady && snap.halLutReady && !laserGateNeedsOpenRetry
+            snap.outputWritten = bypassNow ? prevBypass : snap.halDisplayReady && snap.halLutReady && !laserGateNeedsOpenRetry
                     && !(needsDbleOff(mode, cfg) && isNativeDbleActive(nativeDbleType))
-                    && writer.laser() > 0 && writer.curves() != null
-                    && (hold == null || writer.laser() == outLaser && Arrays.equals(writer.curves()[1], outLut));
+                    && (hold == null ? writer.isComplete() : writer.holds(heldRgb, outLaser));
             snap.vssOpen = (vssCapture != null && vssCapture.isOpen());
             snap.vssBackend = (vssCapture != null) ? vssCapture.getBackendLabel() : "none";
             snap.lastError = (vssCapture != null && !snap.vssOpen)
@@ -1564,7 +1560,7 @@ public final class DynamicEngineService extends Service {
                     dbleSuppressCount++;
                     curType = bridge.getDynamicBlackType();
                     // Re-assert exact engine laser level on next commit in case DBLE-off touched DAC
-                    writer.forgetLaser();
+                    writer.forget();
                 }
             }
         }
@@ -1592,6 +1588,7 @@ public final class DynamicEngineService extends Service {
     }
 
     private boolean ensureLaserGateOpen() {
+        laserGateClosed = false;
         if (bridge.setLaserOutputEnabled(true)) {
             laserGateNeedsOpenRetry = false;
             return true;

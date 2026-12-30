@@ -23,13 +23,20 @@ final class LightWriter {
         /** Runs onSend right before the call goes out. False if the projector did not take the level. */
         boolean laser(int level, Runnable onSend);
         boolean curves(char[][] rgb);
+        /** The level the projector has without this app. */
+        int full();
     }
+
+    private static final Runnable NOTHING = () -> { };
 
     private final Projector projector;
     private final ScheduledExecutorService second =
             Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "DynEngineCurves"));
     private volatile int laser = -1;
     private volatile char[][] curves;
+    private boolean laserRefused;
+    private volatile boolean curvesRefused;
+    private volatile boolean complete;
 
     LightWriter(Projector projector) { this.projector = projector; }
 
@@ -39,32 +46,47 @@ final class LightWriter {
     /** The curves on the projector, R, G and B, null while unknown. */
     char[][] curves() { return curves; }
 
+    /** Whether the projector took all of the last light. */
+    boolean isComplete() { return complete; }
+
+    boolean holds(char[][] rgb, int level) { return complete && level == laser && Arrays.deepEquals(curves, rgb); }
+
     /** Has the next light written in full, because the projector may no longer hold the last one. */
     void forget() {
         laser = -1;
         curves = null;
+        complete = false;
     }
-
-    void forgetLaser() { laser = -1; }
 
     void close() { second.shutdown(); }
 
-    void write(char[][] rgb, int level) {
-        if (level == laser) {
-            writeCurves(rgb);
-            return;
+    /** Both or neither: if the projector refuses one part, it gets the other part of the old light back. */
+    void write(char[][] rgb, int level) { complete = level == laser ? writeCurves(rgb) : writeBoth(rgb, level); }
+
+    private boolean writeBoth(char[][] rgb, int level) {
+        final int laserBefore = laser > 0 ? laser : projector.full();
+        final char[][] curvesBefore = curves;
+        // What was refused last goes first and alone: a projector that keeps refusing it must not flicker
+        if (curvesRefused && !writeCurves(rgb)) return false;
+        if (laserRefused) {
+            laserRefused = !projector.laser(level, NOTHING);
+        } else {
+            AtomicReference<Future<?>> sent = new AtomicReference<>();
+            AtomicBoolean decided = new AtomicBoolean(); // by whichever is first: the curves going out, or the refusal
+            laserRefused = !projector.laser(level, () -> sent.set(second.schedule(() -> {
+                if (decided.compareAndSet(false, true)) writeCurves(rgb);
+            }, CURVES_AFTER_MS, TimeUnit.MILLISECONDS)));
+            boolean kept = laserRefused && decided.compareAndSet(false, true);
+            if (sent.get() != null && !kept) finish(sent.get());
         }
-        char[][] before = curves;
-        AtomicReference<Future<?>> sent = new AtomicReference<>();
-        AtomicBoolean decided = new AtomicBoolean(); // by whichever is first: the curves going out, or the refusal
-        boolean taken = projector.laser(level, () -> sent.set(second.schedule(() -> {
-            if (decided.compareAndSet(false, true)) writeCurves(rgb);
-        }, CURVES_AFTER_MS, TimeUnit.MILLISECONDS)));
-        if (taken) laser = level;
-        Future<?> curve = sent.get();
-        if (curve == null || !taken && decided.compareAndSet(false, true)) return;
-        finish(curve);
-        if (!taken && before != null) writeCurves(before); // The old level is still on, so are its curves
+        if (laserRefused) {
+            if (curvesBefore != null) writeCurves(curvesBefore);
+            return false;
+        }
+        laser = level;
+        if (writeCurves(rgb)) return true;
+        if (projector.laser(laserBefore, NOTHING)) laser = laserBefore;
+        return false;
     }
 
     /** Also when interrupted: whoever restores the projector next must be the last to write. */
@@ -83,7 +105,10 @@ final class LightWriter {
         if (interrupted) Thread.currentThread().interrupt();
     }
 
-    private void writeCurves(char[][] rgb) {
-        if (!Arrays.deepEquals(curves, rgb) && projector.curves(rgb)) curves = rgb;
+    private boolean writeCurves(char[][] rgb) {
+        if (Arrays.deepEquals(curves, rgb)) return true;
+        curvesRefused = !projector.curves(rgb);
+        if (!curvesRefused) curves = rgb;
+        return !curvesRefused;
     }
 }

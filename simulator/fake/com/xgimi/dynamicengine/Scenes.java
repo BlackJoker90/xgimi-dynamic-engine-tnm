@@ -12,5 +12,6 @@ final class Scenes {
     boolean flat=n.equals("white")||n.equals("grey50");
     for(int y=0;y<1080;y++)for(int x=0;x<1920;x++){ double v; if(!flat&&(y<138||y>=942))v=0; else { v=base*(0.6+0.8*x/1920.0); if(flat)v=base; else for(double[] o:bl){double dx=x-o[0],dy=y-o[1],q=(dx*dx+dy*dy)/(o[2]*o[2]);if(q<1)v=Math.max(v,base+(peak-base)*o[3]*(1-q*.6));} } int c=(int)Math.round(255*Math.min(1,v)); int p=(y*1920+x)*4; b[p]=(byte)c;b[p+1]=(byte)c;b[p+2]=(byte)c;b[p+3]=(byte)255; }
     if(n.equals("window"))for(int y=300;y<560;y++)for(int x=1200;x<1420;x++){int p=(y*1920+x)*4;b[p]=b[p+1]=b[p+2]=(byte)250;}
+    if(n.equals("title"))for(int y=495;y<510;y++)Arrays.fill(b,(y*1920+400)*4,(y*1920+1100)*4,(byte)255);
     return b; }
 }

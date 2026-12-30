@@ -19,6 +19,7 @@ final class LightTests {
         onlyBlackSwitchesOff();
         blackGoesOutAndComesBack();
         laserAndCurvesTogether();
+        refusedLevelNeverLeavesNewCurves();
     }
 
     private static void check(String name, boolean ok) { DynamicEngineUnitTests.check(name, ok); }
@@ -202,6 +203,9 @@ final class LightTests {
             return takesCurves;
         }
 
+        @Override
+        public int full() { return 300; }
+
         /** Like a Binder call, it does not notice an interrupt. */
         private static void sleep(long ms) {
             for (long end = System.nanoTime() + ms * 1_000_000L; System.nanoTime() < end; ) Thread.onSpinWait();
@@ -225,23 +229,11 @@ final class LightTests {
             p.takesLaser = false;
             w.write(curves(50), 50);
             check("A level the projector refused gets the old curves back",
-                    w.laser() == 300 && Arrays.deepEquals(w.curves(), curves(300))
+                    w.laser() == 300 && Arrays.deepEquals(w.curves(), curves(300)) && !w.isComplete()
                             && p.log.get(p.log.size() - 1).equals("curves " + (int) curves(300)[1][128]));
-
-            p.laserMs = 5;
-            p.answersDuringCurves = true;
             p.log.clear();
             w.write(curves(50), 50);
-            check("Also when the refusal comes while the new curves are being written",
-                    Arrays.deepEquals(w.curves(), curves(300)) && p.log.size() == 3
-                            && p.log.get(2).equals("curves " + (int) curves(300)[1][128]));
-            p.answersDuringCurves = false;
-            p.log.clear();
-            w.write(curves(50), 50);
-            SlowProjector.sleep(40);
-            check("A refusal before the new curves went out keeps them back",
-                    Arrays.deepEquals(w.curves(), curves(300)) && p.log.size() == 1);
-            p.laserMs = 49;
+            check("While it refuses the level the curves are left alone", p.log.equals(List.of("laser 50")));
 
             p.dead = true;
             p.log.clear();
@@ -252,10 +244,15 @@ final class LightTests {
             p.takesLaser = true;
             p.takesCurves = false;
             w.write(curves(50), 50);
+            check("Curves the projector refused: the old level is back too",
+                    w.laser() == 300 && Arrays.deepEquals(w.curves(), curves(300)) && !w.isComplete());
+            p.log.clear();
+            w.write(curves(50), 50);
+            check("While it refuses them the laser is left alone",
+                    p.log.equals(List.of("curves " + (int) curves(50)[1][128])));
             p.takesCurves = true;
             w.write(curves(50), 50);
-            check("Refused curves are written again with the next picture",
-                    w.laser() == 50 && Arrays.deepEquals(w.curves(), curves(50)));
+            check("Both are written once it takes them", w.holds(curves(50), 50));
 
             p.log.clear();
             Thread.currentThread().interrupt();
@@ -268,6 +265,27 @@ final class LightTests {
             w.write(curves(50), 50);
             check("After forgetting, laser and curves are both written", p.log.size() == 2);
         } finally {
+            w.close();
+        }
+    }
+
+    /** The refusal may come at any time while the curves are on their way. */
+    private static void refusedLevelNeverLeavesNewCurves() {
+        for (boolean duringCurves : new boolean[] {true, false}) {
+            SlowProjector p = new SlowProjector();
+            LightWriter w = new LightWriter(p);
+            w.write(curves(300), 300);
+            p.takesLaser = false;
+            p.laserMs = 5;
+            p.answersDuringCurves = duringCurves;
+            p.log.clear();
+            w.write(curves(50), 50);
+            int size = p.log.size();
+            String last = p.log.get(size - 1);
+            SlowProjector.sleep(40);
+            check("A level refused " + (duringCurves ? "while the new curves are being written" : "before the new curves"),
+                    Arrays.deepEquals(w.curves(), curves(300)) && p.log.size() == size
+                            && last.equals(duringCurves ? "curves " + (int) curves(300)[1][128] : "laser 50"));
             w.close();
         }
     }

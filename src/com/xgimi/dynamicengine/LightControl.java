@@ -75,8 +75,7 @@ final class LightControl {
             for (int i = Math.max(0, count - needs.length); i < count; i++) {
                 if (nowMs - times[i % times.length] < HOLD_MS) most = Math.max(most, needs[i % needs.length]);
             }
-            if (most > light) light = goal = most;
-            else if (nowMs - sceneMs >= HOLD_MS && most < goal * Math.exp(-LESS)) goal = most;
+            if (most > goal || nowMs - sceneMs >= HOLD_MS && most < goal * Math.exp(-LESS)) goal = most;
             light = Math.max(goal, light * Math.exp(-SINK_PER_S * Math.min(250L, nowMs - beforeMs) / 1000.0));
         }
         before = need;

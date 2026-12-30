@@ -4,7 +4,7 @@ import android.os.*; import java.util.*; import java.util.concurrent.*;
 public final class FakeProjectorHal {
   public static volatile int slider=3, pictureMode=3, iris=40, gamma=4, hdrType=0; public static volatile boolean gate=true;
   public static volatile int laser=300; public static volatile char[][] lut={id(),id(),id()};
-  public static volatile boolean dead, tvDead, ignoreDble, gateStuck, crash, slow; public static volatile int dbleWrites, laserWrites, toneWrites, highestLaser;
+  public static volatile boolean dead, tvDead, ignoreDble, gateStuck, noLaser, noLut, crash, slow; public static volatile int dbleWrites, laserWrites, toneWrites, highestLaser;
   /** Counts service restarts: a connection from an earlier life never comes back, as with a real binder. */
   public static volatile int life;
   static final Map<String,Integer> dble=new ConcurrentHashMap<>(), tone=new ConcurrentHashMap<>();
@@ -21,7 +21,7 @@ public final class FakeProjectorHal {
   static synchronized boolean dm(int c,Parcel d,Parcel r){ switch(c){
     case 5: r.writeByte((byte)0); return true; case 26: r.writeBoolean(false); return true;
     case 27: if(gateStuck)return false; gate=d.readBoolean(); return true; case 28: r.writeBoolean(gate); return true;
-    case 116: { for(int i=0;i<6;i++)d.readInt(); int lvl=d.readInt(); laser=Math.max(3,Math.min(1000,lvl)); laserWrites++; highestLaser=Math.max(highestLaser,laser); r.writeBoolean(true); sleep(slow?48:20); return true; }
+    case 116: { if(noLaser)return false; for(int i=0;i<6;i++)d.readInt(); int lvl=d.readInt(); laser=Math.max(3,Math.min(1000,lvl)); laserWrites++; highestLaser=Math.max(highestLaser,laser); r.writeBoolean(true); sleep(slow?48:20); return true; }
     case 117: { r.writeBoolean(true); r.writeInt(1); int st=r.dataPosition(); r.writeInt(64); r.writeInt(1); r.writeInt(12); r.writeInt(slider); r.writeInt((int)Math.round(laser*1.15)); r.writeInt(0); r.writeInt(1000); return true; }
     case 172: { int t=d.readInt(); dbleWrites++; if(!ignoreDble)dble.put(key(),t); r.writeBoolean(true); return true; }
     case 174: r.writeInt(dble()); return true; case 175: r.writeInt(2); return true; } return false; }
@@ -29,5 +29,5 @@ public final class FakeProjectorHal {
     case 174: d.readInt(); tone.put(key(),d.readInt()); toneWrites++; r.writeBoolean(true); return true; case 175: r.writeInt(tone()); return true; case 199: iris=d.readInt(); r.writeInt(0); return true; case 200: r.writeInt(iris); return true;
     case 76: r.writeInt(120);return true; case 77: r.writeInt(10);return true; case 75: r.writeInt(1); return true; } return false; }
   static boolean fac(int c,Parcel d,Parcel r){return false;}
-  static boolean lut(int c,Parcel d,Parcel r){ if(c!=13)return false; lut=new char[][]{d.chars.get(0),d.chars.get(1),d.chars.get(2)}; sleep(slow?8:3); return true; }
+  static boolean lut(int c,Parcel d,Parcel r){ if(c!=13||noLut)return false; lut=new char[][]{d.chars.get(0),d.chars.get(1),d.chars.get(2)}; sleep(slow?8:3); return true; }
 }
