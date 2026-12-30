@@ -23,9 +23,9 @@ corrects red, green and blue at every laser level, so that the picture stays as 
 a web page on your phone, tablet or computer.
 
 > [!NOTE]
-> This is a test version. It runs on a real Titan Noir Max with firmware 1.3.44, but nothing has been measured with a probe
-> yet. The HDMI connection dropped out there until HDMI was set to compatibility on the projector; whether the app plays a
-> part is open. The readings in the pictures are sample values.
+> This is a test version. It runs on one real Titan Noir Max with firmware 1.3.44, and all readings come from that one. The
+> HDMI connection dropped out there until HDMI was set to compatibility on the projector; whether the app plays a part is
+> open. The readings in the pictures are sample values.
 
 ## What is better
 
@@ -34,15 +34,19 @@ own screen are in [Measurements](docs/measurements.md).
 
 | | This app | Compared with | How it is known |
 |---|---|---|---|
-| **Deepest black in a scene** | down to 37% of the light at laser step 3, about 2.7 times darker | dimming off. The original can go as deep, but does so far less often | estimated from the laser currents of one projector |
+| **Deepest black** | 0.011 cd/m², 2.4 times darker | 0.027 with dimming off | **measured**, laser held at the lowest level the app uses |
+| **Black window in a dark picture** | 0.014 cd/m², 2.1 times darker | 0.030 with dimming off | **measured**, 10% grey around it. With a bright surround there is no gain |
+| **Grey stays calibrated** | ΔE2000 0.6 on average at the lowest laser level | 0.6 with dimming off, the projector's own drift | **measured**, 41 readings of 30% grey in 15 minutes |
 | **Black in dark scenes, on average** | 57% of the light left | 81% with the original | calculated from eight films |
 | **Grey jumps by more than 3%** | 0.2 times a minute | 8.2 times with the original | calculated, worst case |
 | **Grey flutters by more than 1%** | 1% of the time | 11% with the original | calculated, worst case |
-| **Colour stays calibrated** | own curves for red, green and blue at every level you measured | one fixed table for every projector in the original | built in, not measured yet |
+| **Colour of white at each level** | corrected by your own readings, ΔE2000 0.5 or less after one check | about 5.7 at the lowest level without calibration | **measured**; the 5.7 is calculated from the readings |
 | **Pumping and black, by eye** | none visible any more, clearly deeper black | earlier versions of this app | seen by the owner on 30 December 2026 |
 
 "The original" is v1.11.0 of [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine), on which this app is
-built. Newer versions are not compared, because their source is not published.
+built. It can go as deep in black, but was at its lowest level for 0.5% of the time in the films, this app for 12%. It
+corrects colour with one fixed table for every projector. It has not been measured here, and newer versions are not compared,
+because their source is not published.
 
 What it costs:
 
@@ -71,8 +75,8 @@ Pressing Mute twice on the remote does the same as the switch, once the app is [
 A dimmed laser also shifts the colour of white. The page guides you through measuring that once, with your own probe.
 
 No probe? The app dims all the same. It works out the light of each level from the currents that your laser reports. That
-comes close, but it is not measured: grey can turn out slightly too bright or too dark, and the colour of white is not
-corrected. The page says so until you calibrate.
+comes close, but it is not measured: on the projector we measured, grey was about 7% too bright at the lowest level and
+slightly reddish. The page says so until you calibrate.
 
 <p align="center">
   <img src="docs/images/en/calibrate.png" width="100%" alt="The calibration view explains the laser levels and checks whether everything is ready">

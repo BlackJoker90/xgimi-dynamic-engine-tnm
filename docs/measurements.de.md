@@ -4,48 +4,79 @@
 
 Was diese App mit dem Bild macht, woher man das weiß und wie du es an deiner Leinwand misst.
 
-<table><tr><td><b>Wichtig</b><br>Mit einer Sonde ist noch nichts gemessen. Solange die Tabellen unter
-<a href="#gemessen">Gemessen</a> leer sind, ist jede Zahl hier geschätzt oder berechnet.</td></tr></table>
+<table><tr><td><b>Wichtig</b><br>Die Werte unter <a href="#gemessen">Gemessen</a> stammen von einem Projektor, einer Sonde
+und einem Tag, dem 30. Dezember 2026. DBLE und eine ganze Verifikation der Farben sind noch offen, in den Tabellen 4 und 5 mit –
+markiert. Wie sich Filme verhalten, ist <a href="#berechnet">berechnet</a>, nicht gemessen.</td></tr></table>
 
 ## Gemessen
 
 Aufbau: XGIMI Titan Noir Max, Firmware 1.3.44, Iris f/4, Laserstufe 3 (300 von 1000), SDR, madVR Envy mit einer kalibrierten
-3D-LUT, Leinwand 120 Zoll mit Gain 1,0. Sonden: JETI specbos 2501, Admesy Prometheus.
+3D-LUT, Gamma 2,4, Leinwand 120 Zoll mit Gain 1,0, 2.0.0-beta.9. Sonde: Admesy Prometheus, auf ein JETI specbos 2501
+abgeglichen. ΔE2000 ist aus den Messwerten berechnet, mit Weiß bei 160 cd/m².
 
-**1. Licht und Weiß auf jeder Laserstufe**, ohne Korrektur. Das ist die Kalibrierung selbst.
+**1. Licht und Weiß auf jeder Laserstufe**, 30 % Grau, ohne Korrektur. Das ist die Kalibrierung selbst.
 
-| Laserstufe | x | y | Y (cd/m²) | Anteil am vollen Laser | Vorher geschätzt |
+| Laserstufe | x | y | Y (cd/m²) | Anteil am vollen Laser | Von der App geschätzt |
 |---|---|---|---|---|---|
-| 300 | – | – | – | 100 % | 100 % |
-| 200 | – | – | – | – | – |
-| 100 | – | – | – | – | 54,5 % |
-| 50 | – | – | – | – | 43,1 % |
-| 25 | – | – | – | – | 37,4 % |
-| 300 noch einmal | – | – | – | – | 100 % |
+| 300 | 0,3085 | 0,3223 | 8,878 | 100 % | 100 % |
+| 200 | 0,3114 | 0,3188 | 6,979 | 78,6 % | – |
+| 100 | 0,3154 | 0,3196 | 4,947 | 55,7 % | 54,0 % |
+| 50 | 0,3193 | 0,3201 | 4,006 | 45,1 % | 42,5 % |
+| 25 | 0,3244 | 0,3171 | 3,486 | **39,3 %** | 36,8 % |
+| 10 | 0,3253 | 0,3218 | 3,281 | 37,0 % | – |
+| 3 | 0,3270 | 0,3210 | 3,093 | 34,8 % | – |
+
+Stufe 25 ist die kleinste, die die App beim Dimmen nutzt. Die Anteile gelten für die Laserstufe 3 des Projektors, deren
+volles Licht hier 300 heißt. Mit einer anderen sind sie anders.
 
 **2. Dasselbe Grau mit eingeschalteter Korrektur.** Es soll sich nicht ändern.
 
-| Laserstufe | x | y | Y (cd/m²) | Abweichung von 300 |
-|---|---|---|---|---|
-| 300 | – | – | – | – |
-| 25 | – | – | – | – |
+| Laserstufe | x | y | Y (cd/m²) | Licht gegenüber 300 | ΔE2000 zu 300 |
+|---|---|---|---|---|---|
+| 300 | 0,3085 | 0,3223 | 8,907 | – | – |
+| 200 | 0,3081 | 0,3213 | 8,929 | +0,3 % | 0,2 |
+| 100 | 0,3094 | 0,3222 | 8,970 | +0,7 % | 0,3 |
+| 50 | 0,3094 | 0,3239 | 8,939 | +0,4 % | 0,3 |
+| 25, wie in Tabelle 1 gemessen | 0,3112 | 0,3215 | 8,796 | −1,2 % | 1,0 |
+| 25, noch einmal gemessen | 0,3118 | 0,3209 | 8,820 | −1,0 % | 1,4 |
+| 25, nach dem Anpassen der Zeile | 0,3077 | 0,3231 | 8,920 | +0,1 % | **0,5** |
 
-**3. Schwarz bei gehaltenem Laser**
+Für die letzte Zeile wurde Stufe 25 mit x 0,3268, y 0,3163, Y 3,4468 eingetragen, nach dem, was die Prüfung gezeigt hatte.
+Alles Weitere ist damit gemessen. Ohne Kalibrierung wäre Stufe 25 um 7 % zu hell und rötlich, etwa ΔE2000 5,7 (berechnet aus
+Tabelle 1).
+
+**3. Schwarz bei gehaltenem Laser**, ganz schwarzes Bild
 
 | Laserstufe | Schwarz (cd/m²) | Anteil an 300 |
 |---|---|---|
-| 300 | – | 100 % |
-| 25 | – | – |
+| 300 | 0,0274 | 100 % |
+| 25 | **0,0112** | **41 %**, 2,4-mal dunkler |
 
-**4. Schwarz und Grau, wenn die App selbst entscheidet.** Ein Fenster in der Mitte, 10 % des Bildes, in grauer Umgebung.
+Das passt zu den 39,3 % Licht aus Tabelle 1. Das eigene Schwarz der Sonde wurde nicht gemessen und steckt noch in beiden
+Werten.
+
+**4. Schwarz und Grau, wenn die App selbst entscheidet.** Ein Fenster in der Mitte, etwa 23 % des Bildes, in grauer Umgebung.
 
 | Fenster | Umgebung | Dynamik aus | Diese App | DBLE High von XGIMI |
 |---|---|---|---|---|
-| schwarz | 10 % Grau | – | – | – |
-| schwarz | 40 % Grau | – | – | – |
-| schwarz | 80 % Grau | – | – | – |
-| schwarz | 100 % Weiß | – | – | – |
-| 30 % Grau: x, y, Y | schwarz | – | – | – |
+| schwarz, cd/m² | 10 % Grau | 0,0303 | **0,0142**, 2,1-mal dunkler | – |
+| schwarz, cd/m² | 40 % Grau | 0,1142 | 0,0979, 14 % dunkler | – |
+| schwarz, cd/m² | 80 % Grau | 0,4752 | 0,4745, gleich | – |
+| schwarz, cd/m² | 100 % Weiß | 0,8661 | 0,8785, kein Gewinn | – |
+| 30 % Grau: x, y, Y | schwarz | 0,3075, 0,3205, 8,791 | 0,3028, 0,3234, 9,103 | – |
+
+Je heller die Umgebung, desto mehr von ihrem Streulicht steckt im Wert, mit der App genauso wie ohne.
+
+Das Grau in der letzten Zeile liegt ΔE2000 2,3 neben **Aus**. Es wurde noch einmal gemessen: erst 2,8, dann 1,0. Darum wurde
+dasselbe Grau in 15 Minuten 41-mal gemessen, abwechselnd mit vollem Laser und mit der App auf ihrer kleinsten Stufe:
+
+| 30 % Grau auf Schwarz | Messungen | ΔE2000, Mittel | ΔE2000, größter Wert |
+|---|---|---|---|
+| Dynamik aus, Laser 300 | 13 | 0,6 | 1,5 |
+| Diese App, Laser 25 | 25 | 0,6 | 1,0 |
+
+Verglichen mit dem Mittel der ersten drei Messungen, die mit **Aus** entstanden. So viel schwankt der Projektor von selbst,
+und mit der App war es nicht mehr. Die 2,3 und 2,8 kamen nicht wieder. Woher sie kamen, ist offen.
 
 **5. Das kalibrierte Bild**, dieselben Farbfelder dreimal
 
@@ -79,11 +110,11 @@ Werkzeug gehört nicht zu diesem Repository.
 - **Das Original** ist hier v1.11.0, auf dem diese App aufbaut. Als fertige App gibt es inzwischen v1.13.4, der Quelltext in
   seinem Repository ist aber seit v1.11.0 unverändert. Die neueren Versionen sind darum nicht verglichen.
 
-## Geschätzt
+## Ohne Sonde
 
-Das Licht der Laserstufen in der ersten Tabelle stammt aus den Strömen, die der Projektor am 30. Dezember 2026 gemeldet hat.
-Auf der kleinsten Stufe bleiben 37,4 %, Schwarz wäre also etwa 2,7-mal dunkler. Das gilt für die Laserstufe 3 des Projektors,
-deren volles Licht hier 300 heißt. Mit einer anderen ist der Anteil anders.
+Solange du nicht kalibrierst, schätzt die App das Licht jeder Stufe aus den Strömen, die dein Laser meldet. Wie nah das hier
+lag, zeigt die letzte Spalte von Tabelle 1: 36,8 % statt 39,3 % auf Stufe 25. Grau war dort also etwa 7 % zu hell und etwas
+rötlich, denn die Farbe von Weiß lässt sich nicht schätzen.
 
 ## So misst du
 
@@ -109,9 +140,9 @@ erhöhe das Gamma auf der Seite um etwa 0,02. Ist es zu niedrig, verringere es. 
 halte 25 und miss. Ein gehaltener Laser bleibt auch bei Schwarz an. Der Anteil sollte der aus Schritt 1 sein. Fällt Schwarz
 weniger, steckt Streulicht oder die Grenze der Sonde im Wert. Tippe auf **Messung beenden**.
 
-**4. Die App entscheidet.** Zeig ein Fenster von 10 % (Patch Size) in grauer Umgebung (BG Colour) und miss in der Mitte.
-Warte nach jeder Änderung 20 Sekunden, denn das Licht sinkt langsam. Notiere die Laserstufe, die auf der Seite steht. Nimm
-zuerst alle Testbilder mit **Aus**, dann mit **An**.
+**4. Die App entscheidet.** Zeig ein kleines Fenster (Patch Size) in grauer Umgebung (BG Colour) und miss in der Mitte. Lass
+das Fenster bei allen Werten gleich groß. Warte nach jeder Änderung 20 Sekunden, denn das Licht sinkt langsam. Notiere die
+Laserstufe, die auf der Seite steht. Nimm zuerst alle Testbilder mit **Aus**, dann mit **An**.
 
 - Nimm hier nie ein ganz schwarzes Bild: Nach einer Sekunde geht der Laser aus, und du misst den Raum.
 - Die Umgebung wirft Streulicht in das Fenster, mit **Aus** genauso wie mit **An**. Je heller sie ist, desto weniger siehst du

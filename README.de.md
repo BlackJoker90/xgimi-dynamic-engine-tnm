@@ -22,9 +22,9 @@ Dynamic Engine ist eine App für den XGIMI Titan Noir Max. Sie dimmt den Laser i
 wird, und stellt Rot, Grün und Blau auf jeder Laserstufe nach, damit das Bild so bleibt, wie es kalibriert wurde. Du
 bedienst sie über eine Webseite auf dem Handy, Tablet oder Computer.
 
-<table><tr><td><b>Hinweis</b><br>Das ist eine Testversion. Sie läuft auf einem echten Titan Noir Max mit Firmware 1.3.44, mit einer Sonde
-ist aber noch nichts gemessen. Die HDMI-Verbindung setzte dort aus, bis HDMI am Projektor auf Kompatibilität gestellt wurde.
-Ob die App daran beteiligt ist, ist offen. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
+<table><tr><td><b>Hinweis</b><br>Das ist eine Testversion. Sie läuft auf einem echten Titan Noir Max mit Firmware 1.3.44, und
+alle Messwerte stammen von diesem einen. Die HDMI-Verbindung setzte dort aus, bis HDMI am Projektor auf Kompatibilität
+gestellt wurde. Ob die App daran beteiligt ist, ist offen. Die Werte in den Bildern sind Beispielwerte.</td></tr></table>
 
 ## Was besser ist
 
@@ -33,15 +33,19 @@ unter [Messungen](docs/measurements.de.md).
 
 | | Diese App | Verglichen mit | Woher man es weiß |
 |---|---|---|---|
-| **Tiefstes Schwarz in einer Szene** | bis auf 37 % des Lichts bei Laserstufe 3, etwa 2,7-mal dunkler | Dynamik aus. Das Original kann genauso tief, tut es aber viel seltener | geschätzt aus den Laserströmen eines Projektors |
+| **Tiefstes Schwarz** | 0,011 cd/m², 2,4-mal dunkler | 0,027 bei Dynamik aus | **gemessen**, Laser auf der kleinsten Stufe gehalten, die die App nutzt |
+| **Schwarzes Fenster im dunklen Bild** | 0,014 cd/m², 2,1-mal dunkler | 0,030 bei Dynamik aus | **gemessen**, 10 % Grau ringsum. In heller Umgebung gibt es keinen Gewinn |
+| **Grau bleibt kalibriert** | ΔE2000 im Mittel 0,6 auf der kleinsten Laserstufe | 0,6 bei Dynamik aus, so viel schwankt der Projektor selbst | **gemessen**, 41 Messungen von 30 % Grau in 15 Minuten |
 | **Schwarz in dunklen Szenen, im Mittel** | 57 % des Lichts bleiben | 81 % beim Original | berechnet aus acht Filmen |
 | **Grau springt um mehr als 3 %** | 0,2-mal pro Minute | 8,2-mal beim Original | berechnet, schlechtester Fall |
 | **Grau flattert um mehr als 1 %** | 1 % der Zeit | 11 % beim Original | berechnet, schlechtester Fall |
-| **Die Farbe bleibt kalibriert** | eigene Kurven für Rot, Grün und Blau auf jeder Stufe, die du misst | im Original eine feste Tabelle für alle Projektoren | eingebaut, noch nicht gemessen |
+| **Farbe von Weiß auf jeder Stufe** | nach deinen Messwerten korrigiert, nach einer Prüfung ΔE2000 höchstens 0,5 | etwa 5,7 auf der kleinsten Stufe ohne Kalibrierung | **gemessen**; die 5,7 sind aus den Messwerten berechnet |
 | **Pumpen und Schwarz, mit dem Auge** | kein Pumpen mehr sichtbar, deutlich tieferes Schwarz | frühere Versionen dieser App | vom Besitzer gesehen am 30. Dezember 2026 |
 
 „Das Original“ ist v1.11.0 von [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine), auf dem diese App
-aufbaut. Neuere Versionen sind nicht verglichen, weil ihr Quelltext nicht veröffentlicht ist.
+aufbaut. Es kann genauso tief in Schwarz, war in den Filmen aber nur 0,5 % der Zeit auf seiner kleinsten Stufe, diese App
+12 %. Die Farbe korrigiert es mit einer festen Tabelle für alle Projektoren. Gemessen ist es hier nicht, und neuere
+Versionen sind nicht verglichen, weil ihr Quelltext nicht veröffentlicht ist.
 
 Was es kostet:
 
@@ -73,8 +77,8 @@ Ein gedimmter Laser verschiebt auch die Farbe von Weiß. Die Seite führt dich d
 Sonde. Das machst du einmal.
 
 Keine Sonde? Die App dimmt trotzdem. Das Licht jeder Stufe berechnet sie aus den Strömen, die dein Laser meldet. Das kommt
-nah heran, ist aber nicht gemessen: Grau kann etwas zu hell oder zu dunkel werden, und die Farbe von Weiß wird nicht
-korrigiert. Die Seite weist darauf hin, bis du kalibrierst.
+nah heran, ist aber nicht gemessen: Auf dem Projektor, den wir gemessen haben, war Grau auf der kleinsten Stufe etwa 7 % zu
+hell und etwas rötlich. Die Seite weist darauf hin, bis du kalibrierst.
 
 <p align="center">
   <img src="docs/images/de/calibrate.png" width="100%" alt="Die Kalibrierung erklärt die Laserstufen und prüft, ob alles bereit ist">

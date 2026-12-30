@@ -5,48 +5,77 @@
 What this app does to the picture, how that is known, and how to measure it on your own screen.
 
 > [!IMPORTANT]
-> Nothing has been measured with a probe yet. Until the tables under [Measured](#measured) are filled in, every number
-> here is estimated or calculated.
+> The readings under [Measured](#measured) come from one projector, one probe and one day, 30 December 2026. DBLE and a full
+> colour verification are still open, marked with – in tables 4 and 5. How films behave is [calculated](#calculated), not
+> measured.
 
 ## Measured
 
 Rig: XGIMI Titan Noir Max, firmware 1.3.44, iris f/4, laser step 3 (level 300 of 1000), SDR, madVR Envy with a calibrated
-3D LUT, 120" screen with gain 1.0. Probes: JETI specbos 2501, Admesy Prometheus.
+3D LUT, gamma 2.4, 120" screen with gain 1.0, 2.0.0-beta.9. Probe: Admesy Prometheus, matched to a JETI specbos 2501. ΔE2000
+is calculated from the readings, with white at 160 cd/m².
 
-**1. Light and white at each laser level**, without correction. This is the calibration itself.
+**1. Light and white at each laser level**, 30% grey, without correction. This is the calibration itself.
 
-| Laser level | x | y | Y (cd/m²) | Share of full laser | Estimated before |
+| Laser level | x | y | Y (cd/m²) | Share of full laser | Estimated by the app |
 |---|---|---|---|---|---|
-| 300 | – | – | – | 100% | 100% |
-| 200 | – | – | – | – | – |
-| 100 | – | – | – | – | 54.5% |
-| 50 | – | – | – | – | 43.1% |
-| 25 | – | – | – | – | 37.4% |
-| 300 again | – | – | – | – | 100% |
+| 300 | 0.3085 | 0.3223 | 8.878 | 100% | 100% |
+| 200 | 0.3114 | 0.3188 | 6.979 | 78.6% | – |
+| 100 | 0.3154 | 0.3196 | 4.947 | 55.7% | 54.0% |
+| 50 | 0.3193 | 0.3201 | 4.006 | 45.1% | 42.5% |
+| 25 | 0.3244 | 0.3171 | 3.486 | **39.3%** | 36.8% |
+| 10 | 0.3253 | 0.3218 | 3.281 | 37.0% | – |
+| 3 | 0.3270 | 0.3210 | 3.093 | 34.8% | – |
+
+Level 25 is the lowest one that the app uses while it dims. The shares hold for laser step 3; with another one they differ.
 
 **2. The same grey with the correction on.** It should not change.
 
-| Laser level | x | y | Y (cd/m²) | Difference from 300 |
-|---|---|---|---|---|
-| 300 | – | – | – | – |
-| 25 | – | – | – | – |
+| Laser level | x | y | Y (cd/m²) | Light compared with 300 | ΔE2000 to 300 |
+|---|---|---|---|---|---|
+| 300 | 0.3085 | 0.3223 | 8.907 | – | – |
+| 200 | 0.3081 | 0.3213 | 8.929 | +0.3% | 0.2 |
+| 100 | 0.3094 | 0.3222 | 8.970 | +0.7% | 0.3 |
+| 50 | 0.3094 | 0.3239 | 8.939 | +0.4% | 0.3 |
+| 25, as measured in table 1 | 0.3112 | 0.3215 | 8.796 | −1.2% | 1.0 |
+| 25, measured again | 0.3118 | 0.3209 | 8.820 | −1.0% | 1.4 |
+| 25, after adjusting its row | 0.3077 | 0.3231 | 8.920 | +0.1% | **0.5** |
 
-**3. Black with the laser held**
+For the last line, level 25 was entered as x 0.3268, y 0.3163, Y 3.4468, by what the check had shown. Everything below was
+measured with that. Without a calibration, level 25 would be 7% too bright and reddish, about ΔE2000 5.7 (calculated from
+table 1).
+
+**3. Black with the laser held**, completely black picture
 
 | Laser level | Black (cd/m²) | Share of 300 |
 |---|---|---|
-| 300 | – | 100% |
-| 25 | – | – |
+| 300 | 0.0274 | 100% |
+| 25 | **0.0112** | **41%**, 2.4 times darker |
 
-**4. Black and grey while the app decides by itself.** A window in the middle, 10% of the picture, in a grey surround.
+That fits the 39.3% of light in table 1. The probe's own black was not read and is still in both values.
+
+**4. Black and grey while the app decides by itself.** A window in the middle, about 23% of the picture, in a grey surround.
 
 | Window | Surround | Dimming off | This app | XGIMI's DBLE High |
 |---|---|---|---|---|
-| black | 10% grey | – | – | – |
-| black | 40% grey | – | – | – |
-| black | 80% grey | – | – | – |
-| black | 100% white | – | – | – |
-| 30% grey: x, y, Y | black | – | – | – |
+| black, cd/m² | 10% grey | 0.0303 | **0.0142**, 2.1 times darker | – |
+| black, cd/m² | 40% grey | 0.1142 | 0.0979, 14% darker | – |
+| black, cd/m² | 80% grey | 0.4752 | 0.4745, the same | – |
+| black, cd/m² | 100% white | 0.8661 | 0.8785, no gain | – |
+| 30% grey: x, y, Y | black | 0.3075, 0.3205, 8.791 | 0.3028, 0.3234, 9.103 | – |
+
+The brighter the surround, the more of its stray light is in the reading, with the app on and off alike.
+
+The grey in the last line is ΔE2000 2.3 away from **Off**. It was read again: first 2.8, then 1.0. So the same grey was
+measured 41 times in 15 minutes, by turns with full laser and with the app at its lowest level:
+
+| 30% grey on black | Readings | ΔE2000, average | ΔE2000, largest |
+|---|---|---|---|
+| Dimming off, laser 300 | 13 | 0.6 | 1.5 |
+| This app, laser 25 | 25 | 0.6 | 1.0 |
+
+Compared with the average of the first three readings, taken with **Off**. The projector itself drifts by that much, and
+with the app it was no more. The 2.3 and 2.8 did not come back. Where they came from is open.
 
 **5. The calibrated picture**, the same patches three times
 
@@ -79,11 +108,11 @@ not part of this repository.
 - **The original** here is v1.11.0, on which this app is built. Its app files have moved on to v1.13.4, but the source in its
   repository has not changed since v1.11.0. So the newer versions are not compared.
 
-## Estimated
+## Without a probe
 
-The light of the laser levels in the first table comes from the currents that the projector reported on 30 December 2026.
-At the lowest level 37.4% is left, so black would be about 2.7 times darker. That holds for laser step 3, whose full light is
-level 300. With another laser step the share is different.
+Until you calibrate, the app estimates the light of each level from the currents that your laser reports. The last column of
+table 1 shows how close that came here: 36.8% instead of 39.3% at level 25. Grey was therefore about 7% too bright there,
+and slightly reddish, because the colour of white cannot be estimated.
 
 ## How to measure
 
@@ -107,9 +136,9 @@ gamma on the page by about 0.02. If it is too low, reduce it. Save and measure a
 25 and measure. A held laser stays on in black. The share should be the one of step 1. If black falls less, stray light or
 the limit of the probe is in the reading. Choose **Stop measuring**.
 
-**4. The app decides.** Show a window of 10% (Patch Size) in a grey surround (BG Colour) and measure in the middle. Wait 20
-seconds after every change, because the light sinks slowly. Note the laser level that the page shows. Take all the patterns
-with **Off** first, then with **On**.
+**4. The app decides.** Show a small window (Patch Size) in a grey surround (BG Colour) and measure in the middle. Keep the
+size of the window the same for all readings. Wait 20 seconds after every change, because the light sinks slowly. Note the
+laser level that the page shows. Take all the patterns with **Off** first, then with **On**.
 
 - Never use a completely black picture here: after a second the laser goes off, and you measure the room.
 - The surround throws stray light into the window, with **Off** and **On** alike. The brighter it is, the less of the darker
