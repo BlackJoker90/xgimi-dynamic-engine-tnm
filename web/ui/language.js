@@ -338,6 +338,7 @@ const DE_MESSAGES = [
   ['It used too much computing power, so the projector closed it\\.', 'Sie hat zu viel Rechenleistung gebraucht, deshalb hat der Projektor sie beendet.'],
   ['It was stopped from outside, in the settings or by the projector’s own clean-up\\.', 'Sie wurde von außen beendet, in den Einstellungen oder durch das Aufräumen des Projektors.'],
   ['A part of the projector’s system failed and took it along\\.', 'Ein Teil des Projektorsystems ist ausgefallen und hat sie mitgerissen.'],
+  ['It was gone all at once, and the projector did not record why\\.', 'Sie war auf einmal weg, und der Projektor hat keinen Grund festgehalten.'],
   ['The projector closed it and gave no clear reason\\.', 'Der Projektor hat sie beendet und keinen klaren Grund genannt.'],
 ].map(([en, de]) => [new RegExp('^' + en + '$'), de]);
 

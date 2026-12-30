@@ -82,7 +82,7 @@ If the original app is already installed, uninstall it first. It is signed with 
 2. Open it in the file manager of the projector and start the app once.
 3. Open `http://<projector-ip>:8787` on your phone.
 
-A newer version installs over the old one in the same way and keeps your settings.
+A newer version should install over the old one in the same way and keep your settings. This has not been tried yet.
 
 **Route B**
 

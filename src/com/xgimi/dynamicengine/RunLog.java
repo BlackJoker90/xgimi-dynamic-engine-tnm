@@ -17,6 +17,15 @@ import java.util.List;
 final class RunLog {
     private static final int MAX_LINES = 40;
 
+    /** Own reason, next to Android's, for a run that ended without Android keeping a record of it. */
+    static final int NOT_RECORDED = -1;
+
+    /* What the app was doing, kept for the next start. */
+    static final String UNUSED = "not in use";
+    static final String ENGINE_OFF = "engine off";
+    static final String OPENING = "On, opening the picture access";
+    private static final String CRASHED = "crashed";
+
     /** One earlier run of the app and how Android says it ended. */
     static final class End {
         final long timeMs;
@@ -47,9 +56,12 @@ final class RunLog {
             }
         }
 
-        /** Not worth a word: the app was being updated, or it was idle and Android cleared it away as usual. */
-        boolean isRoutine(long updatedMs) {
-            return !isCrash() && (importance >= RunningAppProcessInfo.IMPORTANCE_CACHED
+        /**
+         * Not worth a word: the app was being updated, or it was not in use and Android cleared it away as usual. An
+         * app in use that Android treats as unused is just what must be told.
+         */
+        boolean isRoutine(long updatedMs, boolean inUse) {
+            return !isCrash() && (!inUse && importance >= RunningAppProcessInfo.IMPORTANCE_CACHED
                     || reason == ApplicationExitInfo.REASON_PACKAGE_UPDATED
                     || Math.abs(timeMs - updatedMs) < 60_000L);
         }
@@ -58,6 +70,8 @@ final class RunLog {
             if (reason == ApplicationExitInfo.REASON_ANR) return "It stopped responding, so the projector closed it.";
             if (isCrash()) return "It crashed.";
             switch (reason) {
+                case NOT_RECORDED:
+                    return "It was gone all at once, and the projector did not record why.";
                 case ApplicationExitInfo.REASON_LOW_MEMORY:
                     return "The projector needed the memory and closed it.";
                 case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE:
@@ -95,35 +109,54 @@ final class RunLog {
      *
      * @param known     earlier ends from Android, the latest first; empty before Android 11
      * @param updatedMs when the app was last installed or updated
+     * @param bootedMs  when the projector was switched on
      */
-    static synchronized void processStarted(Context ctx, List<End> known, long updatedMs) {
+    static synchronized void processStarted(Context ctx, List<End> known, long updatedMs, long bootedMs) {
         prefs = ctx.getSharedPreferences("run_log", Context.MODE_PRIVATE);
+        long previousMs = prefs.getLong("started_ms", 0L);
+        String before = prefs.getString("state", "");
         startedMs = System.currentTimeMillis();
-        ends = known;
+        prefs.edit().putLong("started_ms", startedMs).commit();
+        ConfigStore store = new ConfigStore(ctx);
+        ConfigStore.Settings settings = store.load();
+
+        ends = new ArrayList<>(known);
+        End own = unrecorded(known, previousMs, before, prefs.getLong("state_ms", 0L), bootedMs, startedMs);
+        if (own != null) prefs.edit().putString("own_end", own.timeMs + " " + own.reason).commit();
+        String[] kept = prefs.getString("own_end", "").split(" ");
+        if (kept.length == 2) ends.add(new End(Long.parseLong(kept[0]), Integer.parseInt(kept[1]), 0, 0, "seen by the app only"));
+        ends.sort((a, b) -> Long.compare(b.timeMs, a.timeMs));
+        // The first start with this log knows nothing about earlier runs and tells everything
+        boolean inUse = previousMs == 0L || DynamicEngineService.shouldRunService(settings);
         lastEnd = null;
-        for (End e : known) {
-            if (!e.isRoutine(updatedMs)) {
-                lastEnd = e;
-                break;
-            }
-        }
-        long ownCrashMs = prefs.getLong("crash_ms", 0L);
-        if (known.isEmpty() && ownCrashMs > 0L) {
-            lastEnd = new End(ownCrashMs, ApplicationExitInfo.REASON_CRASH, 0, 0, "");
+        for (End e : ends) {
+            if (e.isRoutine(updatedMs, inUse)) continue;
+            lastEnd = e;
+            break;
         }
         add("started, " + WebControlServer.VERSION + ", Android " + Build.VERSION.SDK_INT + ", firmware " + Build.DISPLAY
-                + " " + Build.VERSION.INCREMENTAL + ", before that: " + prefs.getString("state", "nothing"));
-        state("engine off", false);
+                + " " + Build.VERSION.INCREMENTAL + ", projector on for " + (startedMs - bootedMs) / 60_000L
+                + " min, Android knows " + known.size() + " ends, before that: " + (before.isEmpty() ? "no log" : before));
+        state(UNUSED, false);
 
         if (lastEnd == null || !lastEnd.isCrash() || lastEnd.timeMs <= prefs.getLong("handled_ms", 0L)) return;
         prefs.edit().putLong("handled_ms", lastEnd.timeMs).commit();
-        ConfigStore store = new ConfigStore(ctx);
-        ConfigStore.Settings settings = store.load();
         if (settings.enabled) {
             settings.enabled = false;
             store.save(settings);
             add("engine left off after the crash");
         }
+    }
+
+    /** What the app can tell about the end of its previous run if Android kept no record of it, or null. */
+    static End unrecorded(List<End> known, long previousMs, String before, long sinceMs, long bootedMs, long nowMs) {
+        if (previousMs == 0L || !known.isEmpty() && known.get(0).timeMs >= previousMs) return null;
+        // Opening takes moments. A run that never got past it was brought down by it.
+        if (before.equals(CRASHED) || before.equals(OPENING)) {
+            return new End(sinceMs, ApplicationExitInfo.REASON_CRASH, 0, 0, "");
+        }
+        boolean inUse = !before.isEmpty() && !before.equals(UNUSED);
+        return inUse && bootedMs < previousMs ? new End(nowMs, NOT_RECORDED, 0, 0, "") : null; // else it was the power
     }
 
     /** Written before returning: the process may be gone a moment later. */
@@ -134,7 +167,8 @@ final class RunLog {
 
     static String append(String lines, long nowMs, String text) {
         String line = text.replace('\n', ' ');
-        if (lines.endsWith(" " + line + "\n")) return lines; // The same trouble again tells nothing new
+        // The same trouble again tells nothing new, but every start counts
+        if (lines.endsWith(" " + line + "\n") && !line.startsWith("started")) return lines;
         String all = lines + nowMs + " " + line + "\n";
         for (int extra = all.split("\n").length - MAX_LINES; extra > 0; extra--) all = all.substring(all.indexOf('\n') + 1);
         return all;
@@ -143,7 +177,7 @@ final class RunLog {
     /** What the engine is doing. The next start puts it into the log, so a crash shows where it happened. */
     static synchronized void state(String text, boolean risky) {
         if (prefs == null) return;
-        SharedPreferences.Editor e = prefs.edit().putString("state", text);
+        SharedPreferences.Editor e = prefs.edit().putString("state", text).putLong("state_ms", System.currentTimeMillis());
         if (risky) e.commit(); else e.apply();
     }
 
@@ -173,7 +207,7 @@ final class RunLog {
 
     private static synchronized void crashed(Thread thread, Throwable error) {
         if (prefs == null) return;
-        prefs.edit().putLong("crash_ms", System.currentTimeMillis()).commit();
+        state(CRASHED, true);
         add("crashed in " + thread.getName() + ": " + describe(error));
     }
 
@@ -191,7 +225,7 @@ final class RunLog {
         }
         for (String line : prefs == null ? new String[0] : prefs.getString("lines", "").split("\n")) {
             int cut = line.indexOf(' ');
-            if (cut > 0) all.add(new Line(Long.parseLong(line.substring(0, cut)), line.substring(cut + 1)));
+            if (line.matches("\\d{1,18} .*")) all.add(new Line(Long.parseLong(line.substring(0, cut)), line.substring(cut + 1)));
         }
         Collections.reverse(all);
         all.sort((a, b) -> Long.compare(b.timeMs, a.timeMs));

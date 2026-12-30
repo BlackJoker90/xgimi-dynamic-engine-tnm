@@ -736,6 +736,7 @@ public final class DynamicEngineService extends Service {
             overlay.setHudVisible(false);
             startForeground(NOTIF_ID, buildNotification(
                     "Web Remote Active — port " + activeSettings.webUiPort));
+            RunLog.state(RunLog.ENGINE_OFF, false);
             // A run that was killed or crashed may have left the laser dimmed
             if (workerRunning || configStore.isHardwareSessionDirty()) {
                 stopLoopAndRestore(false);
@@ -763,6 +764,7 @@ public final class DynamicEngineService extends Service {
             overlay.setHudVisible(false);
         }
         stopLoopAndRestore(true);
+        RunLog.state(RunLog.UNUSED, false);
         super.onDestroy();
     }
 
@@ -826,7 +828,7 @@ public final class DynamicEngineService extends Service {
         RestoreReport report = restoreHardwareBaseline();
         originals.giveBack(bridge, report);
         closeCaptureQuietly();
-        RunLog.state("engine off", false);
+        RunLog.state(RunLog.ENGINE_OFF, false);
         if (bridge != null) {
             bridge.disconnect();
             bridge = null;
@@ -1256,7 +1258,7 @@ public final class DynamicEngineService extends Service {
                 captureRetry = new CaptureRetry(); // Switching on asks for the picture at once
             } else if ((vssCapture == null || !vssCapture.isOpen()) && captureRetry.due(nowMs)) {
                 captureRetry.attempt(nowMs);
-                RunLog.state("On, opening the picture access", true);
+                RunLog.state(RunLog.OPENING, true);
                 if (openVssWithFallback()) {
                     consecutiveCaptureFailures = 0;
                     RunLog.state("On, reading the picture", false);

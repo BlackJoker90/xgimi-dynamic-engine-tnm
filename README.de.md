@@ -87,7 +87,8 @@ Ist die Original-App schon installiert, deinstalliere sie zuerst. Sie ist mit ei
 2. Öffne sie im Dateimanager des Projektors und starte die App einmal.
 3. Öffne `http://<projektor-ip>:8787` auf dem Handy.
 
-Eine neuere Version installierst du genauso über die alte. Deine Einstellungen bleiben erhalten.
+Eine neuere Version sollte sich genauso über die alte installieren lassen und deine Einstellungen behalten. Das ist noch
+nicht ausprobiert.
 
 **Weg B**
 

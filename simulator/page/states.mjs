@@ -194,7 +194,7 @@ run('messages', async h => {
     .map(m => m[1].replace(/COLOURS\[\w+\]/g, '"red"').replace(/\(int\) level|cal\.referenceLaser\(\)|ceilingLaser/g, '"300"').replace(/\+ s$/, '+ "abc"').split(/\s*\+\s*/).map(p => JSON.parse(p)).join('')).filter(s => s && !s.startsWith('Line '));
   const same = await g.js(`${JSON.stringify(texts)}.filter(s => trMessage(s) === s)`); 
   const ends = [...readFileSync(new URL('../../src/com/xgimi/dynamicengine/RunLog.java', import.meta.url), 'utf8').matchAll(/return "([^"]+\.)"/g)].map(m => m[1]), open = await g.js(`${JSON.stringify(ends)}.filter(s => trMessage(s) === s)`);
-  h.ok(`all ${ends.length} ways to end are translated`, ends.length === 7 && !open.length, open.join(' | '));
+  h.ok(`all ${ends.length} ways to end are translated`, ends.length === 8 && !open.length, open.join(' | '));
   h.ok(`all ${texts.length} messages of the calibration are translated`, texts.length >= 22 && !same.length, texts.length + ': ' + same.join(' | '));
 }),
 ]);

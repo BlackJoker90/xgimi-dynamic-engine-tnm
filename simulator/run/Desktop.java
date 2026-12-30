@@ -8,7 +8,7 @@ public final class Desktop {
   static DynamicEngineService svc;
   static void onMain(Runnable r) throws Exception { android.os.Handler.MAIN.submit(r).get(); }
   /** A new process: Android knows how the earlier ones ended. */
-  static void process(List<RunLog.End> ends) throws Exception { onMain(()->RunLog.processStarted(new Context(){},ends,0)); }
+  static void process(List<RunLog.End> ends) throws Exception { onMain(()->RunLog.processStarted(new Context(){},ends,0,0)); }
   static void start() throws Exception { process(Collections.emptyList()); service(); }
   static void service() throws Exception { onMain(()->{ svc=new DynamicEngineService(); svc.onCreate(); svc.onStartCommand(new Intent().setAction(DynamicEngineService.ACTION_START),0,1); }); }
   static void destroy() throws Exception { onMain(()->svc.onDestroy()); }
@@ -85,7 +85,9 @@ public final class Desktop {
     long now=System.currentTimeMillis(); RunLog.End killed=new RunLog.End(now,10,0,125,"stopped"), crash=new RunLog.End(now+1000,5,11,125,"");
     process(List.of(killed)); destroy(); service(); r=http("GET","/api/status",null); ok("closed by the projector: carries on and says why",until(3000,()->t().mode==EngineMode.DYNAMICS)&&r.contains("stopped from outside")&&r.contains("\"crash\":false")&&r.contains("before that: On, reading the picture"));
     destroy(); FakeProjectorHal.laser=40; prefs().edit().putBoolean("hw_dirty_session",true).putInt("hw_saved_ceiling_laser",300).commit(); process(List.of(crash,killed)); service(); Thread.sleep(500); r=http("GET","/api/status",null); ok("after a crash: engine off, full laser, says why",!svcEnabled()&&!t().serviceRunning&&FakeProjectorHal.laser==300&&r.contains("It crashed.")&&r.contains("\"crash\":true"));
-    sw(true); destroy(); process(List.of(crash,killed)); service(); ok("the same crash does not switch it off twice",until(3000,()->t().mode==EngineMode.DYNAMICS)&&svcEnabled()); until(8000,()->FakeProjectorHal.laser<120);
+    sw(true); destroy(); process(List.of(crash,killed)); service(); ok("the same crash does not switch it off twice",until(3000,()->t().mode==EngineMode.DYNAMICS)&&svcEnabled());
+    FakePrefs log=FakePrefs.of("run_log"); until(4000,()->log.getString("state","").equals("On, reading the picture")); process(List.of()); destroy(); service(); r=http("GET","/api/status",null); ok("Android keeps no record: still told",r.contains("did not record why")&&until(3000,()->t().mode==EngineMode.DYNAMICS));
+    destroy(); log.edit().putString("state",RunLog.OPENING).commit(); process(List.of()); service(); r=http("GET","/api/status",null); ok("gone while opening the picture access: treated as a crash",r.contains("It crashed.")&&!svcEnabled()); sw(true); until(8000,()->FakeProjectorHal.laser<120);
     destroy(); ok("service destroyed: projector as before",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.dble()==1&&FakeProjectorHal.tone()==1&&FakeProjectorHal.gate);
     finish(); }
   /** What the page may call confirmed, and what must be written again. */
@@ -110,8 +112,8 @@ public final class Desktop {
   static void finish(){ System.out.println(pass+" ok, "+fail+" failed"); Runtime.getRuntime().halt(fail>0?1:0); }
   static boolean svcEnabled(){return prefs().getBoolean("enabled",false);}
 
-  /** As if the projector had ended the app a minute ago for this reason and started it again. */
-  static void newProcess(int reason) { try { process(List.of(new RunLog.End(System.currentTimeMillis()-60000,reason,0,125,""))); destroy(); service(); } catch(Exception e){ throw new IllegalStateException(e); } }
+  /** As if the projector had ended the app just now for this reason and started it again. */
+  static void newProcess(int reason) { try { process(List.of(new RunLog.End(System.currentTimeMillis(),reason,0,125,""))); destroy(); service(); } catch(Exception e){ throw new IllegalStateException(e); } }
   static void serve(String[] a) throws Exception {
     start(); System.out.println("http://127.0.0.1:"+PORT+"/");
     com.sun.net.httpserver.HttpServer c=com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1",PORT+1),0);

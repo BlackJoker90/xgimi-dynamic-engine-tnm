@@ -13,7 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
 
     private TextView tvTopBadge;
     private TextView tvTelemetry;
+    private TextView tvLastEnd;
     private TextView tvHistory;
     private TextView tvWebRemoteInfo;
     private long lastConfigRev = -1L;
@@ -96,7 +97,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        tvHistory.setText(historyText());
+        showHistory();
         settings = store.load();
         lastConfigRev = DynamicEngineService.CONFIG_REVISION;
         syncButtonLabels();
@@ -144,6 +145,10 @@ public final class MainActivity extends Activity {
         tvTopBadge.setTextSize(13f);
         titleBox.addView(tvTitle);
         titleBox.addView(tvTopBadge);
+        tvLastEnd = new TextView(this);
+        tvLastEnd.setTextColor(Color.parseColor("#FBBF24"));
+        tvLastEnd.setTextSize(14f);
+        titleBox.addView(tvLastEnd);
         header.addView(titleBox, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -394,16 +399,17 @@ public final class MainActivity extends Activity {
     }
 
     /** Readable here as well, because the page is gone when it matters most. */
-    private static String historyText() {
-        DateFormat time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM);
+    private void showHistory() {
+        SimpleDateFormat time = new SimpleDateFormat("d MMM, HH:mm:ss", Locale.US);
         RunLog.End end = RunLog.lastEnd();
-        StringBuilder sb = new StringBuilder(end == null ? "No unexpected end of the app is known."
-                : "The app was last closed on " + time.format(new Date(end.timeMs)) + ". " + end.sentence());
+        tvLastEnd.setText(end == null ? "No unexpected end of the app is known."
+                : "Last closed on " + time.format(new Date(end.timeMs)) + ". " + end.sentence());
+        StringBuilder sb = new StringBuilder();
         List<RunLog.Line> lines = RunLog.history();
         for (RunLog.Line line : lines.subList(0, Math.min(6, lines.size()))) {
-            sb.append('\n').append(time.format(new Date(line.timeMs))).append("  ").append(line.text);
+            sb.append(time.format(new Date(line.timeMs))).append("  ").append(line.text).append('\n');
         }
-        return sb.toString();
+        tvHistory.setText(sb);
     }
 
     private void commitConfig() {
