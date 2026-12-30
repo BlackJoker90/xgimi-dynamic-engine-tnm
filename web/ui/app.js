@@ -812,7 +812,7 @@ const CHECKS = [
 /** Brightest grey the correction can hold down to the lowest level without clipping. */
 function greyLimit() {
   const gamma = +fieldsFromText(settings.laserCalibration).gamma.replace(',', '.');
-  return Math.floor(90 * Math.min(...table()[0].slice(1, 4).map(v => v / 100)) ** (1 / gamma) / 5) * 5;
+  return Math.floor(98.5 * Math.min(...table()[0].slice(1, 4).map(v => v / 100)) ** (1 / gamma) / 5) * 5;
 }
 
 function drawCalibrate() {

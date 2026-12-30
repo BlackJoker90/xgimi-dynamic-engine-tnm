@@ -10,8 +10,11 @@ import java.util.TreeMap;
  * reference), solved from the white's xyY in the projector's own primaries. Immutable, pure Java.
  */
 final class LaserCalibration {
-    /** Output-code level where the highlight shoulder starts; below it compensation is exact. */
-    static final double KNEE = 0.90;
+    /**
+     * Output-code level where the highlight shoulder starts; below it compensation is exact. More room above it would
+     * only cost black: which highlights may end in the shoulder is decided by VssLumaCapture.HIGHLIGHTS.
+     */
+    static final double KNEE = 0.985;
     private static final String[] COLOURS = { "red", "green", "blue" };
 
     private final double gamma;

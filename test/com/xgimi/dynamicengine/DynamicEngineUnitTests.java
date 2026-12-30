@@ -504,7 +504,7 @@ public final class DynamicEngineUnitTests {
                     double u = i / 255.0 * Math.pow(1.0 / ratio, 1.0 / gamma);
                     for (int c = 0; c < 3; c++) {
                         double want = 4095.0 * u * Math.pow(ratio / light[c], 1.0 / gamma);
-                        if (u <= 0.90 && Math.abs(lut[c][i] - want) > 1.01) broken = "laser " + laser + " code " + i;
+                        if (u <= 0.985 && Math.abs(lut[c][i] - want) > 1.01) broken = "laser " + laser + " code " + i;
                         if (lut[c][i] > 4095 || (i > 0 && lut[c][i] < lut[c][i - 1])) broken = "shape at " + laser;
                     }
                 }

@@ -56,7 +56,7 @@ final class LightTests {
         boolean lowest = true, exact = true;
         for (double peak = 40; peak <= 100; peak += 5) {
             LightControl.Light l = new LightControl().next(cal, picture(peak), 1000L, FLOOR, CEILING);
-            double need = Math.min(1.0, Math.pow(peak / 100.0 / 0.90, 2.4));
+            double need = Math.min(1.0, Math.pow(peak / 100.0 / 0.985, 2.4));
             lowest &= cal.ratio(l.laser) >= need - 1e-9 && (l.laser == FLOOR || cal.ratio(l.laser - 1) < need);
             exact &= Arrays.deepEquals(l.curve.rgb, cal.compensation(l.laser).rgb);
         }
@@ -155,7 +155,7 @@ final class LightTests {
         c.next(cal, picture(80), 3240L, FLOOR, CEILING);
         int up = c.next(cal, picture(80), 3320L, FLOOR, CEILING).laser;
         check("Two brighter pictures raise the light to what they need",
-                up > start && cal.ratio(up) >= Math.pow(0.80 / 0.90, 2.4) - 1e-9);
+                up > start && cal.ratio(up) >= Math.pow(0.80 / 0.985, 2.4) - 1e-9);
 
         boolean still = true;
         long t = 3400L;
