@@ -21,7 +21,8 @@ Dynamic Engine ist eine App für den XGIMI Titan Noir Max. Sie dimmt den Laser i
 wird, und stellt Rot, Grün und Blau auf jeder Laserstufe nach, damit das Bild so bleibt, wie es kalibriert wurde. Du
 bedienst sie über eine Webseite auf dem Handy, Tablet oder Computer.
 
-> [!NOTE]
+> **Hinweis**
+>
 > Bisher ist alles nur an einem simulierten Projektor geprüft. Der erste Start und die erste Messung an einem echten
 > Titan Noir Max stehen noch aus. Die Werte in den Bildern sind Beispielwerte.
 
@@ -118,7 +119,8 @@ jeden Punkt zurück. Erst wenn alle bestätigt sind, fragt der Projektor, ob er 
   <img src="docs/images/de/remove.png" width="680" alt="Die Frage vor dem Entfernen und der Bericht, in dem jeder Punkt bestätigt ist">
 </p>
 
-> [!IMPORTANT]
+> **Wichtig**
+>
 > Deinstalliere die App nicht in den Android-Einstellungen. Dort bekommt sie keine Gelegenheit, DBLE und Tone Mapping
 > zurückzustellen.
 
