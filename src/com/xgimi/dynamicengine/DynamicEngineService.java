@@ -1164,7 +1164,7 @@ public final class DynamicEngineService extends Service {
                     // The firmware loads laser, curve and tone mapping of the new picture mode
                     picMode = st.pictureMode;
                     output.runExclusive(() -> {
-                        writer.forget();
+                        writer.startOver();
                         if (!bypassNow && st.hdrDyTone >= 0 && (st.hdrDyTone > 0) != cfg.hdr10UseNativeDtm) {
                             originals.setTone(bridge, cfg.hdr10UseNativeDtm);
                         }
