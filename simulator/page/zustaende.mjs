@@ -58,7 +58,7 @@ lauf('kalibrieren', async h => {
   await g.js(`${JSON.stringify(zeilen)}.forEach((z,i)=>document.querySelectorAll('.stufe')[i+1].querySelectorAll('input').forEach((e,j)=>e.value=z[j]))`);
   await g.js(klick('kal-speichern')); await warte(500); const f = await g.js(`document.querySelector('[data-stufe="100"] .fehler').textContent`); h.ok('falscher Wert an der richtigen Stufe', /Farbart/.test(f) && await g.js(`document.activeElement.closest('.stufe')?.dataset.stufe`) === '100', f); await h.bild(g, '4-fehler');
   await g.js(`document.querySelectorAll('.stufe')[2].querySelectorAll('input')[1].value='0,3230'`); await g.js(klick('kal-speichern')); await warte(1200);
-  h.ok('gespeichert und aktiv', (await h.tele()).calibrationState === 'aktiv' && !(await g.js(`$('ergebnis').hidden`)), (await h.tele()).calibrationState + await g.js(t('kal-fehler')));
+  h.ok('gespeichert und aktiv', (await h.tele()).calibrationState === 'active' && !(await g.js(`$('ergebnis').hidden`)), (await h.tele()).calibrationState + await g.js(t('kal-fehler')));
   await g.js(`document.querySelector('[data-komp="1"]').click()`); await warte(600); await g.js(`document.querySelectorAll('.stufe .knopf')[4].click()`); ms = await h.bis(g, `document.querySelectorAll('.stufe .stand')[4].textContent==='liegt an'`);
   const y = await h.tele(); h.ok('korrigiert messen', ms >= 0 && y.laser === 25 && y.measure.compensated === true, JSON.stringify([ms, y.laser, y.measure, await g.js(t('kal-fehler'))])); await h.bild(g, '5-gespeichert'); await h.bild(m, '5-gespeichert-390');
   await g.js(klick('messende')); await warte(700); h.ok('Messung beendet', (await h.tele()).mode === 'dynamics');
@@ -141,10 +141,10 @@ lauf('stoerung', async h => {
   h.server.kill('SIGKILL'); await warte(2500); await h.bild(m, '5-offline-390', false); h.ok('Offline gemeldet', (await m.js(`$('leitung').hidden ? '' : $('leitung').textContent`)).includes('antwortet nicht') && await m.js(`$('schalter').disabled`));
 }),
 lauf('sprache', async h => {
-  const lies = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), js = lies('web/ui/app.js'), html = lies('web/ui/index.html'), woerter = lies('web/ui/sprache.js');
-  const liste = (s, r) => [...s.matchAll(r)].map(m => m[1]), en = liste(woerter, /^  '((?:[^'\\]|\\.)*)':/gm).map(k => k.replace('\\u00a0', '&nbsp;')), gesagt = liste(js, /sag\('((?:[^'\\]|\\.)*)'/g);
-  const ohne = gesagt.filter(k => !en.includes(k)), unbenutzt = en.filter(k => !gesagt.includes(k) && !html.includes(k) && !['an'].includes(k));
-  h.ok('jeder Text hat eine englische Fassung', !ohne.length, ohne.join(' | ')); h.ok('keine englische Fassung ist übrig', !unbenutzt.length, unbenutzt.join(' | '));
+  const lies = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), js = lies('web/ui/app.js'), html = lies('web/ui/index.html'), woerter = lies('web/ui/language.js');
+  const liste = (s, r) => [...s.matchAll(r)].map(m => m[1]), en = liste(woerter, /^  '((?:[^'\\]|\\.)*)':/gm).map(k => k.replace('\\u00a0', '&nbsp;')), gesagt = liste(js, /\btr\('((?:[^'\\]|\\.)*)'/g);
+  const ohne = gesagt.filter(k => !en.includes(k)), unbenutzt = en.filter(k => !gesagt.includes(k) && !html.includes(k) && !['on'].includes(k));
+  h.ok('jeder Text hat eine deutsche Fassung', !ohne.length, ohne.join(' | ')); h.ok('keine deutsche Fassung ist übrig', !unbenutzt.length, unbenutzt.join(' | '));
   const g = await h.seite('/', { breite: 1100, sprache: 'en' }), m = await h.handy('/', { sprache: 'en' });
   const deutsch = async wo => { const r = await g.js(`(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),r=[];while(w.nextNode()){const n=w.currentNode;if(!n.parentElement.closest('script,noscript'))r.push(n.data)}
     document.querySelectorAll('[aria-label],[placeholder]').forEach(e=>e.closest('.sprache > *')||r.push(e.getAttribute('aria-label')||'',e.getAttribute('placeholder')||''));
@@ -158,7 +158,7 @@ lauf('sprache', async h => {
   await reiter('kalibrieren'); await deutsch('Kalibrieren'); await g.js(klick('kal-speichern')); await deutsch('Zu wenig Stufen');
   await g.js(`document.querySelectorAll('.stufe').forEach((s,i)=>s.querySelectorAll('input').forEach((e,j)=>e.value=[['0.3127','0.3290','20'],['0.3130','0.3270','14.4'],['0.3150','0.9230','8.2'],['0.3190','0.3150','4.9'],['0.3260','0.3040','3.1']][i][j]))`);
   await g.js(klick('kal-speichern')); await warte(500); await deutsch('Falscher Wert'); const f = await g.js(`document.querySelector('[data-stufe="100"] .fehler').textContent`); h.ok('Meldung der App ist übersetzt', f === 'x and y are not a valid chromaticity.', f);
-  await g.js(`document.querySelectorAll('.stufe')[2].querySelectorAll('input')[1].value='0.3230'`); await g.js(klick('kal-speichern')); await warte(1300); h.ok('Dezimalpunkt gespeichert', (await h.tele()).calibrationState === 'aktiv');
+  await g.js(`document.querySelectorAll('.stufe')[2].querySelectorAll('input')[1].value='0.3230'`); await g.js(klick('kal-speichern')); await warte(1300); h.ok('Dezimalpunkt gespeichert', (await h.tele()).calibrationState === 'active');
   await deutsch('Kalibriert'); await g.js(`document.querySelector('[data-komp="1"]').click(); document.querySelectorAll('.stufe .knopf')[1].click()`); await warte(900); await deutsch('Prüfen'); await h.bild(g, '3-calibrate'); await g.js(klick('messende'));
   await h.rig('ignoreDble=1&dble=1'); await warte(500); await reiter('einstellungen'); await g.js(klick('weg')); await warte(300); await deutsch('Frage'); await g.js(`document.querySelector('#d-knoepfe .voll').click()`); await h.bis(g, `!!document.querySelector('#d-knoepfe button')`, 20000); await deutsch('Bericht');
   await m.js(`document.querySelector('.sprache [lang="de"]').click()`); await warte(1200); h.ok('Umschalter stellt auf Deutsch', (await m.js(`document.querySelector('nav').innerText`)).startsWith('Steuern') && await m.js(`document.documentElement.lang`) === 'de'); await h.bild(m, '4-deutsch-390', false);

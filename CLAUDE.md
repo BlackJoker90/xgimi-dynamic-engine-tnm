@@ -4,7 +4,7 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
 
 - **Rig:** XGIMI Titan Noir Max, iris f/4, laser step 3 (ceiling 300 of 1000), madVR Envy sending SDR gamma 2.4
   through a DeltaZero 3D LUT, native DBLE off. Conversations are German; code, documents and commits are English.
-- **The calibrated picture comes first.** "Aus" must stay neutral: laser at the ceiling, identity LUT, DBLE off.
+- **The calibrated picture comes first.** "Off" must stay neutral: laser at the ceiling, identity LUT, DBLE off.
   Nothing may move in that state.
 - **The projector gets its own settings back.** Every write of native DBLE or HDR tone mapping goes through
   `ProjectorOriginals`. Removal is offered only after every part has been read back.
@@ -14,7 +14,7 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
   `simulator/run.sh check`, and `simulator/run.sh page` when the page or its endpoints changed. The page check needs
   Chrome, which does not start inside the Claude Code sandbox.
 - **The simulator is not the projector.** A claim about the picture needs a measurement at the screen.
-- The page is plain HTML, CSS and JavaScript in `web/ui`, dark only, in the Calibration-Solutions design. German stands
-  in the source, English in `web/ui/sprache.js`; a missing translation fails the page check. Every number it shows
-  comes from the app or is labelled as estimated.
+- The page is plain HTML, CSS and JavaScript in `web/ui`, dark only, in the Calibration-Solutions design. English
+  stands in the source, German in `web/ui/language.js`; a missing translation fails the page check. Every number it
+  shows comes from the app or is labelled as estimated.
 - `WebControlServer.java` has CRLF line endings. Keep them.

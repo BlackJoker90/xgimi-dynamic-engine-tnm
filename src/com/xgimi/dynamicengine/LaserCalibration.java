@@ -12,6 +12,7 @@ import java.util.TreeMap;
 final class LaserCalibration {
     /** Output-code level where the highlight shoulder starts; below it compensation is exact. */
     static final double KNEE = 0.90;
+    private static final String[] COLOURS = { "red", "green", "blue" };
 
     private final double gamma;
     private final int[] levels;       // ascending, the last one is the reference
@@ -89,16 +90,16 @@ final class LaserCalibration {
         return new DynamicLutSolver.Result(rgb, ratio, 1.0 / ratio, codeGain, KNEE, false);
     }
 
-    /** Why the calibration does not apply right now (German), or null if it does. */
+    /** Why the calibration does not apply right now (for a person), or null if it does. */
     static String inactiveReason(ConfigStore.Settings cfg, boolean isHdr, int hdrType, int ceilingLaser) {
-        if (cfg.laserCalibration.trim().isEmpty()) return "keine Kalibrierung gespeichert";
+        if (cfg.laserCalibration.trim().isEmpty()) return "no calibration is saved";
         LaserCalibration cal = forText(cfg.laserCalibration);
-        if (cal == null) return "gespeicherter Text ist ungültig";
-        if (ConfigStore.profileForSignal(isHdr, hdrType) != ConfigStore.PROFILE_SDR) return "Signal ist nicht SDR";
+        if (cal == null) return "the saved text is not valid";
+        if (ConfigStore.profileForSignal(isHdr, hdrType) != ConfigStore.PROFILE_SDR) return "the signal is not SDR";
         if (cal.referenceLaser() != ceilingLaser) {
-            return "Referenz " + cal.referenceLaser() + " passt nicht zur Laser-Obergrenze " + ceilingLaser;
+            return "it was measured for level " + cal.referenceLaser() + ", but full laser is now level " + ceilingLaser;
         }
-        if (!cfg.sdrLutCompensationEnabled) return "SDR-LUT-Kompensation ist ausgeschaltet";
+        if (!cfg.sdrLutCompensationEnabled) return "SDR LUT compensation is switched off";
         return null;
     }
 
@@ -157,46 +158,46 @@ final class LaserCalibration {
             String[] t = line.split("\\s+");
             String key = t[0].toLowerCase(Locale.ROOT);
             if ("gamma".equals(key)) {
-                require(t.length == 2, n, "erwartet: gamma <Wert>");
-                require(gamma == null, n, "gamma steht doppelt da");
+                require(t.length == 2, n, "the gamma value is missing");
+                require(gamma == null, n, "gamma appears twice");
                 gamma = number(t[1], n);
-                require(gamma >= 1.6 && gamma <= 3.0, n, "gamma muss zwischen 1,6 und 3,0 liegen");
+                require(gamma >= 1.6 && gamma <= 3.0, n, "gamma must be between 1.6 and 3.0");
                 continue;
             }
-            int channel = "rot".equals(key) ? 0
-                    : ("gruen".equals(key) || "grün".equals(key)) ? 1
-                    : "blau".equals(key) ? 2 : -1;
+            int channel = "red".equals(key) || "rot".equals(key) ? 0
+                    : "green".equals(key) || "gruen".equals(key) || "grün".equals(key) ? 1
+                    : "blue".equals(key) || "blau".equals(key) ? 2 : -1;
             if (channel >= 0) {
-                require(t.length == 3, n, "erwartet: " + key + " <x> <y>");
-                require(primaries[channel] == null, n, key + " steht doppelt da");
+                require(t.length == 3, n, "expected: " + COLOURS[channel] + " <x> <y>");
+                require(primaries[channel] == null, n, COLOURS[channel] + " appears twice");
                 primaries[channel] = xyz(number(t[1], n), number(t[2], n), 1.0, n);
                 continue;
             }
-            require(t.length == 4, n, "erwartet: <Laserstufe> <x> <y> <Y>");
+            require(t.length == 4, n, "expected: <laser level> <x> <y> <Y>");
             double level = number(t[0], n);
             require(level == Math.rint(level) && level >= XgimiHardwareBridge.FINE_MIN_LASER
                             && level <= XgimiHardwareBridge.FINE_MAX_LASER,
-                    n, "die Laserstufe muss eine ganze Zahl von 3 bis 1000 sein");
+                    n, "the laser level must be a whole number from 3 to 1000");
             double luminance = number(t[3], n);
-            require(luminance > 0.0, n, "Y muss größer als 0 sein");
+            require(luminance > 0.0, n, "Y must be greater than 0");
             Level l = new Level(n, xyz(number(t[1], n), number(t[2], n), luminance, n));
-            require(measured.put((int) level, l) == null, n, "die Laserstufe " + (int) level + " steht doppelt da");
+            require(measured.put((int) level, l) == null, n, "the laser level " + (int) level + " appears twice");
         }
-        if (gamma == null) throw new IllegalArgumentException("Die Zeile gamma fehlt");
-        if (primaries[0] == null) throw new IllegalArgumentException("Die Zeile rot fehlt");
-        if (primaries[1] == null) throw new IllegalArgumentException("Die Zeile gruen fehlt");
-        if (primaries[2] == null) throw new IllegalArgumentException("Die Zeile blau fehlt");
+        if (gamma == null) throw new IllegalArgumentException("The line gamma is missing");
+        for (int c = 0; c < 3; c++) {
+            if (primaries[c] == null) throw new IllegalArgumentException("The line " + COLOURS[c] + " is missing");
+        }
         if (measured.size() < 2) {
-            throw new IllegalArgumentException("Mindestens zwei Laserstufen sind nötig");
+            throw new IllegalArgumentException("At least two laser levels are needed");
         }
         double det = det(primaries[0], primaries[1], primaries[2]);
         // Each primary column is (x/y, 1, z/y), so the triangle area in xy is det times the three y
         double area = det;
         for (double[] p : primaries) area /= p[0] + p[1] + p[2];
         if (Math.abs(area) < 1e-3) {
-            throw new IllegalArgumentException("rot, gruen und blau liegen auf einer Linie");
+            throw new IllegalArgumentException("red, green and blue lie on one line");
         }
-        if (area < 0) throw new IllegalArgumentException("Zwei der Farben rot, gruen und blau sind vertauscht");
+        if (area < 0) throw new IllegalArgumentException("Two of the colours red, green and blue are swapped");
 
         int[] levels = new int[measured.size()];
         double[][] light = new double[measured.size()][3];
@@ -211,10 +212,9 @@ final class LaserCalibration {
             light[i][1] = det(primaries[0], w, primaries[2]) / det;
             light[i][2] = det(primaries[0], primaries[1], w) / det;
             for (int c = 0; c < 3; c++) {
-                String name = c == 0 ? "Rot" : c == 1 ? "Grün" : "Blau";
-                require(light[i][c] > 0.0, e.getValue().line, name + "-Anteil ist nicht größer als 0");
+                require(light[i][c] > 0.0, e.getValue().line, "the " + COLOURS[c] + " part is not greater than 0");
                 require(i == 0 || light[i][c] > light[i - 1][c], e.getValue().line,
-                        name + "-Licht steigt nicht mit der Laserstufe");
+                        COLOURS[c] + " light does not rise with the laser level");
             }
             i++;
         }
@@ -226,25 +226,25 @@ final class LaserCalibration {
         for (i = 0; i < levels.length; i++) {
             double share = (double) levels[i] / levels[levels.length - 1];
             for (double l : light[i]) {
-                require(l > 0.5 * share, measured.get(levels[i]).line, "viel zu wenig Licht für diese Laserstufe");
+                require(l > 0.5 * share, measured.get(levels[i]).line, "far too little light for this laser level");
             }
         }
         return new LaserCalibration(gamma, levels, light, luminance);
     }
 
     private static void require(boolean ok, int line, String message) {
-        if (!ok) throw new IllegalArgumentException("Zeile " + line + ": " + message);
+        if (!ok) throw new IllegalArgumentException("Line " + line + ": " + message);
     }
 
     private static double number(String s, int line) {
         String n = s.replace(',', '.');
-        require(n.matches("[0-9]+(\\.[0-9]*)?|\\.[0-9]+"), line, "keine Zahl: " + s);
+        require(n.matches("[0-9]+(\\.[0-9]*)?|\\.[0-9]+"), line, "not a number: " + s);
         return Double.parseDouble(n);
     }
 
     private static double[] xyz(double x, double y, double luminance, int line) {
         // A laser red lies on the edge of the diagram, so a real reading can add up to just over 1
-        require(x > 0.0 && y > 0.0 && x + y <= 1.01, line, "x und y sind keine gültige Farbart");
+        require(x > 0.0 && y > 0.0 && x + y <= 1.01, line, "x and y are not a valid chromaticity");
         return new double[] { x / y * luminance, luminance, (1.0 - x - y) / y * luminance };
     }
 

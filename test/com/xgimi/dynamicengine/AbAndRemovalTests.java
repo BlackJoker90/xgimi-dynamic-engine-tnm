@@ -134,7 +134,7 @@ final class AbAndRemovalTests {
         check("A picture mode that is not active is named, not forgotten: " + states(r),
                 tv.dble.get("5S") == 1 && tv.dble.get("3S") == 0 && !r.complete()
                         && "dble=OK dble=OTHER_MODE tone=UNCHANGED".equals(states(r))
-                        && "3 an".equals(r.steps.get(1).detail));
+                        && "3 on".equals(r.steps.get(1).detail));
         tv.pictureMode = 3;
         r = giveBack(o, tv);
         check("Switching to that picture mode and trying again completes it: " + states(r),
@@ -152,7 +152,7 @@ final class AbAndRemovalTests {
         tv.hdr = false;
         RestoreReport r = giveBack(o, tv);
         check("What belongs to HDR asks for HDR, not for a picture mode: " + states(r),
-                "dble=UNCHANGED tone=OTHER_MODE".equals(states(r)) && "HDR an".equals(r.steps.get(1).detail));
+                "dble=UNCHANGED tone=OTHER_MODE".equals(states(r)) && "HDR on".equals(r.steps.get(1).detail));
         tv.hdr = true;
         check("While HDR plays it is given back", giveBack(o, tv).complete() && tv.tone.get("3H") == 1);
     }
@@ -251,11 +251,11 @@ final class AbAndRemovalTests {
 
             b.calls = "";
             b.report.add("laser", RestoreReport.State.OK, "300");
-            b.report.add("dble", RestoreReport.State.FAILED, "an");
+            b.report.add("dble", RestoreReport.State.FAILED, "on");
             r = DynamicEngineUnitTests.httpCall(url, "POST", "/api/remove", "{\"uninstall\":true}", null);
             check("With something left on the projector the uninstall question is not shown",
                     r.body.contains("\"complete\":false") && r.body.contains("\"dialog\":\"none\"")
-                            && r.body.contains("{\"part\":\"dble\",\"state\":\"failed\",\"detail\":\"an\"}")
+                            && r.body.contains("{\"part\":\"dble\",\"state\":\"failed\",\"detail\":\"on\"}")
                             && "shutDown ".equals(b.calls));
             b.calls = "";
             b.report = new RestoreReport();

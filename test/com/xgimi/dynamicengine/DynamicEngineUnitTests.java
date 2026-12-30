@@ -1032,7 +1032,7 @@ public final class DynamicEngineUnitTests {
             @Override public PresetBook getPresets() { return PresetBook.starter(storeRef.get()); }
             @Override public void updatePresets(PresetBook book) {}
             @Override public String setMeasureHold(DynamicEngineService.MeasureHold hold) {
-                if (hold != null && !engineOn.get()) return "Motor aus";
+                if (hold != null && !engineOn.get()) return "Engine is off";
                 held.set(hold);
                 return null;
             }
@@ -1073,7 +1073,7 @@ public final class DynamicEngineUnitTests {
     private static String calibrationText(double gamma, int[] levels, double[][] light) {
         double[] reference = { 4.2, 14.5, 1.4 };
         StringBuilder sb = new StringBuilder("gamma " + gamma + "\n");
-        String[] names = { "rot", "gruen", "blau" };
+        String[] names = { "red", "green", "blue" };
         for (int c = 0; c < 3; c++) sb.append(names[c] + " " + PRIMARIES[c][0] + " " + PRIMARIES[c][1] + "\n");
         for (int i = 0; i < levels.length; i++) {
             double x = 0, y = 0, z = 0;
@@ -1098,11 +1098,17 @@ public final class DynamicEngineUnitTests {
     }
 
     private static void testCalibrationParse() {
-        String head = "gamma 2,4\n# Kommentar\n\nrot 0,68 0,31\ngrün\t0.17\t0.77\nblau 0.14 0.05 # blau\n";
+        String head = "gamma 2,4\n# comment\n\nred 0,68 0,31\ngreen\t0.17\t0.77\nblue 0.14 0.05 # blue\n";
         String good = head + "100 0.3130 0.3270 7,5\r\n300\t0.3127 0.3290 20,10\n";
         LaserCalibration cal = LaserCalibration.parse(good);
-        check("Calibration accepts decimal comma, tabs, comments, CRLF and grün",
+        check("Calibration accepts decimal comma, tabs, comments and CRLF",
                 cal.gamma() == 2.4 && cal.floorLaser() == 100 && cal.referenceLaser() == 300);
+        boolean german = true;
+        for (String green : new String[] { "gruen", "grün" }) {
+            german &= Arrays.equals(cal.lightAt(100), LaserCalibration.parse(good.replace("red ", "rot ")
+                    .replace("green\t", green + "\t").replace("blue 0", "blau 0")).lightAt(100));
+        }
+        check("A text with the German colour names of earlier versions still counts", german);
 
         LaserCalibration synth = LaserCalibration.parse(calibrationText(2.4, CAL_LEVELS, CAL_LIGHT));
         boolean solved = true;
@@ -1124,25 +1130,25 @@ public final class DynamicEngineUnitTests {
         check("The lowest measured level and the given floor bound the laser",
                 synth.laserFor(0.0, 3) == 25 && synth.laserFor(0.0, 60) == 60 && synth.laserFor(1.0, 25) == 300);
 
-        check("Bad number reports its line", parseError(head + "100 0.31 abc 7\n").startsWith("Zeile 7:"));
-        check("Fewer than two levels are rejected", parseError(head + "300 0.3127 0.3290 20\n").contains("zwei"));
+        check("Bad number reports its line", parseError(head + "100 0.31 abc 7\n").startsWith("Line 7:"));
+        check("Fewer than two levels are rejected", parseError(head + "300 0.3127 0.3290 20\n").contains("two laser levels"));
         check("Gamma outside 1.6..3.0 is rejected",
-                parseError(good.replace("gamma 2,4", "gamma 3,2")).startsWith("Zeile 1:"));
+                parseError(good.replace("gamma 2,4", "gamma 3,2")).startsWith("Line 1:"));
         check("Collinear primaries are rejected",
-                parseError(good.replace("blau 0.14 0.05", "blau 0.425 0.54")).contains("Linie"));
+                parseError(good.replace("blue 0.14 0.05", "blue 0.425 0.54")).contains("one line"));
         check("The measured laser red of the Titan Noir, x + y just over 1, is accepted",
-                parseError(good.replace("rot 0,68 0,31", "rot 0.7215 0.2788")).isEmpty());
+                parseError(good.replace("red 0,68 0,31", "red 0.7215 0.2788")).isEmpty());
         check("Swapped primaries are rejected",
-                parseError(good.replace("rot 0,68 0,31", "rot 0.17 0.77").replace("grün\t0.17\t0.77", "grün 0.68 0.31"))
-                        .contains("vertauscht"));
+                parseError(good.replace("red 0,68 0,31", "red 0.17 0.77").replace("green\t0.17\t0.77", "green 0.68 0.31"))
+                        .contains("swapped"));
         check("Far too little light for a level is rejected with its line",
-                parseError(head + "100 0.3127 0.3290 0.02\n300 0.3127 0.3290 20\n").startsWith("Zeile 7:"));
+                parseError(head + "100 0.3127 0.3290 0.02\n300 0.3127 0.3290 20\n").startsWith("Line 7:"));
         check("Light that does not rise with the laser level is rejected with its line",
-                parseError(head + "100 0.3127 0.3290 30\n300 0.3127 0.3290 20\n").startsWith("Zeile 8:"));
+                parseError(head + "100 0.3127 0.3290 30\n300 0.3127 0.3290 20\n").startsWith("Line 8:"));
         check("A white outside the primaries is rejected",
-                parseError(head + "100 0.60 0.20 5\n300 0.3127 0.3290 20\n").startsWith("Zeile 7:"));
+                parseError(head + "100 0.60 0.20 5\n300 0.3127 0.3290 20\n").startsWith("Line 7:"));
         check("A level given twice is rejected",
-                parseError(head + "300 0.3127 0.3290 10\n300 0.3127 0.3290 20\n").startsWith("Zeile 8:"));
+                parseError(head + "300 0.3127 0.3290 10\n300 0.3127 0.3290 20\n").startsWith("Line 8:"));
     }
 
     /** The invariant: below the knee every channel has the light of the ceiling with identity LUT. */
@@ -1190,7 +1196,7 @@ public final class DynamicEngineUnitTests {
     }
 
     private static void testCalibrationStorage() {
-        String text = "gamma 2,4\nrot 0.68 0.31\ngrün\t0.17 0.77\nblau 0.14 0.05\n"
+        String text = "gamma 2,4\nred 0.68 0.31\ngreen\t0.17 0.77\nblue 0.14 0.05\n"
                 + "100 0.3130 0.3270 7,5\n300 0.3127 0.3290 20,1\n";
         AtomicReference<ConfigStore.Settings> storeRef = new AtomicReference<>(new ConfigStore.Settings());
         WebControlServer server = new WebControlServer(0, new WebControlServer.Backend() {
@@ -1213,10 +1219,10 @@ public final class DynamicEngineUnitTests {
             check("Calibration text survives the HTTP round trip unchanged",
                     ok.code == 200 && storeRef.get().laserCalibration.equals(text)
                             && ok.body.contains("\"laserCalibrationTable\":[[100,"));
-            post.put("laserCalibration", "gamma 2.4\nrot x\n");
+            post.put("laserCalibration", "gamma 2.4\nred x\n");
             HttpResp bad = httpCall(url, "POST", "/api/config", SettingsCodec.toJson(post), null);
             check("Invalid calibration text is refused with its line and not stored",
-                    bad.code == 400 && bad.body.contains("Zeile 2") && storeRef.get().laserCalibration.equals(text));
+                    bad.code == 400 && bad.body.contains("Line 2") && storeRef.get().laserCalibration.equals(text));
 
             String backup = httpCall(url, "GET", "/api/backup", null, null).body;
             httpCall(url, "POST", "/api/reset", "{}", null);

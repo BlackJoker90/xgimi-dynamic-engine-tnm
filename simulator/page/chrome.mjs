@@ -29,7 +29,7 @@ export async function chrome() {
       await Promise.all([c('Page.enable'), c('Runtime.enable'), c('Log.enable')]);
       await c('Emulation.setDeviceMetricsOverride', { width: breite, height: hoehe, deviceScaleFactor: skala, mobile: mobil });
       await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }, { name: 'prefers-reduced-motion', value: ruhig ? 'reduce' : 'no-preference' }] });
-      await c('Page.addScriptToEvaluateOnNewDocument', { source: `if (!sessionStorage.offen) { sessionStorage.offen = 1; localStorage.sprache = '${sprache}'; }` });
+      await c('Page.addScriptToEvaluateOnNewDocument', { source: `if (!sessionStorage.offen) { sessionStorage.offen = 1; localStorage.language = '${sprache}'; }` });
       await c('Page.navigate', { url }); await warte(900);
       const js = async (x) => { const r = await c('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
       return { c, js, fehler,

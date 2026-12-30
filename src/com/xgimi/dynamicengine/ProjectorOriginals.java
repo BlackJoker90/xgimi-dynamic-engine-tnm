@@ -106,7 +106,7 @@ final class ProjectorOriginals {
                     persist();
                 }
                 report.add(part.id, same ? RestoreReport.State.OK : RestoreReport.State.FAILED,
-                        original > 0 ? "an" : "aus");
+                        original > 0 ? "on" : "off");
             }
             boolean elsewhere = false;
             String signal = hw.isPlayingHdr() ? "HDR" : "SDR";
@@ -115,7 +115,7 @@ final class ProjectorOriginals {
                 if (!where[0].equals(part.id) || other.getKey().equals(key)) continue;
                 elsewhere = true;
                 report.add(part.id, RestoreReport.State.OTHER_MODE,
-                        (where[2].equals(signal) ? where[1] : where[2]) + (other.getValue() > 0 ? " an" : " aus"));
+                        (where[2].equals(signal) ? where[1] : where[2]) + (other.getValue() > 0 ? " on" : " off"));
             }
             if (original == null && !elsewhere) report.add(part.id, RestoreReport.State.UNCHANGED, "");
         }

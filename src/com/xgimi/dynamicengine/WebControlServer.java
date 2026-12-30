@@ -228,8 +228,8 @@ public final class WebControlServer {
             // resolving to this address, nor by posting from its page.
             if (!isLocalHost(hostHeader)) {
                 sendResponse(out, 403, "text/plain; charset=utf-8",
-                        ("Öffne diese Seite über die IP-Adresse des Projektors.\n"
-                                + "Open this page by the projector's IP address.\n").getBytes(StandardCharsets.UTF_8), null);
+                        ("Open this page by the projector's IP address.\n"
+                                + "Öffne diese Seite über die IP-Adresse des Projektors.\n").getBytes(StandardCharsets.UTF_8), null);
                 return;
             }
             boolean post = "POST".equals(method);
@@ -1428,7 +1428,7 @@ public final class WebControlServer {
             "    </div>\n" +
             "    <div id=\"setupCard\" class=\"card\" style=\"padding:12px;\">\n" +
             "      <div class=\"tab-grp\">Setup &amp; Tools</div>\n" +
-            "      <div class=\"sub\" style=\"margin-bottom:6px;\"><a href=\"/\" style=\"color:var(--cyan);\">Zur deutschen Oberfl&auml;che (A/B, Kalibrieren, Entfernen)</a></div>\n" +
+            "      <div class=\"sub\" style=\"margin-bottom:6px;\"><a href=\"/\" style=\"color:var(--cyan);\">To the main page (A/B, calibrate, remove)</a></div>\n" +
             "      <div class=\"tab-grid-3\">\n" +
             "        <button id=\"tabGlobal\" class=\"on\" onclick=\"selectTab('global',false)\">General</button>\n" +
             "        <button id=\"tabPresets\" onclick=\"selectTab('presets',false)\">Presets</button>\n" +

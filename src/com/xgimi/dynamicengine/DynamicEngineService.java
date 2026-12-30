@@ -77,7 +77,7 @@ public final class DynamicEngineService extends Service {
         public boolean lightMeasured;        // lightPct comes from the calibration, not from the laser model
         public double[] floorLightPct;       // The same light at each of LASER_FLOORS; null = unknown
         public MeasureHold measure;
-        public String calibrationState = "Motor ist aus";
+        public String calibrationState = "not active: the app is not running";
         public boolean serviceRunning;
         public boolean halDisplayReady;
         public boolean halTvReady;
@@ -465,7 +465,7 @@ public final class DynamicEngineService extends Service {
                 return task.get(SHUT_DOWN_WAIT_MS, TimeUnit.MILLISECONDS);
             } catch (Exception e) {
                 Log.w(TAG, "shutDown failed", e);
-                return RestoreReport.failed("Der Projektor hat nicht rechtzeitig geantwortet.");
+                return RestoreReport.failed("The projector did not answer in time.");
             }
         }
 
@@ -494,10 +494,10 @@ public final class DynamicEngineService extends Service {
 
         @Override
         public String setMeasureHold(MeasureHold hold) {
-            if (hold != null && !workerRunning) return "Der Motor ist aus. Erst die Engine einschalten.";
+            if (hold != null && !workerRunning) return "The app is idle. Switch it on first.";
             if (hold != null && hold.compensated) {
                 String state = TELEMETRY.get().calibrationState;
-                if (!"aktiv".equals(state)) return "Kalibrierung " + state;
+                if (!"active".equals(state)) return "Calibration " + state;
             }
             if (hold != null && bypassActive) setBypassDirect(false);
             measureHold = hold;
@@ -1493,7 +1493,7 @@ public final class DynamicEngineService extends Service {
             TelemetrySnapshot snap = new TelemetrySnapshot();
             snap.serviceRunning = true;
             String inactive = LaserCalibration.inactiveReason(cfg, prevHdr, hdrType, baselineCeilingLaser);
-            snap.calibrationState = (inactive == null) ? "aktiv" : "inaktiv: " + inactive;
+            snap.calibrationState = (inactive == null) ? "active" : "not active: " + inactive;
             snap.mode = mode;
             snap.revision = curConfigRev;
             snap.measure = (mode == EngineMode.MEASURE) ? new MeasureHold(outLaser, heldCompensated) : null;

@@ -11,7 +11,7 @@ final class WebAssets {
         { "/", "/ui/index.html", "text/html; charset=utf-8" },
         { "/messen", "/ui/index.html", "text/html; charset=utf-8" },
         { "/ui/app.css", "/ui/app.css", "text/css; charset=utf-8" },
-        { "/ui/sprache.js", "/ui/sprache.js", "text/javascript; charset=utf-8" },
+        { "/ui/language.js", "/ui/language.js", "text/javascript; charset=utf-8" },
         { "/ui/app.js", "/ui/app.js", "text/javascript; charset=utf-8" },
         { "/ui/dm-sans-latin.woff2", "/ui/dm-sans-latin.woff2", "font/woff2" },
         { "/ui/jost-latin.woff2", "/ui/jost-latin.woff2", "font/woff2" },
