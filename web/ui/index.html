@@ -1,1 +1,181 @@
-<!doctype html><title>Dynamic Engine</title>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#151515">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Dynamic Engine</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/ui/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/ui/jost-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-steuern" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="6"/><circle cx="16" cy="12" r="2.5"/></symbol>
+  <symbol id="i-einstellungen" viewBox="0 0 24 24"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/></symbol>
+  <symbol id="i-kalibrieren" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
+  <symbol id="i-haken" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-kreuz" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+
+<header class="kopfzeile">
+  <span class="zeichen" aria-hidden="true"></span>
+  <div class="name"><strong>Dynamic Engine</strong><span>XGIMI Titan Noir Max</span></div>
+  <nav aria-label="Ansichten">
+    <a href="#steuern"><svg aria-hidden="true"><use href="#i-steuern"/></svg><span>Steuern</span></a>
+    <a href="#einstellungen"><svg aria-hidden="true"><use href="#i-einstellungen"/></svg><span>Einstellungen</span></a>
+    <a href="#kalibrieren"><svg aria-hidden="true"><use href="#i-kalibrieren"/></svg><span>Kalibrieren</span></a>
+  </nav>
+</header>
+
+<p id="leitung" class="leitung" role="status" hidden></p>
+
+<main>
+  <form id="anmeldung" class="anmeldung" hidden>
+    <h1>PIN eingeben</h1>
+    <p>Diese Seite ist mit einer PIN geschützt.</p>
+    <div class="feldgruppe">
+      <label for="pin">PIN</label>
+      <input id="pin" class="feld" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" aria-describedby="pin-fehler">
+      <p id="pin-fehler" class="fehler" role="alert"></p>
+    </div>
+    <button class="knopf haupt">Anmelden</button>
+  </form>
+
+  <section id="v-steuern" class="ansicht" aria-labelledby="lage">
+    <div class="bedienung">
+      <h1 id="lage" aria-live="polite">Verbinde mit dem Projektor</h1>
+      <p id="lage-text" class="satz">Einen Moment.</p>
+      <button id="schalter" class="schalter" type="button" role="switch" aria-checked="false" aria-label="Dynamik" aria-describedby="bestaetigt" disabled>
+        <span class="marke" aria-hidden="true"></span>
+        <span class="lage aus"><b>Aus</b><small>voller Laser</small></span>
+        <span class="lage an"><b>An</b><small>Laser folgt dem Bild</small></span>
+      </button>
+      <p id="bestaetigt" class="bestaetigt" role="status"></p>
+      <div id="hinweise" class="hinweise"></div>
+      <p class="tipp">Auf der Fernbedienung geht es auch: zweimal schnell die Stummtaste.</p>
+    </div>
+
+    <figure class="wirkung">
+      <div class="restlicht">
+        <h2>Restlicht in Schwarz</h2>
+        <p class="gross"><span id="licht" class="ziffern">–</span></p>
+        <p id="licht-art" class="leise"></p>
+      </div>
+      <svg id="treppe" class="treppe" viewBox="0 0 420 236" role="img" aria-label="Schema: Graustufen mit schwarzen Balken. Je weniger Restlicht, desto dunkler die schwarzen Stufen."></svg>
+      <figcaption class="leise">Schema, kein Livebild. Schwarz ist stark aufgehellt gezeichnet, damit du den Unterschied hier siehst.</figcaption>
+      <div class="skala" aria-hidden="true">
+        <span class="strecke"></span><span class="ring"></span><span class="punkt"></span>
+        <span class="skala-null">kein Licht</span><span class="skala-voll">ohne Dynamik</span>
+      </div>
+      <dl class="werte">
+        <div><dt>Laserstufe</dt><dd><span id="w-laser" class="ziffern">–</span></dd></div>
+        <div><dt>Hellste Stelle im Bild</dt><dd><span id="w-spitze" class="ziffern">–</span></dd></div>
+        <div><dt>Farbkorrektur</dt><dd id="w-kal">–</dd></div>
+      </dl>
+    </figure>
+
+    <div class="verlauf">
+      <h2>Restlicht in der letzten Minute</h2>
+      <div class="kurve"><span class="leise">100&nbsp;%</span><svg id="verlauf" viewBox="0 0 600 96" preserveAspectRatio="none" role="img" aria-label="Verlauf des Restlichts in der letzten Minute"></svg><span class="leise">0&nbsp;%</span></div>
+      <p class="leise achse"><span>vor 60 s</span><span class="legende"><i></i>Dynamik aus</span><span>jetzt</span></p>
+    </div>
+  </section>
+
+  <section id="v-einstellungen" class="ansicht" aria-labelledby="t-einstellungen" hidden>
+    <h1 id="t-einstellungen">Einstellungen</h1>
+    <p class="satz">Jede Änderung wirkt sofort.</p>
+    <div id="regler" class="regler"></div>
+    <div class="reihe ruecksetzen">
+      <div><h2>Zurück auf Empfohlen</h2><p id="empfohlen-lage"></p><p id="empfohlen-fehler" class="fehler" role="alert"></p></div>
+      <button id="empfohlen" class="knopf" type="button">Empfohlene Werte einstellen</button>
+    </div>
+    <div class="reihe pinreihe">
+      <div><h2>PIN</h2><p id="pin-lage">Ohne PIN kann jeder in deinem WLAN diese Seite öffnen und umschalten.</p></div>
+      <form id="pinform" class="pinform" novalidate>
+        <label for="neue-pin" class="nurleser">Neue PIN, 4 bis 8 Ziffern</label>
+        <input id="neue-pin" class="feld" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="4 bis 8 Ziffern" aria-describedby="neue-pin-fehler">
+        <button class="knopf">PIN einschalten</button>
+        <button id="pin-aus" class="knopf" type="button" hidden>PIN ausschalten</button>
+        <p id="neue-pin-fehler" class="fehler" role="alert"></p>
+      </form>
+    </div>
+
+    <section id="entfernen" class="entfernen" aria-labelledby="t-entfernen">
+      <h2 id="t-entfernen">App beenden oder entfernen</h2>
+      <p>Beides stellt zuerst den Projektor zurück: Laser, Bildkurve, DBLE und Tone Mapping stehen danach wie vor der App. Du siehst für jeden Punkt, ob es geklappt hat.</p>
+      <div class="knoepfe">
+        <button id="beenden" class="knopf" type="button">App beenden</button>
+        <button id="weg" class="knopf loeschen" type="button">App entfernen</button>
+      </div>
+      <p class="leise">Wichtig: Entferne die App hier und nicht direkt in den Android-Einstellungen. Dort bekommt sie keine Gelegenheit, DBLE und Tone Mapping zurückzustellen.</p>
+    </section>
+  </section>
+
+  <section id="v-kalibrieren" class="ansicht" aria-labelledby="t-kalibrieren" hidden>
+    <h1 id="t-kalibrieren">Kalibrieren</h1>
+    <p id="kal-lage" class="satz"></p>
+
+    <section class="schritt vorbereiten" aria-labelledby="s1">
+      <h2 id="s1">Vorbereiten</h2>
+      <p>Sonde auf die Leinwand richten und ein graues Testbild zeigen, etwa 30&nbsp;%. Es bleibt in allen Messungen gleich.</p>
+      <ul id="pruefliste" class="pruefliste"></ul>
+    </section>
+
+    <section class="schritt" aria-labelledby="s2">
+      <h2 id="s2">Weiß je Laserstufe messen</h2>
+      <p>Halte eine Stufe, warte auf „liegt an“, miss, trage x, y und Y ein. Mehrere Werte auf einmal einfügen geht auch.</p>
+      <div class="umschalter" role="radiogroup" aria-label="Was gemessen wird">
+        <button type="button" role="radio" data-komp="0">Roh</button>
+        <button type="button" role="radio" data-komp="1">Korrigiert</button>
+      </div>
+      <p id="komp-text" class="leise"></p>
+      <div id="stufen" class="stufen"></div>
+      <button id="messende" class="knopf" type="button" hidden>Messung beenden</button>
+    </section>
+
+    <section class="schritt" aria-labelledby="s3">
+      <h2 id="s3">Gamma und Grundfarben</h2>
+      <p>Vom Projektor selbst, ohne LUT. Vorausgefüllt aus deinem Rohprofil vom 14. Dezember 2026.</p>
+      <div id="grund" class="grund"></div>
+    </section>
+
+    <div class="abschluss">
+      <p id="kal-fehler" class="fehler" role="alert"></p>
+      <div class="knoepfe">
+        <button id="kal-speichern" class="knopf haupt" type="button">Kalibrierung speichern</button>
+        <button id="kal-loeschen" class="knopf loeschen" type="button" hidden>Kalibrierung löschen</button>
+      </div>
+    </div>
+
+    <section id="ergebnis" class="schritt" aria-labelledby="s4" hidden>
+      <h2 id="s4">Gespeichert</h2>
+      <p>So viel Licht bleibt je Stufe, und so weit läuft Weiß ohne Korrektur aus der Farbe. Die Korrektur gleicht genau das aus.</p>
+      <div class="tabelle"><table>
+        <thead><tr><th scope="col">Stufe</th><th scope="col">Licht</th><th scope="col">Rot</th><th scope="col">Grün</th><th scope="col">Blau</th></tr></thead>
+        <tbody id="ergebnis-zeilen"></tbody>
+      </table></div>
+      <p class="leise">Zum Prüfen oben „Korrigiert“ wählen und dieselben Stufen messen. x und y sollen sich dann nicht mehr ändern.</p>
+    </section>
+  </section>
+</main>
+
+<footer>
+  <p>Eigene Fassung <span id="version"></span>, nach <a href="https://github.com/lawguyman/XgimiDynamicEngine" rel="noreferrer">XgimiDynamicEngine</a> von lawguyman (MIT)</p>
+  <p><a href="/experte">Expertenseite (englisch, mit HDR)</a></p>
+</footer>
+
+<dialog id="dialog" aria-labelledby="d-titel"><div class="d-inhalt">
+  <h2 id="d-titel" tabindex="-1"></h2>
+  <div id="d-text"></div>
+  <div id="d-knoepfe" class="knoepfe"></div>
+</div></dialog>
+<noscript>Diese Seite braucht JavaScript. Ohne geht das Beenden am Projektor: App öffnen, „ENGINE: OFF“ wählen.</noscript>
+<script src="/ui/app.js"></script>
+</body>
+</html>

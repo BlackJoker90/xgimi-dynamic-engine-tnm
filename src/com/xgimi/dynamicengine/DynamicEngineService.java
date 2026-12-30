@@ -65,6 +65,8 @@ public final class DynamicEngineService extends Service {
         }
     }
 
+    /** Lowest laser levels the web page offers. */
+    static final int[] LASER_FLOORS = {100, 50, 25};
     private static final MeasureHold REFERENCE_HOLD = new MeasureHold(XgimiHardwareBridge.FINE_MAX_LASER, false);
 
     public static final class TelemetrySnapshot {
@@ -73,6 +75,7 @@ public final class DynamicEngineService extends Service {
         public long revision;                // CONFIG_REVISION this tick worked with
         public double lightPct = -1.0;       // Light the laser gives now, 100 at the ceiling; negative = unknown
         public boolean lightMeasured;        // lightPct comes from the calibration, not from the laser model
+        public double[] floorLightPct;       // The same light at each of LASER_FLOORS; null = unknown
         public MeasureHold measure;
         public String calibrationState = "Motor ist aus";
         public boolean serviceRunning;
@@ -1482,9 +1485,11 @@ public final class DynamicEngineService extends Service {
             if (!bypassNow) { // Native DBLE moves the laser itself
                 LaserCalibration light = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
                 snap.lightMeasured = light != null;
-                snap.lightPct = fftbEngine.isLaserBlanked() ? 0.0 : 100.0 * (light != null
-                        ? light.luminanceAt(outLaser)
-                        : DynamicLutSolver.laserToOptical(outLaser, baselineCeilingLaser, cfg.laserCurveMode));
+                snap.lightPct = fftbEngine.isLaserBlanked() ? 0.0 : lightPct(light, outLaser, baselineCeilingLaser, cfg);
+                snap.floorLightPct = new double[LASER_FLOORS.length];
+                for (int i = 0; i < LASER_FLOORS.length; i++) {
+                    snap.floorLightPct[i] = lightPct(light, LASER_FLOORS[i], baselineCeilingLaser, cfg);
+                }
             }
             snap.targetOpticalRatio = outRatio;
             snap.intraSceneScatterNits = (jointRes != null) ? jointRes.intraSceneScatterNits : 0.0;
@@ -1585,6 +1590,11 @@ public final class DynamicEngineService extends Service {
                 break;
             }
         }
+    }
+
+    private static double lightPct(LaserCalibration measured, int laser, int ceiling, ConfigStore.Settings cfg) {
+        return 100.0 * (measured != null ? measured.luminanceAt(laser)
+                : DynamicLutSolver.laserToOptical(laser, ceiling, cfg.laserCurveMode));
     }
 
     private static boolean isNativeDbleActive(int type) {

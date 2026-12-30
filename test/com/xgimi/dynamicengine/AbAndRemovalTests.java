@@ -174,6 +174,7 @@ final class AbAndRemovalTests {
             t.revision = 41;
             t.outputWritten = true;
             t.lightPct = 12.5;
+            t.floorLightPct = new double[] {40.0, 21.5, 9.25};
             return t;
         }
         @Override public boolean isBypassActive() { return false; }
@@ -215,7 +216,8 @@ final class AbAndRemovalTests {
             String t = DynamicEngineUnitTests.httpCall(url, "GET", "/api/telemetry", null, null).body;
             check("Telemetry carries mode, confirmation, revision and light",
                     t.contains("\"mode\":\"reference\"") && t.contains("\"written\":true")
-                            && t.contains("\"revision\":41") && t.contains("\"lightPct\":12.50"));
+                            && t.contains("\"revision\":41") && t.contains("\"lightPct\":12.50")
+                            && t.contains("\"floorLight\":{\"100\":40.00,\"50\":21.50,\"25\":9.25}"));
 
             b.calls = "";
             b.report.add("laser", RestoreReport.State.OK, "300");
