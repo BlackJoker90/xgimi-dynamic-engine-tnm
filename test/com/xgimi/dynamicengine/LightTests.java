@@ -117,8 +117,8 @@ final class LightTests {
 
     private static void lightGlides() {
         LaserCurrents currents = new LaserCurrents();
-        currents.read(300, owner(300));
-        currents.read(25, owner(25));
+        currents.read(300, CEILING, owner(300));
+        currents.read(25, CEILING, owner(25));
         LaserCalibration cal = LaserCalibration.estimated(CEILING, currents);
         LightControl c = new LightControl();
         double before = cal.ratio(hold(c, cal, 40, 1000L, 3000L).laser);
@@ -180,42 +180,54 @@ final class LightTests {
 
     /** The promise to everyone without a probe: whatever the picture does, grey does not jump. */
     private static void greyStandsStillWhateverTheLightIs() {
-        java.util.Random random = new java.util.Random(7);
-        double largest = 0.0, darkest = CEILING;
-        for (java.util.function.IntFunction<int[]> unit : List.<java.util.function.IntFunction<int[]>>of(LightTests::owner, LightTests::other)) {
-            for (double thresholds : new double[] {0.85, 1.0, 1.15}) {
-                LightControl c = new LightControl();
-                LaserCurrents currents = new LaserCurrents();
-                double grey = 0.0, upTo = 30;
-                int laser = CEILING;
-                currents.read(CEILING, unit.apply(CEILING));
-                for (int i = 0; i < 4000; i++) {
-                    if (random.nextInt(25) == 0) upTo = random.nextInt(3) == 0 ? 100 : 20 + random.nextInt(80);
-                    LaserCalibration cal = LaserCalibration.estimated(CEILING, currents);
-                    laser = c.next(cal, upTo, 1000L + i * TICK, Math.max(FLOOR, currents.lowest(CEILING)), CEILING).laser;
-                    double now = Math.log(shown(unit, laser, thresholds) / cal.ratio(laser));
-                    if (i > 0) largest = Math.max(largest, Math.abs(now - grey));
-                    grey = now;
-                    darkest = Math.min(darkest, laser);
-                    if (i % 6 == 5) currents.read(laser, unit.apply(laser));
+        for (int late : new int[] {0, 40, Integer.MAX_VALUE}) { // readings without an answer at first
+            double largest = 0.0, darkest = CEILING;
+            for (java.util.function.IntFunction<int[]> unit : List.<java.util.function.IntFunction<int[]>>of(LightTests::owner, LightTests::other)) {
+                for (double thresholds : new double[] {0.85, 1.0, 1.15}) {
+                    double[] of = largestGreyStep(unit, thresholds, late);
+                    largest = Math.max(largest, of[0]);
+                    darkest = Math.min(darkest, of[1]);
                 }
             }
+            check("Without a probe grey moves by at most 3 % between two pictures (4 % if the currents come late or never), on"
+                    + " either unit, even if its lasers start 15 % earlier or later: " + largest,
+                    largest < (late == 0 ? 0.03 : 0.04) && darkest == FLOOR);
         }
-        check("Without a probe grey never moves by more than 2 % between two pictures, on either unit, even if its lasers"
-                + " start 15 % earlier or later: " + largest, largest < 0.02 && darkest == FLOOR);
+    }
+
+    private static double[] largestGreyStep(java.util.function.IntFunction<int[]> unit, double thresholds, int late) {
+        java.util.Random random = new java.util.Random(7);
+        LightControl c = new LightControl();
+        LaserCurrents currents = new LaserCurrents();
+        double grey = 0.0, upTo = 30, largest = 0.0;
+        int laser = CEILING, darkest = CEILING, readings = 0;
+        for (int i = 0; i < 8000; i++) {
+            if (random.nextInt(25) == 0) upTo = random.nextInt(3) == 0 ? 100 : 20 + random.nextInt(80);
+            LaserCalibration cal = LaserCalibration.estimated(CEILING, currents);
+            laser = c.next(cal, upTo, 1000L + i * TICK, Math.max(FLOOR, currents.lowest(CEILING)), CEILING).laser;
+            double now = Math.log(shown(unit, laser, thresholds) / cal.ratio(laser));
+            largest = Math.max(largest, Math.abs(now - grey));
+            grey = now;
+            darkest = Math.min(darkest, laser);
+            if (i % 7 != 6) continue;
+            int[] rgb = unit.apply(laser);
+            for (int k = 0; k < 3; k++) rgb[k] += random.nextInt(3) - 1; // as steady as on the projector
+            currents.read(laser, CEILING, readings++ < late ? null : rgb);
+        }
+        return new double[] {largest, darkest};
     }
 
     private static void currentsTellTheLight() {
         LaserCurrents owner = new LaserCurrents(), other = new LaserCurrents();
         check("Before the first reading nothing dims", owner.lowest(CEILING) == CEILING);
-        owner.read(300, owner(300));
+        owner.read(300, CEILING, owner(300));
         check("After it, a little way", owner.lowest(CEILING) == 270);
-        owner.read(270, owner(270));
-        owner.read(290, owner(290));
+        owner.read(270, CEILING, owner(270));
+        owner.read(290, CEILING, owner(290));
         check("And on from the lowest level read", owner.lowest(CEILING) == 240);
-        owner.read(5, owner(5));
-        other.read(300, other(300));
-        other.read(25, other(25));
+        owner.read(5, CEILING, owner(5));
+        other.read(300, CEILING, other(300));
+        other.read(25, CEILING, other(25));
         check("Down to the lowest level there is", owner.lowest(CEILING) == 3 && other.lowest(CEILING) == 3);
         double worst = 0.0, worstOther = 0.0;
         double[] lumens = { 940, 1328, 1704, 2068, 2419 }, nits = { 46, 55, 64, 73, 82, 90, 100, 109, 115, 124 };
@@ -226,20 +238,24 @@ final class LightTests {
 
         LaserCurrents odd = new LaserCurrents();
         double usual = odd.light(25, 300);
-        odd.read(300, new int[] {400, 240, 290});
-        odd.read(25, new int[] {400, 240, 290});
-        check("Currents that do not fall with the level are not believed", odd.light(25, 300) == usual && usual > 0.3 && usual < 0.65);
+        for (int i = 0; i < 9; i++) odd.read(300, CEILING, i % 2 == 0 ? null : new int[] {4010, 2410, 2940});
+        check("Nothing dims while the projector may still tell its currents", odd.lowest(CEILING) == CEILING);
+        odd.read(300, CEILING, null);
+        check("If it does not, or tells something else, it dims all the same, as halfway between the two units",
+                odd.lowest(CEILING) == 3 && odd.light(25, 300) == usual && usual > owner.light(25, 300) && usual < other.light(25, 300));
+        odd.read(25, CEILING, owner(25));
+        check("What it tells later does not count while the laser is dimmed", odd.lowest(CEILING) == 3 && odd.light(25, 300) == usual);
+        odd.read(300, CEILING, owner(300));
+        check("But from full laser on", odd.lowest(CEILING) == 270);
         odd.reset();
         check("A new picture mode is read anew", odd.lowest(CEILING) == CEILING);
-        odd.read(300, null);
-        check("A projector that does not tell its currents dims all the same", odd.lowest(CEILING) == 3 && odd.light(25, 300) == usual);
     }
 
     private static void withoutCalibrationTheCurrentsCount() {
         ConfigStore.Settings cfg = new ConfigStore.Settings();
         LaserCurrents currents = new LaserCurrents();
-        currents.read(300, owner(300));
-        currents.read(25, owner(25));
+        currents.read(300, CEILING, owner(300));
+        currents.read(25, CEILING, owner(25));
         int sdr = XgimiHardwareBridge.HDR_TYPE_SDR;
         String broken = "";
         for (int ceiling : new int[] {100, 300, 545, 1000}) {

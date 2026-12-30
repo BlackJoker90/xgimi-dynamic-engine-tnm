@@ -50,15 +50,15 @@ final class LightControl {
         int lowest = Math.min(ceiling, Math.max(floor, cal.floorLaser()));
         // Only small highlights may run into the shoulder, everything else stays exact
         double need = Math.pow(exactUpToPct / 100.0 / LaserCalibration.KNEE, cal.gamma());
-        int laser = cal.laserFor(glide(Math.max(cal.ratio(lowest), Math.min(1.0, need)), nowMs), lowest);
+        int laser = cal.laserFor(glide(Math.min(1.0, need), cal.ratio(lowest), nowMs), lowest);
         return new Light(laser, cal.compensation(laser));
     }
 
-    private double glide(double need, long nowMs) {
+    private double glide(double need, double least, long nowMs) {
         if (!started) count = 0;
         needs[count % needs.length] = need;
         times[count++ % times.length] = nowMs;
-        double most = need;
+        double most = Math.max(least, need);
         for (int i = Math.max(0, count - needs.length); i < count; i++) {
             if (nowMs - times[i % times.length] < HOLD_MS) most = Math.max(most, needs[i % needs.length]);
         }

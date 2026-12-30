@@ -211,7 +211,7 @@ public final class DynamicEngineService extends Service {
     private boolean baselineGammaWasHdr = false;
     private volatile int lastEngineLaser = -1; // Last level this engine really wrote; survives writer.forget()
     private enum Gate { OPEN, CLOSED, UNKNOWN }
-    private Gate gate = Gate.UNKNOWN; // Laser output on or off, as the projector confirmed it
+    private volatile Gate gate = Gate.UNKNOWN; // Laser output on or off, as the projector confirmed it
     private int dbleSuppressCount = 0;
     private long lastDbleSuppressAttemptMs = -1L;
     private volatile long irisWriteGraceUntilMs = 0L;
@@ -913,15 +913,25 @@ public final class DynamicEngineService extends Service {
             notifyAll();
         }
 
-        /** Together with their level, unless the laser moved in between or somebody else may have moved it. */
-        private void readCurrents(Status s) {
-            int before = gate == Gate.OPEN ? writer.settledLaser() : -1;
-            s.hwRgb = hw.getCurHwCurrentRgb();
-            int after = writer.settledLaser();
+        /**
+         * The currents together with their level. While the light glides the laser stands still between two pictures
+         * only. After a larger step, or if somebody else may have moved it, the currents may still be those of before.
+         */
+        private void readCurrents(Status s) throws InterruptedException {
             boolean same = last != null && last.pictureMode == s.pictureMode && last.hdrType == s.hdrType
-                    && Arrays.equals(last.lumens, s.lumens);
+                    && last.lumensMode == s.lumensMode && last.lumens != null && s.lumens != null && last.lumens[2] == s.lumens[2];
             last = s;
-            if (same && before > 0 && after > 0 && Math.abs(before - after) <= 4) currents.read((before + after) / 2, s.hwRgb);
+            if (!same) return;
+            int earlier = writer.laser();
+            Thread.sleep(100L);
+            for (int tries = 0; tries < 8; tries++, Thread.sleep(10L)) {
+                int level = gate == Gate.OPEN ? writer.settledLaser() : -1;
+                if (level <= 0) continue;
+                int[] rgb = hw.getCurHwCurrentRgb();
+                if (writer.settledLaser() != level) continue;
+                if (Math.abs(level - earlier) <= 4) currents.read(level, baselineCeilingLaser, rgb);
+                return;
+            }
         }
 
         @Override
@@ -941,8 +951,9 @@ public final class DynamicEngineService extends Service {
                     s.dvTmaxSize = hw.getDolbyVisionTmaxSize();
                     s.dvTmaxGain = hw.getDolbyVisionTmaxGain();
                     s.dvPicMode = hw.getDolbyVisionPicMode();
-                    readCurrents(s);
+                    s.hwRgb = hw.getCurHwCurrentRgb();
                     if (!closed) latest.set(s);
+                    if (!closed && !fast) readCurrents(s);
                 } catch (Throwable t) {
                     Log.w(TAG, "Status poll failed: " + t);
                 }
