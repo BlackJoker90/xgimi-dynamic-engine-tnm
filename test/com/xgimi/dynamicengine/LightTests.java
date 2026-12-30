@@ -16,7 +16,7 @@ final class LightTests {
         growingHighlightNeverJumps();
         newSceneSetsTheLightAtOnce();
         lightHoldsWithinAScene();
-        withoutCalibrationNothingMoves();
+        withoutCalibrationTypicalValues();
         onlyBlackSwitchesOff();
         blackGoesOutAndComesBack();
         laserAndCurvesTogether();
@@ -180,7 +180,39 @@ final class LightTests {
                         == new LightControl().next(cal, picture(55), 0L, FLOOR, CEILING).laser);
     }
 
-    private static void withoutCalibrationNothingMoves() {
+    private static void withoutCalibrationTypicalValues() {
+        ConfigStore.Settings cfg = new ConfigStore.Settings();
+        int sdr = XgimiHardwareBridge.HDR_TYPE_SDR;
+        String broken = "";
+        for (int ceiling : new int[] {100, 300, 545, 1000}) {
+            LaserCalibration cal = LaserCalibration.forDimming(cfg, false, sdr, ceiling);
+            if (cal.referenceLaser() != ceiling || Math.abs(cal.ratio(ceiling) - 1.0) > 1e-9) broken += " full laser " + ceiling;
+            for (int laser = 4; laser <= ceiling; laser++) {
+                double[] l = cal.lightAt(laser);
+                if (l[0] != l[1] || l[1] != l[2] || l[0] <= cal.ratio(laser - 1)) broken += " " + laser + " of " + ceiling;
+            }
+            char[][] rgb = cal.compensation(FLOOR).rgb;
+            if (!Arrays.equals(rgb[0], rgb[1]) || !Arrays.equals(rgb[1], rgb[2])) broken += " colour at " + ceiling;
+        }
+        check("Without a calibration the light rises with every level and no colour is corrected" + broken, broken.isEmpty());
+        LaserCalibration typical = LaserCalibration.forDimming(cfg, false, sdr, CEILING);
+        check("The light is the published one: 940 of 1704 lumens at level 100 of 300",
+                Math.abs(typical.ratio(100) - 940.0 / 1704.0) < 1e-9 && Math.abs(typical.luminanceAt(200) - 1328.0 / 1704.0) < 1e-9);
+        LightControl.Light dark = new LightControl().next(typical, picture(20), 1000L, FLOOR, CEILING);
+        check("A dark picture dims, and its curves make up for exactly the light that is missing",
+                dark.laser == FLOOR && Math.abs(dark.curve.rgb[1][64] / 4095.0 - 64 / 255.0 * Math.pow(1.0 / typical.ratio(FLOOR), 1.0 / 2.21)) < 2e-4);
+
+        cfg.laserCalibration = DynamicEngineUnitTests.calibrationText(2.4, DynamicEngineUnitTests.CAL_LEVELS, DynamicEngineUnitTests.CAL_LIGHT);
+        check("A calibration that applies goes first",
+                LaserCalibration.forDimming(cfg, false, sdr, CEILING) == LaserCalibration.active(cfg, false, sdr, CEILING));
+        check("One for another brightness does not count: typical values for the new full laser",
+                LaserCalibration.active(cfg, false, sdr, 500) == null && LaserCalibration.forDimming(cfg, false, sdr, 500).referenceLaser() == 500);
+        check("Nothing dims with HDR", LaserCalibration.forDimming(cfg, true, XgimiHardwareBridge.HDR_TYPE_HDR10, CEILING) == null);
+        cfg.sdrLutCompensationEnabled = false;
+        check("Nor without curves, whatever is saved", LaserCalibration.forDimming(cfg, false, sdr, CEILING) == null
+                && LaserCalibration.inactiveReason(cfg, false, sdr, CEILING).contains("switched off"));
+        check("Nor where full laser is the lowest level", LaserCalibration.typical(3) == null && LaserCalibration.typical(4) != null);
+
         boolean full = true;
         LightControl c = new LightControl();
         for (int i = 0; i < 50; i++) {
@@ -188,8 +220,8 @@ final class LightTests {
             full &= l.laser == CEILING
                     && Arrays.deepEquals(l.curve.rgb, DynamicLutSolver.gray(DynamicLutSolver.sharedIdentityLut()));
         }
-        check("Without a calibration the laser stays full and the curves straight", full);
-        check("Losing the calibration and getting it back starts at the light of the picture",
+        check("Then the laser stays full and the curves straight", full);
+        check("When SDR is back, the light starts at that of the picture",
                 c.next(calibration(), picture(40), 9000L, FLOOR, CEILING).laser
                         == new LightControl().next(calibration(), picture(40), 0L, FLOOR, CEILING).laser);
     }

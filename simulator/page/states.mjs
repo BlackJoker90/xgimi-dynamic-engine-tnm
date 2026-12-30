@@ -135,6 +135,18 @@ run('stop', async h => {
   h.ok('stopped', await h.until(g, heading('Everything is back'), 9000) >= 0); await h.picture(g, '1-done', false); h.ok('engine off', (await h.tele()).mode === 'off');
   await g.js(`${firstButton}; location.hash='control'`); await wait(500); await g.js(click('switch')); h.ok('the switch brings it back', await h.until(g, `${isOn} && ${CONFIRMED}`) >= 0);
 }),
+run('typical', async h => {
+  const notices = `$('notices').dataset.state`, notice = `document.querySelector('#notices .notice').textContent`;
+  await h.rig('scene=cellar'); await h.post('/api/dynamics', { on: true }); const g = await h.page(), m = await h.phone('/', { language: 'de' }); await wait(2500);
+  let x = await h.tele(); h.ok('without a calibration it dims all the same', x.laser < 200 && x.lightMeasured === false && await g.js(notices) === 'calibration', JSON.stringify([x.laser, await g.js(notices)]));
+  h.ok('and says that a calibration is more precise', (await g.js(notice)).startsWith('Dimming is much more precise with a calibration') && (await m.js(notice)).startsWith('Mit Kalibrierung dimmt der Laser deutlich präziser'), await g.js(notice)); await h.picture(g, '1-control'); await h.picture(m, '1-control-390');
+  h.ok('and that the light is an estimate', (await g.js(t('light-source'))).startsWith('estimated') && (await g.js(t('text-sdrDimmingFloor'))).includes('are estimates until'), await g.js(t('text-sdrDimmingFloor')));
+  await m.js(`location.hash='calibrate'`); await wait(500); await h.picture(m, '2-calibrate-390', false); h.ok('checking needs a calibration', await m.js(`document.querySelector('[data-corrected="1"]').disabled`));
+  await h.post('/api/config', { laserCalibration: h.CAL }); h.ok('with one the notice is gone', await h.until(g, `${notices} === ''`) >= 0 && (await h.tele()).lightMeasured === true, await g.js(notices));
+  await h.rig('slider=5'); h.ok('one for another brightness does not count, and it says so', await h.until(g, `${notices} === 'calibration' && ${notice}.includes('full laser is now level 500') && ${notice}.includes('works with typical values')`, 5000) >= 0, await g.js(t('notices'))); await wait(2500);
+  x = await h.tele(); h.ok('but it still dims', x.ceil === 500 && x.laser < 300, JSON.stringify([x.ceil, x.laser]));
+  await h.post('/api/config', { sdrLutCompensationEnabled: false }); await wait(1500); x = await h.tele(); h.ok('without curves the laser stays full, and it says so', x.laser === 500 && (await g.js(notice)).includes('stays at full power'), JSON.stringify([x.laser, await g.js(notice)]));
+}),
 run('trouble', async h => {
   const notices = `$('notices').dataset.state`;
   await h.post('/api/dynamics', { on: true }); const m = await h.phone();

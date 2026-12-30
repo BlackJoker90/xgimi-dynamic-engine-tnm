@@ -8,7 +8,8 @@ public final class Desktop {
   static DynamicEngineService svc;
   /** An invented measurement. Without one the laser stays full. */
   static final String CAL="gamma 2.21\nred 0.7215 0.2788\ngreen 0.1125 0.8253\nblue 0.1365 0.0462\n300 0.3127 0.3290 20\n200 0.3130 0.3270 14.4\n100 0.3150 0.3230 8.2\n50 0.3190 0.3150 4.9\n25 0.3260 0.3040 3.1\n";
-  static boolean curvesFitTheLaser(){ return Arrays.deepEquals(FakeProjectorHal.lut,LaserCalibration.parse(CAL).compensation(FakeProjectorHal.laser).rgb); }
+  static boolean curvesFitTheLaser(){ return curvesFit(LaserCalibration.parse(CAL)); }
+  static boolean curvesFit(LaserCalibration cal){ return Arrays.deepEquals(FakeProjectorHal.lut,cal.compensation(FakeProjectorHal.laser).rgb); }
   static void onMain(Runnable r) throws Exception { android.os.Handler.MAIN.submit(r).get(); }
   /** A new process: Android knows how the earlier ones ended. */
   static void process(List<RunLog.End> ends) throws Exception { onMain(()->RunLog.processStarted(new Context(){},ends,0,0)); }
@@ -36,7 +37,7 @@ public final class Desktop {
     long ms=sw(true); ok("on: confirmed after "+ms+" ms",ms>=0);
     ok("on: native DBLE and tone mapping off",FakeProjectorHal.dble()==0&&FakeProjectorHal.tone()==0);
     until(8000,()->FakeProjectorHal.laser<120); ok("on: dark scene dims the laser to "+FakeProjectorHal.laser,FakeProjectorHal.laser<120); ok("and the curves are those of that level",until(1000,Desktop::curvesFitTheLaser));
-    http("POST","/api/config","{\"laserCalibration\":\"\"}"); ok("measurement deleted: full laser, straight curves",until(2000,()->FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity())); http("POST","/api/config","{\"laserCalibration\":\""+CAL.replace("\n","\\n")+"\"}"); ok("measured again: dims again",until(3000,()->FakeProjectorHal.laser<120));
+    http("POST","/api/config","{\"laserCalibration\":\"\"}"); ok("measurement deleted: dims with typical values and says that they are not measured",until(4000,()->FakeProjectorHal.laser<200&&curvesFit(LaserCalibration.typical(300))&&t().outputWritten&&!t().lightMeasured&&t().calibrationState.contains("no calibration"))); FakeProjectorHal.hdrType=1; ok("HDR without a measurement: full laser, straight curves",until(4000,()->t().isHdr&&FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity())); FakeProjectorHal.hdrType=0; until(4000,()->FakeProjectorHal.laser<200); http("POST","/api/config","{\"laserCalibration\":\""+CAL.replace("\n","\\n")+"\"}"); ok("measured again: dims with that",until(3000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser()&&t().lightMeasured));
     ms=sw(false); ok("off: confirmed after "+ms+" ms",ms>=0);
     ok("off: laser "+FakeProjectorHal.laser+", identity LUT, DBLE still off",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.dble()==0);
     boolean still=true; String[] sc={"day","black","stars","cellar"}; for(String s:sc){Scenes.name=s; for(int i=0;i<60;i++){Thread.sleep(10); still&=FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.gate;}}

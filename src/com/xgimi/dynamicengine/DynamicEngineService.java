@@ -66,7 +66,7 @@ public final class DynamicEngineService extends Service {
         public boolean outputWritten;        // The hardware accepted laser and LUT of this mode
         public long revision;                // CONFIG_REVISION this tick worked with
         public double lightPct = -1.0;       // Light the laser gives now, 100 at the ceiling; negative = unknown
-        public boolean lightMeasured;        // lightPct comes from the calibration, not from the laser model
+        public boolean lightMeasured;        // lightPct comes from the calibration, not from the typical values
         public double[] floorLightPct;       // The same light at each of LASER_FLOORS; null = unknown
         public MeasureHold measure;
         public String calibrationState = "not active: the app is not running";
@@ -1278,10 +1278,11 @@ public final class DynamicEngineService extends Service {
             }
 
             final LaserCalibration calibration = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
+            final LaserCalibration dimming = LaserCalibration.forDimming(cfg, prevHdr, hdrType, baselineCeilingLaser);
             LightControl.Light light = null; // What the picture needs; null = unknown for now, leave everything as it is
             if (!bypassNow && hold == null) {
                 if (captured) {
-                    light = lightControl.next(calibration, metrics, nowMs,
+                    light = lightControl.next(dimming, metrics, nowMs,
                             cfg.dimmingFloor(ConfigStore.PROFILE_SDR), baselineCeilingLaser);
                 } else if (consecutiveCaptureFailures >= MAX_TRANSIENT_CAPTURE_FAILS) {
                     lightControl.reset();
@@ -1365,15 +1366,15 @@ public final class DynamicEngineService extends Service {
                 outRatio = 1.0;
             } else if (light != null) {
                 boolean black = laserMayGoOff && captured && metrics.maxRgb <= BlackPicture.BLACK;
-                // Never below the lowest measurement: until the laser is off, a picture may come back at any moment
-                int lowest = calibration == null ? light.laser : calibration.floorLaser();
+                // Never below the lowest known level: until the laser is off, a picture may come back at any moment
+                int lowest = dimming == null ? light.laser : dimming.floorLaser();
                 int level = blackPicture.next(black, Math.min(outLaser, light.laser), lowest, nowMs);
                 if (level == BlackPicture.PICTURE_DECIDES) {
                     outLaser = light.laser;
                     outLut = light.curve.lut;
                     show(output, light.curve.rgb, light.laser);
                 } else if (level > 0) {
-                    char[][] rgb = calibration == null ? idRgb : calibration.compensation(level).rgb;
+                    char[][] rgb = dimming == null ? idRgb : dimming.compensation(level).rgb;
                     outLaser = level;
                     outLut = rgb[1];
                     show(output, rgb, level);
@@ -1425,10 +1426,10 @@ public final class DynamicEngineService extends Service {
             snap.appliedLaser = outLaser;
             if (!bypassNow) { // Native DBLE moves the laser itself
                 snap.lightMeasured = calibration != null;
-                snap.lightPct = blackPicture.isOff() ? 0.0 : lightPct(calibration, outLaser, baselineCeilingLaser, cfg);
+                snap.lightPct = blackPicture.isOff() ? 0.0 : lightPct(calibration, outLaser, baselineCeilingLaser);
                 snap.floorLightPct = new double[LASER_FLOORS.length];
                 for (int i = 0; i < LASER_FLOORS.length; i++) {
-                    snap.floorLightPct[i] = lightPct(calibration, LASER_FLOORS[i], baselineCeilingLaser, cfg);
+                    snap.floorLightPct[i] = lightPct(calibration, LASER_FLOORS[i], baselineCeilingLaser);
                 }
             }
             snap.targetOpticalRatio = outRatio;
@@ -1521,9 +1522,9 @@ public final class DynamicEngineService extends Service {
         }
     }
 
-    private static double lightPct(LaserCalibration measured, int laser, int ceiling, ConfigStore.Settings cfg) {
-        return 100.0 * (measured != null ? measured.luminanceAt(laser)
-                : DynamicLutSolver.laserToOptical(laser, ceiling, cfg.laserCurveMode));
+    private static double lightPct(LaserCalibration measured, int laser, int ceiling) {
+        LaserCalibration cal = measured != null ? measured : LaserCalibration.typical(ceiling);
+        return cal == null ? 100.0 : 100.0 * cal.luminanceAt(laser);
     }
 
     private static boolean isNativeDbleActive(int type) {

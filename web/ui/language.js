@@ -73,10 +73,11 @@ const DE = {
   'The status line is in the picture': 'Die Statuszeile steht im Bild',
   'It gets in the way when you compare.': 'Beim Vergleichen stört sie.',
   'Hide': 'Ausblenden',
-  'The laser only dims with your calibration': 'Der Laser dimmt erst mit deiner Kalibrierung',
+  'Dimming is much more precise with a calibration': 'Mit Kalibrierung dimmt der Laser deutlich präziser',
   'Until then the laser stays at full power.': 'Bis dahin bleibt der Laser auf voller Leistung.',
-  'Without it the laser stays at full power, because a guess would make grey wrong and restless. Measure the laser once, then the app dims.':
-    'Ohne sie bleibt der Laser auf voller Leistung, weil ein geschätzter Wert Grau falsch und unruhig macht. Miss den Laser einmal, dann dimmt die App.',
+  'Until then the app works with typical values.': 'Bis dahin rechnet die App mit typischen Werten.',
+  'Right now the app works with typical values of a Titan Noir Max. Grey can turn out too bright or too dark, and white can shift in colour. Measure the laser once with a probe, then it fits your projector.':
+    'Gerade rechnet die App mit typischen Werten eines Titan Noir Max. Grau kann dabei zu hell oder zu dunkel werden und Weiß sich verfärben. Miss den Laser einmal mit einer Sonde, dann passt es zu deinem Projektor.',
   'Go to calibration': 'Zur Kalibrierung',
   'Light left in black': 'Restlicht in Schwarz',
   'Diagram: grey steps with black bars. The less light is left, the darker the black steps.': 'Schema: Graustufen mit schwarzen Balken. Je weniger Restlicht, desto dunkler die schwarzen Stufen.',
@@ -126,7 +127,7 @@ const DE = {
   'The laser may dim clearly in dark scenes.': 'Der Laser darf in dunklen Szenen deutlich herunter.',
   'The laser may dim all the way in dark scenes. This gives the darkest black.': 'Der Laser darf in dunklen Szenen ganz weit herunter. Das gibt das dunkelste Schwarz.',
   'Set to level {0} on the expert page.': 'Auf der Expertenseite auf Stufe {0} gestellt.',
-  'It takes effect once you have calibrated. Until then the percentages are estimates.': 'Das wirkt, sobald du kalibriert hast. Bis dahin sind die Prozente geschätzt.',
+  'The percentages are estimates until you have calibrated.': 'Die Prozente sind geschätzt, bis du kalibriert hast.',
   'Your calibration only goes down to level {0}, so the laser goes no lower.': 'Deine Kalibrierung reicht nur bis Stufe {0}, tiefer geht der Laser nicht.',
   'The signal is HDR right now, so the laser stays at full power.': 'Gerade liegt HDR an, darum bleibt der Laser auf voller Leistung.',
   'Laser off on a black picture': 'Laser aus bei schwarzem Bild',
@@ -264,8 +265,8 @@ const DE = {
     'Deine Kalibrierung ist aktiv. Sie gilt, solange am Projektor die Helligkeit für Stufe {0} eingestellt ist.',
   'Your calibration does not apply right now: {0}.': 'Deine Kalibrierung greift gerade nicht: {0}.',
   'A calibration is saved. It applies as soon as the app is running.': 'Eine Kalibrierung ist gespeichert. Sie greift, sobald die App läuft.',
-  'Here you teach the app how your white changes colour when the laser dims. After that it corrects it.':
-    'Hier bringst du der App bei, wie sich dein Weiß beim Dimmen verfärbt. Danach gleicht sie das aus.',
+  'Here you teach the app how much light your laser gives at each level and how white changes colour. Until then it dims with typical values, which is less precise.':
+    'Hier bringst du der App bei, wie hell dein Laser auf jeder Stufe ist und wie sich Weiß dabei verfärbt. Bis dahin dimmt sie mit typischen Werten, das ist ungenauer.',
   'The app is correcting now. Hold each level and measure again: x, y and Y should stay as they are at level {0}. Show no more than {1} grey for this, otherwise the lowest level runs out of headroom. If Y is too high at the low levels, raise the gamma below. If it is too low, reduce it.':
     'Die App korrigiert jetzt. Halte jede Stufe und miss noch einmal: x, y und Y sollen bleiben wie bei Stufe {0}. Zeig dafür höchstens {1} Grau, sonst fehlt auf der kleinsten Stufe Reserve. Ist Y auf den kleinen Stufen zu hoch, erhöhe unten das Gamma. Ist es zu niedrig, verringere es.',
   'You measured nothing below level {0}, so there is nothing to check there.': 'Unter Stufe {0} hast du nichts gemessen, dort gibt es nichts zu prüfen.',
@@ -282,7 +283,8 @@ const DE = {
   'Save calibration': 'Kalibrierung speichern',
   'Delete calibration': 'Kalibrierung löschen',
   'Delete the calibration?': 'Kalibrierung löschen?',
-  'The readings are then gone. Without them the colour can shift with the laser.': 'Die Messwerte sind dann weg. Ohne sie kann sich die Farbe mit dem Laser verschieben.',
+  'The readings are then gone. The app then dims with typical values: grey and the colour of white can shift with the laser.':
+    'Die Messwerte sind dann weg. Die App dimmt danach mit typischen Werten: Grau und die Farbe von Weiß können sich mit dem Laser verschieben.',
   'A value is missing here.': 'Hier fehlt noch ein Wert.',
   'Measure at least two levels, including the top one.': 'Miss mindestens zwei Stufen, die oberste gehört dazu.',
   'Your measurement': 'Deine Messung',

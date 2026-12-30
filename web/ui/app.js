@@ -282,9 +282,10 @@ const NOTICES = [
     title: tr('The status line is in the picture'), text: () => tr('It gets in the way when you compare.'),
     button: tr('Hide'), action: () => attempt(() => save({ hudEnabled: false })) },
   { id: 'calibration', when: () => isOnOrOff() && ready() && !tele.hdr && tele.calibrationState !== 'active',
-    title: tr('The laser only dims with your calibration'), text: () => settings.laserCalibration.trim()
+    title: tr('Dimming is much more precise with a calibration'), text: () => !settings.sdrLutCompensationEnabled
       ? notApplied() + ' ' + tr('Until then the laser stays at full power.')
-      : tr('Without it the laser stays at full power, because a guess would make grey wrong and restless. Measure the laser once, then the app dims.'),
+      : settings.laserCalibration.trim() ? notApplied() + ' ' + tr('Until then the app works with typical values.')
+      : tr('Right now the app works with typical values of a Titan Noir Max. Grey can turn out too bright or too dark, and white can shift in colour. Measure the laser once with a probe, then it fits your projector.'),
     button: tr('Go to calibration'), action: () => { location.hash = 'calibrate'; } },
 ];
 
@@ -424,7 +425,7 @@ const CONTROLS = [
       50: tr('The laser may dim clearly in dark scenes.'),
       25: tr('The laser may dim all the way in dark scenes. This gives the darkest black.'),
     }[v] || tr('Set to level {0} on the expert page.', v))
-      + (lightLeft(v) !== null && !tele.lightMeasured ? ' ' + tr('It takes effect once you have calibrated. Until then the percentages are estimates.') : '')
+      + (lightLeft(v) !== null && !tele.lightMeasured ? ' ' + tr('The percentages are estimates until you have calibrated.') : '')
       + (tele.calibrationState === 'active' && table()[0][0] > v ? ' ' + tr('Your calibration only goes down to level {0}, so the laser goes no lower.', table()[0][0]) : '') + sdrOnly(),
     picture: { build() { const b = svg('svg', FRAME); buildSteps(b, 160, 90, 14, 8); return b; },
       show(b, v) { const r = lightLeft(v); paintSteps(b, (r ?? v / 3) / 100); } } },
@@ -825,7 +826,7 @@ function drawCalibrate() {
   text($('cal-state'), active ? tr('Your calibration is active. It applies as long as the brightness on the projector is set for level {0}.', tele.ceil)
     : saved && ready() ? notApplied()
     : saved ? tr('A calibration is saved. It applies as soon as the app is running.')
-    : tr('Here you teach the app how your white changes colour when the laser dims. After that it corrects it.'));
+    : tr('Here you teach the app how much light your laser gives at each level and how white changes colour. Until then it dims with typical values, which is less precise.'));
 
   const checks = CHECKS.map(p => ({ ok: p.ok(), sentence: p.ok() ? p.good : p.bad, p }));
   const key = checks.map(l => l.ok + l.p.button).join();
@@ -905,7 +906,7 @@ $('cal-save').addEventListener('click', async () => {
   $('cal-save').removeAttribute('aria-busy');
 });
 $('cal-delete').addEventListener('click', () => openDialog(tr('Delete the calibration?'),
-  [paragraph(tr('The readings are then gone. Without them the colour can shift with the laser.'))],
+  [paragraph(tr('The readings are then gone. The app then dims with typical values: grey and the colour of white can shift with the laser.'))],
   [button(tr('Delete calibration'), async () => {
     try {
       await save({ laserCalibration: '' });

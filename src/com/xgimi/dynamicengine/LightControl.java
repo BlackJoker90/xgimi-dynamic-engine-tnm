@@ -3,7 +3,7 @@ package com.xgimi.dynamicengine;
 /**
  * Decides how much laser light a picture needs. The curves keep every tone below the knee the same at any level, so
  * only black shows a change of light. A new scene therefore sets the light at once; within a scene it hardly moves.
- * Without a calibration nobody knows how much light a level gives: then the laser stays full and the curve straight.
+ * Without a table of the light at each level (HDR) the laser stays full and the curve straight.
  */
 final class LightControl {
     private static final double NEW_SCENE = 0.25;   // how different the picture is, 0 to 1 ...

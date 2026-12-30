@@ -160,56 +160,6 @@ public final class DynamicLutSolver {
         return out;
     }
 
-    /**
-     * Exact H0063 (Titan Noir Max) normalized optical output at FINE_MIN_LASER=3 relative to 1000,
-     * derived from /mnt/vendor/xgimiconfig/H0063/whitebalance/tempcoeff.json and live RGB DAC sweep
-     * ([712,426,561] at 1000 -> [344,164,229] at 3, true lasing threshold [179,58,79]).
-     */
-    public static final double TITAN_NOIR_OPTICAL_FLOOR = 0.334;
-
-    public static double opticalFloorForCurve(int curveMode) {
-        switch (curveMode) {
-            case ConfigStore.LASER_CURVE_LINEAR: return 0.380;
-            case ConfigStore.LASER_CURVE_DEEP_DIODE: return 0.280;
-            default: return TITAN_NOIR_OPTICAL_FLOOR;
-        }
-    }
-
-    /** Maps a hardware laser command [3..ceilingLaser] to true normalized optical output. */
-    public static double laserToOptical(int laser, int ceilingLaser, int curveMode) {
-        int safeCeiling = Math.max(XgimiHardwareBridge.FINE_MIN_LASER,
-                Math.min(XgimiHardwareBridge.FINE_MAX_LASER, ceilingLaser));
-        int safeLaser = Math.max(0, Math.min(safeCeiling, laser));
-        double lMin = opticalFloorForCurve(curveMode);
-        double absLaser = lMin + (1.0 - lMin) * ((double) safeLaser / (double) XgimiHardwareBridge.FINE_MAX_LASER);
-        double absCeil = lMin + (1.0 - lMin) * ((double) safeCeiling / (double) XgimiHardwareBridge.FINE_MAX_LASER);
-        return clamp(absLaser / Math.max(1e-6, absCeil), 0.003, 1.0);
-    }
-
-    /** Inverts laserToOptical via binary search so commanded laser matches desired optical light. */
-    public static int opticalToLaser(double targetOptical, int ceilingLaser, int floorLaser, int curveMode) {
-        int safeCeiling = Math.max(XgimiHardwareBridge.FINE_MIN_LASER,
-                Math.min(XgimiHardwareBridge.FINE_MAX_LASER, ceilingLaser));
-        int safeFloor = Math.max(XgimiHardwareBridge.FINE_MIN_LASER, Math.min(safeCeiling, floorLaser));
-        double tgt = clamp(targetOptical, laserToOptical(safeFloor, safeCeiling, curveMode), 1.0);
-        int lo = safeFloor;
-        int hi = safeCeiling;
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (laserToOptical(mid, safeCeiling, curveMode) < tgt) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        if (lo > safeFloor) {
-            double dHi = Math.abs(laserToOptical(lo, safeCeiling, curveMode) - tgt);
-            double dLo = Math.abs(laserToOptical(lo - 1, safeCeiling, curveMode) - tgt);
-            if (dLo < dHi) return lo - 1;
-        }
-        return lo;
-    }
-
     public static double shadowStrengthFactor(int shadowExpansion) {
         switch (shadowExpansion) {
             case ConfigStore.SHADOW_LOW: return 0.10;

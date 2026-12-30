@@ -46,6 +46,9 @@ Pressing Mute twice on the remote does the same as the switch, once the app is [
 
 A dimmed laser also shifts the colour of white. The page guides you through measuring that once, with your own probe.
 
+No probe? The app dims all the same, with typical values. That is less precise: grey can turn out too bright or too dark,
+and the colour of white is not corrected. The page says so until you calibrate.
+
 <p align="center">
   <img src="docs/images/en/calibrate.png" width="100%" alt="The calibration view explains the laser levels and checks whether everything is ready">
 </p>
@@ -165,9 +168,12 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
 - **Full laser** follows the brightness slider. The firmware reads back about 1.15 times the applied level, which the
   original takes for a change by the user.
 - **Calibration** per laser level. SDR dims only so far that the highlights together lose at most 0.06% of the light of a
-  white picture. Everything else stays exact, because each level gets its own curve for red, green and blue. The calibration applies while its highest level equals full laser. Without it,
-  and with HDR, the laser stays full. The original dims anyway and guesses how much light a level gives; where the guess
-  is wrong, grey is wrong too and moves with the laser.
+  white picture. Everything else stays exact, because each level gets its own curve for red, green and blue. The
+  calibration applies while its highest level equals full laser. With HDR the laser stays full.
+- **Without a calibration** the app takes the light of each level from [a published measurement](https://www.laurentwillen.com/en/test-reviews/projectors-tests-reviews/xgimi-titan-noir-max-test-review/)
+  and corrects no colour. [Another one](https://us.xgimi.com/blogs/buying-guide/titan-noir-max-review-test-on-contrast-noise-calibration)
+  finds much more light at the low levels, so where these values do not fit, grey is wrong and moves with the laser. The
+  original always works with such a guess.
 - **One light per scene.** A brighter scene gets its light with the first picture the app reads of it, a darker one with
   the second. Within a scene the light rises when the picture needs it and otherwise sinks late and slowly, because every
   change shows in black. There are no speed settings.

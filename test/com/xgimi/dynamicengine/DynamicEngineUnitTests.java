@@ -26,7 +26,7 @@ public final class DynamicEngineUnitTests {
         testLutEndpointsAndMonotonicity();
         testLutLuminanceInvarianceAndShoulder();
         testLutShadowExpansion();
-        testLutDiodeCurvesAndPqNits();
+        testPqNits();
         testLutLowEndLiftSlider();
         testLutSdrDynamicGammaMode();
         testLutManualInputKneeMode();
@@ -48,7 +48,6 @@ public final class DynamicEngineUnitTests {
         testScreenApi();
         testF70SensitivityAndPresetDefaults();
         testDynamicToeAndIrisPresets();
-        testTitanNoirCalibratedOpticalModel();
         testWebControlServerOptionalPin();
         testDolbyVisionAndHdr10PlusSupport();
         testFourProfileTabsAndIndependentSettings();
@@ -156,7 +155,7 @@ public final class DynamicEngineUnitTests {
         check("HDR shadow boost gentler at code 2 than SDR", hdrMed.lut[2] <= med.lut[2]);
     }
 
-    private static void testLutDiodeCurvesAndPqNits() {
+    private static void testPqNits() {
         check("PQ 0.0 == 0 nits", VssLumaCapture.pqCodeToNits(0.0) < 1e-6);
         double n100 = VssLumaCapture.pqCodeToNits(0.508);
         double n1000 = VssLumaCapture.pqCodeToNits(0.752);
@@ -164,24 +163,6 @@ public final class DynamicEngineUnitTests {
         check("PQ 0.508 ~= 100 nits", Math.abs(n100 - 100.0) < 5.0);
         check("PQ 0.752 ~= 1000 nits", Math.abs(n1000 - 1000.0) < 35.0);
         check("PQ 1.0 == 10000 nits", Math.abs(n10k - 10000.0) < 1.0);
-
-        int[] curves = {
-                ConfigStore.LASER_CURVE_LINEAR,
-                ConfigStore.LASER_CURVE_SOFT_DIODE,
-                ConfigStore.LASER_CURVE_DEEP_DIODE
-        };
-        for (int c : curves) {
-            boolean mono = true;
-            double prev = -1.0;
-            for (int l = 25; l <= 1000; l += 25) {
-                double opt = DynamicLutSolver.laserToOptical(l, 1000, c);
-                if (opt <= prev) mono = false;
-                prev = opt;
-                int rt = DynamicLutSolver.opticalToLaser(opt, 1000, 3, c);
-                if (Math.abs(rt - l) > 1) mono = false;
-            }
-            check("laserToOptical & opticalToLaser monotonic round-trip curve=" + c, mono);
-        }
     }
 
     private static void testLutLowEndLiftSlider() {
@@ -1451,23 +1432,6 @@ public final class DynamicEngineUnitTests {
                         && restored.profilePresets.hdr[1].toeMode == ConfigStore.TOE_MODE_DYNAMIC
                         && restored.profilePresets.hdr[1].lowEndLutLiftPct == 8
                         && restored.settings.hdrToeMode == ConfigStore.TOE_MODE_DYNAMIC);
-    }
-
-    private static void testTitanNoirCalibratedOpticalModel() {
-        double o1000 = DynamicLutSolver.laserToOptical(1000, 1000, ConfigStore.LASER_CURVE_SOFT_DIODE);
-        double o500 = DynamicLutSolver.laserToOptical(500, 1000, ConfigStore.LASER_CURVE_SOFT_DIODE);
-        double o31 = DynamicLutSolver.laserToOptical(31, 1000, ConfigStore.LASER_CURVE_SOFT_DIODE);
-        double o3 = DynamicLutSolver.laserToOptical(3, 1000, ConfigStore.LASER_CURVE_SOFT_DIODE);
-        check("H0063 SOFT_DIODE optical curve matches measured DAC+tempcoeff points",
-                Math.abs(o1000 - 1.0) < 1e-6
-                        && Math.abs(o500 - 0.667) < 0.005
-                        && Math.abs(o31 - 0.355) < 0.005
-                        && Math.abs(o3 - 0.336) < 0.005);
-
-        double c500 = DynamicLutSolver.laserToOptical(500, 500, ConfigStore.LASER_CURVE_SOFT_DIODE);
-        double c3 = DynamicLutSolver.laserToOptical(3, 500, ConfigStore.LASER_CURVE_SOFT_DIODE);
-        check("H0063 optical curve scales cleanly with reduced ceiling=500",
-                Math.abs(c500 - 1.0) < 1e-6 && Math.abs(c3 - 0.504) < 0.01);
     }
 
     private static void testWebControlServerOptionalPin() {

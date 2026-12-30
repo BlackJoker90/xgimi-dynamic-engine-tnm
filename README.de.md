@@ -48,6 +48,9 @@ Zweimal schnell die Stummtaste auf der Fernbedienung bewirkt dasselbe wie der Sc
 Ein gedimmter Laser verschiebt auch die Farbe von Weiß. Die Seite führt dich durch die Messung mit deiner eigenen
 Sonde. Das machst du einmal.
 
+Keine Sonde? Die App dimmt trotzdem, mit typischen Werten. Das ist ungenauer: Grau kann zu hell oder zu dunkel werden, und
+die Farbe von Weiß wird nicht korrigiert. Die Seite weist darauf hin, bis du kalibrierst.
+
 <p align="center">
   <img src="docs/images/de/calibrate.png" width="100%" alt="Die Kalibrierung erklärt die Laserstufen und prüft, ob alles bereit ist">
 </p>
@@ -175,9 +178,12 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
 - **Voller Laser** richtet sich nach dem Helligkeitsregler. Die Firmware meldet etwa das 1,15-Fache der gesetzten Stufe
   zurück. Das Original hält das für eine Änderung durch den Nutzer.
 - **Kalibrierung** je Laserstufe. SDR dimmt nur so weit, dass den Spitzlichtern zusammen höchstens 0,06 % des Lichts eines
-  weißen Bildes fehlen. Alles andere bleibt exakt, denn jede Stufe bekommt eine eigene Kurve für Rot, Grün und Blau. Die Kalibrierung gilt, solange ihre höchste Stufe dem vollen Laser
-  entspricht. Ohne sie und bei HDR bleibt der Laser voll. Das Original dimmt trotzdem und schätzt, wie viel Licht eine
-  Stufe gibt. Stimmt die Schätzung nicht, ist auch Grau falsch und wandert mit dem Laser.
+  weißen Bildes fehlen. Alles andere bleibt exakt, denn jede Stufe bekommt eine eigene Kurve für Rot, Grün und Blau. Die
+  Kalibrierung gilt, solange ihre höchste Stufe dem vollen Laser entspricht. Bei HDR bleibt der Laser voll.
+- **Ohne Kalibrierung** nimmt die App das Licht jeder Stufe aus [einer veröffentlichten Messung](https://www.laurentwillen.com/en/test-reviews/projectors-tests-reviews/xgimi-titan-noir-max-test-review/)
+  und korrigiert keine Farbe. [Eine andere Messung](https://us.xgimi.com/blogs/buying-guide/titan-noir-max-review-test-on-contrast-noise-calibration)
+  findet auf den kleinen Stufen viel mehr Licht. Passen die Werte nicht zum Gerät, ist Grau falsch und wandert mit dem
+  Laser. Das Original arbeitet immer mit so einer Schätzung.
 - **Ein Licht je Szene.** Eine hellere Szene bekommt ihr Licht mit dem ersten Bild, das die App von ihr liest, eine
   dunklere mit dem zweiten. Innerhalb einer Szene steigt das Licht, wenn das Bild es braucht, und sinkt sonst spät und
   langsam, denn jede Änderung sieht man im Schwarz. Regler für das Tempo gibt es nicht.
