@@ -59,7 +59,7 @@ if [[ ${2:-} == --uninstall ]]; then
   [[ "$(adb -s "$DEV" shell pm path $PKG)" == package:* ]] || die "$PKG is not installed."
   adb -s "$DEV" shell am start -n $PKG/.MainActivity >/dev/null   # The app holds the original values, so it has to run
   restore_projector || die "The projector is not fully restored, so nothing was uninstalled. The line above names the part.
-Open http://$IP:8787, Einstellungen, \"App entfernen\": it explains what to do. If the page does not open,
+Open http://$IP:8787, Settings, \"Remove the app\": it explains what to do. If the page does not open,
 turn on the Web Remote in the app on the projector."
   set_accessibility
   adb -s "$DEV" uninstall $PKG

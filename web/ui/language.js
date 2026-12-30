@@ -1,5 +1,5 @@
 'use strict';
-/* The page is written in English. This file holds the German version and is the only place with German text.
+/* The page is written in English, this file holds the German version.
    Every device remembers its own choice; without one the language of the browser applies. Switching reloads the page. */
 const GERMAN = (localStorage.getItem('language') || navigator.language.slice(0, 2).toLowerCase()) === 'de';
 

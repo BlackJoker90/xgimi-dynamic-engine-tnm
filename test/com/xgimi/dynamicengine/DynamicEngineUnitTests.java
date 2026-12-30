@@ -1639,7 +1639,7 @@ public final class DynamicEngineUnitTests {
             try {
                 String baseUrl = "http://127.0.0.1:" + server.getPort();
 
-                HttpResp html = httpCall(baseUrl, "GET", "/experte", null, null);
+                HttpResp html = httpCall(baseUrl, "GET", "/expert", null, null);
                 check("Web UI GET / returns 200 HTML with the screen baseline, 3-slot presets, Glossary & Advanced drawer",
                         html.code == 200
                                 && html.body.contains("XGIMI Titan Noir Dynamic Engine")
@@ -2017,7 +2017,7 @@ public final class DynamicEngineUnitTests {
             server.start();
             try {
                 String baseUrl = "http://127.0.0.1:" + server.getPort();
-                HttpResp htmlResp = httpCall(baseUrl, "GET", "/experte", null, null);
+                HttpResp htmlResp = httpCall(baseUrl, "GET", "/expert", null, null);
                 String html = htmlResp.body;
                 int sStart = html.indexOf("<script>");
                 int sEnd = html.indexOf("</script>", sStart);
@@ -2433,7 +2433,7 @@ public final class DynamicEngineUnitTests {
                 check("No-PIN /api/status and /api/config succeed without cookie",
                         stOpen.code == 200 && cfgOpen.code == 200 && !storeRef.get().hudEnabled);
 
-                String html = httpCall(baseUrl, "GET", "/experte", null, null).body;
+                String html = httpCall(baseUrl, "GET", "/expert", null, null).body;
                 int r = html.indexOf("id=\"btnResetDefaults\"");
                 int sc = html.indexOf("id=\"setupCard\"");
                 int g = html.indexOf("id=\"globalPane\"");
@@ -2600,7 +2600,7 @@ public final class DynamicEngineUnitTests {
             server.start();
             try {
                 String baseUrl = "http://127.0.0.1:" + server.getPort();
-                String html = httpCall(baseUrl, "GET", "/experte", null, null).body;
+                String html = httpCall(baseUrl, "GET", "/expert", null, null).body;
                 check("Served HTML has all 4 dedicated profile tabs, preset cards, and DV mode card",
                         html.contains("id=\"tabSdr\"")
                                 && html.contains("id=\"tabHdr\"")
@@ -2765,7 +2765,7 @@ public final class DynamicEngineUnitTests {
             try {
                 server.start();
                 String baseUrl = "http://127.0.0.1:" + server.getPort();
-                String html = httpCall(baseUrl, "GET", "/experte", null, null).body;
+                String html = httpCall(baseUrl, "GET", "/expert", null, null).body;
                 check("Web UI renders HDR10 DTM, ST.2084 Track & Midtone/Highlight sliders",
                         html.contains("id=\"hdr10ToneCard\"")
                                 && html.contains("id=\"btnHdrDtmEngine\"")
@@ -3260,7 +3260,7 @@ public final class DynamicEngineUnitTests {
                                 && bAuthBody.contains("\"authenticated\":true")
                                 && bBadCode == 401);
 
-                String html = httpCall(baseUrl, "GET", "/experte", null, null).body;
+                String html = httpCall(baseUrl, "GET", "/expert", null, null).body;
                 int firstIris = html.indexOf("class=\"iris-grid\"");
                 int lastIris = html.lastIndexOf("class=\"iris-grid\"");
                 check("Web UI includes stickyBar, Auto-Iris, PWA manifest, single iris-grid, fixed DV hint, and [DIS] scope badge",
@@ -3598,7 +3598,7 @@ public final class DynamicEngineUnitTests {
             srv.start();
             try {
                 String baseUrl = "http://127.0.0.1:" + srv.getPort();
-                String html = httpCall(baseUrl, "GET", "/experte", null, null).body;
+                String html = httpCall(baseUrl, "GET", "/expert", null, null).body;
                 HttpResp post = httpCall(baseUrl, "POST", "/api/config", "{\"hdrAntiClipEnabled\":true}", null);
                 check("TN Web UI serves Anti-Clip toggle and /api/config updates hdrAntiClipEnabled",
                         html.contains("id=\"btnAntiClip\"") && html.contains("Anti-Clip")
@@ -3689,7 +3689,7 @@ public final class DynamicEngineUnitTests {
             srv.start();
             try {
                 String baseUrl = "http://127.0.0.1:" + srv.getPort();
-                String html = httpCall(baseUrl, "GET", "/experte", null, null).body;
+                String html = httpCall(baseUrl, "GET", "/expert", null, null).body;
                 HttpResp post = httpCall(baseUrl, "POST", "/api/config",
                         "{\"hdr10pScreenSizeInches\":165,\"hdr10pScreenGainPct\":90}", null);
                 check("Web UI serves per-mode screen calibration tabs and /api/config updates hdr10p independently",

@@ -2,7 +2,7 @@
 # Runs the real service against fake Android classes and a simulated projector. Needs SDK_BT and SDK_JAR like build.sh.
 #   simulator/run.sh check         every scenario at once: switching, restoring, ending, copy protection
 #   simulator/run.sh page          drives the page in headless Chrome, screenshots in build/page (Node 22+, Chrome)
-#   simulator/run.sh serve [port]  the page at http://127.0.0.1:18787, the scene at port+1, e.g. /?scene=keller&dble=1
+#   simulator/run.sh serve [port]  the page at http://127.0.0.1:18787, the scene at port+1, e.g. /?scene=cellar&dble=1
 #   simulator/run.sh speeds        how long the light takes after a hard cut, per speed setting
 setopt no_bg_nice; set -euo pipefail
 cd "${0:A:h:h}"
@@ -32,8 +32,8 @@ case ${1:-check} in
     for q in $pids; do wait $q || rc=1; done
     cat $B/?.txt | grep '^ok  \|^FAIL\| failed$'; exit $rc;;
   page) mkdir -p build/page; export SIM_JAVA=$J/java SIM_CP=$CP
-    SIM_PORT=18850 node simulator/page/tastatur.mjs > build/page/tastatur.txt 2>&1 & k=$!
-    rc=0; SIM_PORT=18800 node simulator/page/zustaende.mjs || rc=1; wait $k || rc=1; cat build/page/tastatur.txt; exit $rc;;
+    SIM_PORT=18850 node simulator/page/keyboard.mjs > build/page/keyboard.txt 2>&1 & k=$!
+    rc=0; SIM_PORT=18800 node simulator/page/states.mjs || rc=1; wait $k || rc=1; cat build/page/keyboard.txt; exit $rc;;
   serve) exec "$J/java" -Dport=${2:-18787} -cp $CP $P.Desktop serve;;
   speeds) exec "$J/java" -cp $CP $P.Speeds;;
   *) sed -n 2,6p "$0"; exit 2;;

@@ -17,171 +17,171 @@
 </head>
 <body>
 <svg hidden>
-  <symbol id="i-steuern" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="6"/><circle cx="16" cy="12" r="2.5"/></symbol>
-  <symbol id="i-einstellungen" viewBox="0 0 24 24"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/></symbol>
-  <symbol id="i-kalibrieren" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
-  <symbol id="i-haken" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
-  <symbol id="i-kreuz" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-control" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="6"/><circle cx="16" cy="12" r="2.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/></symbol>
+  <symbol id="i-calibrate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 </svg>
 
-<header class="kopfzeile">
-  <span class="zeichen" aria-hidden="true"></span>
+<header class="topbar">
+  <span class="mark" aria-hidden="true"></span>
   <div class="name"><strong>Dynamic Engine</strong><span>XGIMI Titan Noir Max</span></div>
   <nav aria-label="Views">
-    <a href="#steuern"><svg aria-hidden="true"><use href="#i-steuern"/></svg><span>Control</span></a>
-    <a href="#einstellungen"><svg aria-hidden="true"><use href="#i-einstellungen"/></svg><span>Settings</span></a>
-    <a href="#kalibrieren"><svg aria-hidden="true"><use href="#i-kalibrieren"/></svg><span>Calibrate</span></a>
+    <a href="#control"><svg aria-hidden="true"><use href="#i-control"/></svg><span>Control</span></a>
+    <a href="#settings"><svg aria-hidden="true"><use href="#i-settings"/></svg><span>Settings</span></a>
+    <a href="#calibrate"><svg aria-hidden="true"><use href="#i-calibrate"/></svg><span>Calibrate</span></a>
   </nav>
-  <div class="umschalter sprache" role="radiogroup" aria-label="Language">
+  <div class="segmented language" role="radiogroup" aria-label="Language">
     <button type="button" role="radio" lang="de" aria-label="Deutsch"><svg viewBox="0 0 30 18" aria-hidden="true"><path fill="#000" d="M0 0h30v6H0z"/><path fill="#d00" d="M0 6h30v6H0z"/><path fill="#ffce00" d="M0 12h30v6H0z"/></svg><span>DE</span></button>
     <button type="button" role="radio" lang="en" aria-label="English"><svg viewBox="0 0 30 18" aria-hidden="true"><clipPath id="jack"><path d="M15 9h15v9zv9H0zH0V0zV0h15z"/></clipPath><path fill="#012169" d="M0 0h30v18H0z"/><path stroke="#fff" stroke-width="3.6" d="m0 0 30 18M30 0 0 18"/><path stroke="#c8102e" stroke-width="2.4" clip-path="url(#jack)" d="m0 0 30 18M30 0 0 18"/><path stroke="#fff" stroke-width="6" d="M15 0v18M0 9h30"/><path stroke="#c8102e" stroke-width="3.6" d="M15 0v18M0 9h30"/></svg><span>EN</span></button>
   </div>
 </header>
 
-<p id="leitung" class="leitung" role="status" hidden></p>
+<p id="offline" class="offline" role="status" hidden></p>
 
 <main>
-  <form id="anmeldung" class="anmeldung" hidden>
+  <form id="sign-in" class="sign-in" hidden>
     <h1>Enter PIN</h1>
     <p>This page is protected by a PIN.</p>
-    <div class="feldgruppe">
+    <div class="field-group">
       <label for="pin">PIN</label>
-      <input id="pin" class="feld" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" aria-describedby="pin-fehler">
-      <p id="pin-fehler" class="fehler" role="alert"></p>
+      <input id="pin" class="field" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" aria-describedby="pin-error">
+      <p id="pin-error" class="error" role="alert"></p>
     </div>
-    <button class="knopf haupt">Sign in</button>
+    <button class="button primary">Sign in</button>
   </form>
 
-  <section id="v-steuern" class="ansicht" aria-labelledby="lage">
-    <div class="bedienung">
-      <h1 id="lage" aria-live="polite">Connecting to the projector</h1>
-      <p id="lage-text" class="satz">One moment.</p>
-      <button id="schalter" class="schalter" type="button" role="switch" aria-checked="false" aria-label="Dynamic dimming" aria-describedby="lage bestaetigt" disabled>
-        <span class="marke" aria-hidden="true"></span>
-        <span class="lage aus"><b>Off</b><small>full laser</small></span>
-        <span class="lage an"><b>On</b><small>laser follows the picture</small></span>
+  <section id="v-control" class="view" aria-labelledby="state">
+    <div class="panel">
+      <h1 id="state" aria-live="polite">Connecting to the projector</h1>
+      <p id="state-text" class="lead">One moment.</p>
+      <button id="switch" class="switch" type="button" role="switch" aria-checked="false" aria-label="Dynamic dimming" aria-describedby="state confirmation" disabled>
+        <span class="thumb" aria-hidden="true"></span>
+        <span class="state off"><b>Off</b><small>full laser</small></span>
+        <span class="state on"><b>On</b><small>laser follows the picture</small></span>
       </button>
-      <p id="bestaetigt" class="bestaetigt" role="status"></p>
-      <div id="hinweise" class="hinweise"></div>
-      <p id="tipp" class="tipp" hidden>The remote works too: press Mute twice quickly.</p>
+      <p id="confirmation" class="confirmation" role="status"></p>
+      <div id="notices" class="notices"></div>
+      <p id="tip" class="tip" hidden>The remote works too: press Mute twice quickly.</p>
     </div>
 
-    <figure class="wirkung">
-      <div class="restlicht">
+    <figure class="effect">
+      <div class="light-left">
         <h2>Light left in black</h2>
-        <p class="gross"><span id="licht" class="ziffern">–</span></p>
-        <p id="licht-art" class="leise"></p>
+        <p class="large"><span id="light" class="digits">–</span></p>
+        <p id="light-source" class="quiet"></p>
       </div>
-      <svg id="treppe" class="treppe" viewBox="0 0 420 236" role="img" aria-label="Diagram: grey steps with black bars. The less light is left, the darker the black steps."></svg>
-      <figcaption class="leise">A diagram, not a live picture. Black is drawn much too bright so that you can see the difference here.</figcaption>
-      <div class="skala" aria-hidden="true">
-        <span class="strecke"></span><span class="ring"></span><span class="punkt"></span>
-        <span class="skala-null">no light</span><span class="skala-voll">without dimming</span>
+      <svg id="steps" class="steps" viewBox="0 0 420 236" role="img" aria-label="Diagram: grey steps with black bars. The less light is left, the darker the black steps."></svg>
+      <figcaption class="quiet">A diagram, not a live picture. Black is drawn much too bright so that you can see the difference here.</figcaption>
+      <div class="scale" aria-hidden="true">
+        <span class="track"></span><span class="ring"></span><span class="dot"></span>
+        <span class="scale-none">no light</span><span class="scale-full">without dimming</span>
       </div>
-      <dl class="werte">
-        <div><dt>Laser level</dt><dd><span id="w-laser" class="ziffern">–</span></dd></div>
-        <div><dt>Brightest spot</dt><dd><span id="w-spitze" class="ziffern">–</span></dd></div>
-        <div><dt>Colour correction</dt><dd id="w-kal">–</dd></div>
+      <dl class="readings">
+        <div><dt>Laser level</dt><dd><span id="reading-laser" class="digits">–</span></dd></div>
+        <div><dt>Brightest spot</dt><dd><span id="reading-peak" class="digits">–</span></dd></div>
+        <div><dt>Colour correction</dt><dd id="reading-colour">–</dd></div>
       </dl>
     </figure>
 
-    <div class="verlauf">
+    <div class="trace">
       <h2>Light left in black, last minute</h2>
-      <div class="kurve"><span class="leise">100%</span><svg id="verlauf" viewBox="0 0 600 96" preserveAspectRatio="none" role="img" aria-label="Light left in black over the last minute"></svg><span class="leise">0%</span></div>
-      <p class="leise achse"><span>60 s ago</span><span class="legende"><i></i>dimming off</span><span>now</span></p>
+      <div class="plot"><span class="quiet">100%</span><svg id="trace" viewBox="0 0 600 96" preserveAspectRatio="none" role="img" aria-label="Light left in black over the last minute"></svg><span class="quiet">0%</span></div>
+      <p class="quiet axis"><span>60 s ago</span><span class="legend"><i></i>dimming off</span><span>now</span></p>
     </div>
   </section>
 
-  <section id="v-einstellungen" class="ansicht" aria-labelledby="t-einstellungen" hidden>
-    <h1 id="t-einstellungen">Settings</h1>
-    <p class="satz">Every change takes effect at once. The times are for a hard cut and were simulated on a computer.</p>
-    <div id="regler" class="regler"></div>
-    <div class="reihe ruecksetzen">
-      <div><h2>Back to recommended</h2><p id="empfohlen-lage"></p><p id="empfohlen-fehler" class="fehler" role="alert"></p></div>
-      <button id="empfohlen" class="knopf" type="button">Use recommended values</button>
+  <section id="v-settings" class="view" aria-labelledby="t-settings" hidden>
+    <h1 id="t-settings">Settings</h1>
+    <p class="lead">Every change takes effect at once. The times are for a hard cut and were simulated on a computer.</p>
+    <div id="controls" class="controls"></div>
+    <div class="row reset">
+      <div><h2>Back to recommended</h2><p id="recommended-state"></p><p id="recommended-error" class="error" role="alert"></p></div>
+      <button id="recommended" class="button" type="button">Use recommended values</button>
     </div>
-    <div class="reihe pinreihe">
-      <div><h2>PIN</h2><p id="pin-lage">Without a PIN, anyone in your Wi-Fi can open this page and switch things.</p></div>
-      <form id="pinform" class="pinform" novalidate>
-        <label for="neue-pin" class="nurleser">New PIN, 4 to 8 digits</label>
-        <input id="neue-pin" class="feld" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="4 to 8 digits" aria-describedby="neue-pin-fehler">
-        <button class="knopf">Turn PIN on</button>
-        <button id="pin-aus" class="knopf" type="button" hidden>Turn PIN off</button>
-        <p id="neue-pin-fehler" class="fehler" role="alert"></p>
+    <div class="row pin-row">
+      <div><h2>PIN</h2><p id="pin-state">Without a PIN, anyone in your Wi-Fi can open this page and switch things.</p></div>
+      <form id="pin-form" class="pin-form" novalidate>
+        <label for="new-pin" class="sr-only">New PIN, 4 to 8 digits</label>
+        <input id="new-pin" class="field" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="4 to 8 digits" aria-describedby="new-pin-error">
+        <button class="button">Turn PIN on</button>
+        <button id="pin-off" class="button" type="button" hidden>Turn PIN off</button>
+        <p id="new-pin-error" class="error" role="alert"></p>
       </form>
     </div>
 
-    <section id="entfernen" class="entfernen" aria-labelledby="t-entfernen">
-      <h2 id="t-entfernen">Stop or remove the app</h2>
+    <section id="removal" class="removal" aria-labelledby="t-removal">
+      <h2 id="t-removal">Stop or remove the app</h2>
       <p>Both put the projector back first: laser, picture curve, DBLE and tone mapping are then as they were before the app. You see for each part whether it worked. Only the iris and Dolby Vision stay as you set them on the expert page.</p>
-      <div class="knoepfe">
-        <button id="beenden" class="knopf" type="button">Stop the app</button>
-        <button id="weg" class="knopf loeschen" type="button">Remove the app</button>
+      <div class="buttons">
+        <button id="stop" class="button" type="button">Stop the app</button>
+        <button id="remove" class="button danger" type="button">Remove the app</button>
       </div>
-      <p class="leise">Important: remove the app here, not directly in the Android settings. There it gets no chance to put DBLE and tone mapping back.</p>
+      <p class="quiet">Important: remove the app here, not directly in the Android settings. There it gets no chance to put DBLE and tone mapping back.</p>
     </section>
   </section>
 
-  <section id="v-kalibrieren" class="ansicht" aria-labelledby="t-kalibrieren" hidden>
-    <h1 id="t-kalibrieren">Calibrate</h1>
-    <p id="kal-lage" class="satz"></p>
+  <section id="v-calibrate" class="view" aria-labelledby="t-calibrate" hidden>
+    <h1 id="t-calibrate">Calibrate</h1>
+    <p id="cal-state" class="lead"></p>
 
-    <section class="schritt" aria-labelledby="s0">
+    <section class="step" aria-labelledby="s0">
       <h2 id="s0">What the levels mean</h2>
-      <p>The level says how strongly the laser shines. At the brightness set on the projector, level <span id="kal-oben">300</span> means full power. In dark scenes the app goes down to lower levels so that black gets darker.</p>
+      <p>The level says how strongly the laser shines. At the brightness set on the projector, level <span id="cal-ceiling">300</span> means full power. In dark scenes the app goes down to lower levels so that black gets darker.</p>
       <p>This also shifts the colour of white. That is why you measure white once at each of these levels. The app then adjusts red, green and blue so that the picture stays as it is at full laser. Between the levels it works out the values itself.</p>
       <figure class="drift">
         <p>Laser dimmed, nothing else</p>
-        <div id="drift-ohne" class="felder" aria-hidden="true"></div>
+        <div id="drift-without" class="fields" aria-hidden="true"></div>
         <p>With your calibration</p>
-        <div id="drift-mit" class="felder" aria-hidden="true"></div>
-        <div id="drift-stufen" class="felder" aria-hidden="true"></div>
-        <figcaption id="drift-art" class="leise"></figcaption>
+        <div id="drift-with" class="fields" aria-hidden="true"></div>
+        <div id="drift-levels" class="fields" aria-hidden="true"></div>
+        <figcaption id="drift-source" class="quiet"></figcaption>
       </figure>
     </section>
 
-    <section class="schritt vorbereiten" aria-labelledby="s1">
+    <section class="step prepare" aria-labelledby="s1">
       <h2 id="s1">Get ready</h2>
       <p>Point the probe at the screen and show a grey test pattern, about 30%. Change nothing on the source or the LUT until you are done.</p>
-      <ul id="pruefliste" class="pruefliste"></ul>
+      <ul id="checklist" class="checklist"></ul>
     </section>
 
-    <section class="schritt" aria-labelledby="s2">
+    <section class="step" aria-labelledby="s2">
       <h2 id="s2">Measure white at each level</h2>
-      <div class="umschalter" role="radiogroup" aria-label="Calibrate or check">
-        <button type="button" role="radio" data-komp="0">Calibrate</button>
-        <button type="button" role="radio" data-komp="1">Check</button>
+      <div class="segmented" role="radiogroup" aria-label="Calibrate or check">
+        <button type="button" role="radio" data-corrected="0">Calibrate</button>
+        <button type="button" role="radio" data-corrected="1">Check</button>
       </div>
-      <ol id="ablauf" class="ablauf">
+      <ol id="procedure" class="procedure">
         <li>Tap “Hold level”. The laser then stays put, whatever happens in the picture.</li>
         <li>Wait until the button says “ready”, then measure.</li>
         <li>Enter x, y and Y, or paste all three at once. Then go on to the next level.</li>
       </ol>
-      <p id="komp-text"></p>
-      <div id="stufen" class="stufen"></div>
-      <button id="messende" class="knopf" type="button" hidden>Stop measuring</button>
+      <p id="correction-text"></p>
+      <div id="levels" class="levels"></div>
+      <button id="measure-stop" class="button" type="button" hidden>Stop measuring</button>
     </section>
 
-    <details id="grundwerte" class="schritt">
+    <details id="base-values" class="step">
       <summary><h2>Gamma and primaries</h2><span>already filled in</span></summary>
       <p>The app works out the correction from these. They are the projector’s own values without a LUT, measured on a Titan Noir Max on 14 December 2026. Usually you change nothing here. For another unit, measure them again.</p>
-      <div id="grund" class="grund"></div>
+      <div id="base" class="base"></div>
     </details>
 
-    <div class="abschluss">
-      <p id="kal-fehler" class="fehler" role="alert"></p>
-      <div class="knoepfe">
-        <button id="kal-speichern" class="knopf haupt" type="button">Save calibration</button>
-        <button id="kal-loeschen" class="knopf loeschen" type="button" hidden>Delete calibration</button>
+    <div class="finish">
+      <p id="cal-error" class="error" role="alert"></p>
+      <div class="buttons">
+        <button id="cal-save" class="button primary" type="button">Save calibration</button>
+        <button id="cal-delete" class="button danger" type="button" hidden>Delete calibration</button>
       </div>
     </div>
 
-    <section id="ergebnis" class="schritt" aria-labelledby="s4" hidden>
+    <section id="result" class="step" aria-labelledby="s4" hidden>
       <h2 id="s4">Your measurement</h2>
       <p>“Light” is the luminance compared with full laser. Red, green and blue show how far off white would be without correction. That is exactly what the app corrects.</p>
-      <div class="tabelle"><table>
+      <div class="table"><table>
         <thead><tr><th scope="col">Level</th><th scope="col">Light</th><th scope="col">Red</th><th scope="col">Green</th><th scope="col">Blue</th></tr></thead>
-        <tbody id="ergebnis-zeilen"></tbody>
+        <tbody id="result-rows"></tbody>
       </table></div>
     </section>
   </section>
@@ -189,15 +189,15 @@
 
 <footer>
   <p>Private build <span id="version"></span>, based on <a href="https://github.com/lawguyman/XgimiDynamicEngine" rel="noreferrer">XgimiDynamicEngine</a> by lawguyman (MIT)</p>
-  <p><a href="/experte">Expert page (with HDR)</a></p>
+  <p><a href="/expert">Expert page (with HDR)</a></p>
 </footer>
 
-<dialog id="dialog" aria-labelledby="d-titel"><div class="d-inhalt">
-  <h2 id="d-titel" tabindex="-1"></h2>
+<dialog id="dialog" aria-labelledby="d-title"><div class="d-content">
+  <h2 id="d-title" tabindex="-1"></h2>
   <div id="d-text"></div>
-  <div id="d-knoepfe" class="knoepfe"></div>
+  <div id="d-buttons" class="buttons"></div>
 </div></dialog>
-<noscript>Diese Seite braucht JavaScript. Ohne geht das Beenden am Projektor: App öffnen, „ENGINE: OFF“ wählen. This page needs JavaScript. Without it, open the app on the projector and choose “ENGINE: OFF”.</noscript>
+<noscript>This page needs JavaScript. Without it, open the app on the projector and choose “ENGINE: OFF”. Diese Seite braucht JavaScript. Ohne geht das Beenden am Projektor: App öffnen, „ENGINE: OFF“ wählen.</noscript>
 <script src="/ui/app.js"></script>
 </body>
 </html>

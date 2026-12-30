@@ -55,7 +55,7 @@ public final class WebControlServer {
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
     }
 
-    static final String VERSION = "1.11.0-tnm.5";
+    static final String VERSION = "1.11.0-tnm.6";
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -274,7 +274,7 @@ public final class WebControlServer {
 
     private void answer(OutputStream out, String method, String path, String sid, String remoteIp, String body)
             throws IOException {
-        if ("GET".equals(method) && "/experte".equals(path)) {
+        if ("GET".equals(method) && "/expert".equals(path)) {
             sendHtml(out, 200, HTML_PAGE);
             return;
         }
