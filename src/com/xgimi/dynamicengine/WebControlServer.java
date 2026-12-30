@@ -60,7 +60,7 @@ public final class WebControlServer {
         default String experiment(String body) throws Exception { return "{}"; }
     }
 
-    static final String VERSION = "2.0.0-beta.1";
+    static final String VERSION = "2.0.0-beta.2";
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
