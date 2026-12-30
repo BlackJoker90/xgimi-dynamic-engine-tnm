@@ -39,7 +39,8 @@ volles Licht hier 300 heißt. Mit einer anderen sind sie anders.
 | 50 | 0,3094 | 0,3239 | 8,939 | +0,4 % | 0,3 |
 | 25, wie in Tabelle 1 gemessen | 0,3112 | 0,3215 | 8,796 | −1,2 % | 1,0 |
 | 25, noch einmal gemessen | 0,3118 | 0,3209 | 8,820 | −1,0 % | 1,4 |
-| 25, nach dem Anpassen der Zeile | 0,3077 | 0,3231 | 8,920 | +0,1 % | **0,5** |
+| 25, Zeile einmal angepasst | 0,3065 | 0,3230 | 8,884 | −0,3 % | 0,8 |
+| 25, Zeile zweimal angepasst | 0,3077 | 0,3231 | 8,920 | +0,1 % | **0,5** |
 
 Für die letzte Zeile wurde Stufe 25 mit x 0,3268, y 0,3163, Y 3,4468 eingetragen, nach dem, was die Prüfung gezeigt hatte.
 Alles Weitere ist damit gemessen. Ohne Kalibrierung wäre Stufe 25 um 7 % zu hell und rötlich, etwa ΔE2000 5,7 (berechnet aus
@@ -68,15 +69,17 @@ Werten.
 Je heller die Umgebung, desto mehr von ihrem Streulicht steckt im Wert, mit der App genauso wie ohne.
 
 Das Grau in der letzten Zeile liegt ΔE2000 2,3 neben **Aus**. Es wurde noch einmal gemessen: erst 2,8, dann 1,0. Darum wurde
-dasselbe Grau in 15 Minuten 41-mal gemessen, abwechselnd mit vollem Laser und mit der App auf ihrer kleinsten Stufe:
+dasselbe Grau in 15 Minuten 41-mal gemessen: dreimal mit **Aus** als Bezug, dann abwechselnd mit der App auf ihrer kleinsten
+Stufe und mit vollem Laser, jeweils 3 bis 6 Minuten:
 
 | 30 % Grau auf Schwarz | Messungen | ΔE2000, Mittel | ΔE2000, größter Wert |
 |---|---|---|---|
 | Dynamik aus, Laser 300 | 13 | 0,6 | 1,5 |
 | Diese App, Laser 25 | 25 | 0,6 | 1,0 |
 
-Verglichen mit dem Mittel der ersten drei Messungen, die mit **Aus** entstanden. So viel schwankt der Projektor von selbst,
-und mit der App war es nicht mehr. Die 2,3 und 2,8 kamen nicht wieder. Woher sie kamen, ist offen.
+So viel schwankt der Projektor von selbst, und mit der App war es nicht mehr. In jedem Abschnitt wanderte das Licht langsam:
+mit der App um etwa 1,2 % nach oben, mit vollem Laser um 1,0 % nach unten. Mehr als 6 Minuten auf der kleinsten Stufe sind nicht
+abgedeckt. Die 2,3 und 2,8 kamen nicht wieder. Woher sie kamen, ist offen.
 
 **5. Das kalibrierte Bild**, dieselben Farbfelder dreimal
 
@@ -113,8 +116,8 @@ Werkzeug gehört nicht zu diesem Repository.
 ## Ohne Sonde
 
 Solange du nicht kalibrierst, schätzt die App das Licht jeder Stufe aus den Strömen, die dein Laser meldet. Wie nah das hier
-lag, zeigt die letzte Spalte von Tabelle 1: 36,8 % statt 39,3 % auf Stufe 25. Grau war dort also etwa 7 % zu hell und etwas
-rötlich, denn die Farbe von Weiß lässt sich nicht schätzen.
+lag, zeigt die letzte Spalte von Tabelle 1: 36,8 % statt 39,3 % auf Stufe 25. Grau ist dort damit etwa 7 % zu hell (berechnet)
+und etwas rötlich, denn die Farbe von Weiß wird ohne Sonde nicht korrigiert.
 
 ## So misst du
 

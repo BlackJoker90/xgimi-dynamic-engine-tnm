@@ -39,7 +39,8 @@ Level 25 is the lowest one that the app uses while it dims. The shares hold for 
 | 50 | 0.3094 | 0.3239 | 8.939 | +0.4% | 0.3 |
 | 25, as measured in table 1 | 0.3112 | 0.3215 | 8.796 | −1.2% | 1.0 |
 | 25, measured again | 0.3118 | 0.3209 | 8.820 | −1.0% | 1.4 |
-| 25, after adjusting its row | 0.3077 | 0.3231 | 8.920 | +0.1% | **0.5** |
+| 25, its row adjusted once | 0.3065 | 0.3230 | 8.884 | −0.3% | 0.8 |
+| 25, its row adjusted twice | 0.3077 | 0.3231 | 8.920 | +0.1% | **0.5** |
 
 For the last line, level 25 was entered as x 0.3268, y 0.3163, Y 3.4468, by what the check had shown. Everything below was
 measured with that. Without a calibration, level 25 would be 7% too bright and reddish, about ΔE2000 5.7 (calculated from
@@ -67,15 +68,17 @@ That fits the 39.3% of light in table 1. The probe's own black was not read and 
 The brighter the surround, the more of its stray light is in the reading, with the app on and off alike.
 
 The grey in the last line is ΔE2000 2.3 away from **Off**. It was read again: first 2.8, then 1.0. So the same grey was
-measured 41 times in 15 minutes, by turns with full laser and with the app at its lowest level:
+measured 41 times in 15 minutes: three times with **Off** as the reference, then by turns with the app at its lowest level
+and with full laser, for 3 to 6 minutes each:
 
 | 30% grey on black | Readings | ΔE2000, average | ΔE2000, largest |
 |---|---|---|---|
 | Dimming off, laser 300 | 13 | 0.6 | 1.5 |
 | This app, laser 25 | 25 | 0.6 | 1.0 |
 
-Compared with the average of the first three readings, taken with **Off**. The projector itself drifts by that much, and
-with the app it was no more. The 2.3 and 2.8 did not come back. Where they came from is open.
+The projector itself drifts by that much, and with the app it was no more. Within each turn the light crept: up by about 1.2% with
+the app, down by 1.0% with full laser. Longer than 6 minutes at the lowest level is not covered. The 2.3 and 2.8 did not come
+back. Where they came from is open.
 
 **5. The calibrated picture**, the same patches three times
 
@@ -111,8 +114,8 @@ not part of this repository.
 ## Without a probe
 
 Until you calibrate, the app estimates the light of each level from the currents that your laser reports. The last column of
-table 1 shows how close that came here: 36.8% instead of 39.3% at level 25. Grey was therefore about 7% too bright there,
-and slightly reddish, because the colour of white cannot be estimated.
+table 1 shows how close that came here: 36.8% instead of 39.3% at level 25. That makes grey about 7% too bright there
+(calculated), and slightly reddish, because the colour of white is not corrected without a probe.
 
 ## How to measure
 

@@ -35,11 +35,11 @@ unter [Messungen](docs/measurements.de.md).
 |---|---|---|---|
 | **Tiefstes Schwarz** | 0,011 cd/m², 2,4-mal dunkler | 0,027 bei Dynamik aus | **gemessen**, Laser auf der kleinsten Stufe gehalten, die die App nutzt |
 | **Schwarzes Fenster im dunklen Bild** | 0,014 cd/m², 2,1-mal dunkler | 0,030 bei Dynamik aus | **gemessen**, 10 % Grau ringsum. In heller Umgebung gibt es keinen Gewinn |
-| **Grau bleibt kalibriert** | ΔE2000 im Mittel 0,6 auf der kleinsten Laserstufe | 0,6 bei Dynamik aus, so viel schwankt der Projektor selbst | **gemessen**, 41 Messungen von 30 % Grau in 15 Minuten |
+| **Grau bleibt kalibriert** | ΔE2000 im Mittel 0,6 auf der kleinsten Laserstufe | 0,6 bei Dynamik aus, so viel schwankt der Projektor selbst | **gemessen**, 30 % Grau, bis zu 6 Minuten auf dieser Stufe |
 | **Schwarz in dunklen Szenen, im Mittel** | 57 % des Lichts bleiben | 81 % beim Original | berechnet aus acht Filmen |
 | **Grau springt um mehr als 3 %** | 0,2-mal pro Minute | 8,2-mal beim Original | berechnet, schlechtester Fall |
 | **Grau flattert um mehr als 1 %** | 1 % der Zeit | 11 % beim Original | berechnet, schlechtester Fall |
-| **Farbe von Weiß auf jeder Stufe** | nach deinen Messwerten korrigiert, nach einer Prüfung ΔE2000 höchstens 0,5 | etwa 5,7 auf der kleinsten Stufe ohne Kalibrierung | **gemessen**; die 5,7 sind aus den Messwerten berechnet |
+| **Farbe von Weiß auf jeder Stufe** | nach deinen Messwerten korrigiert, ΔE2000 höchstens 0,5, nachdem die kleinste angepasst war | etwa 5,7 auf der kleinsten Stufe ohne Kalibrierung | **gemessen**; die 5,7 sind aus den Messwerten berechnet |
 | **Pumpen und Schwarz, mit dem Auge** | kein Pumpen mehr sichtbar, deutlich tieferes Schwarz | frühere Versionen dieser App | vom Besitzer gesehen am 30. Dezember 2026 |
 
 „Das Original“ ist v1.11.0 von [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine), auf dem diese App
@@ -77,8 +77,8 @@ Ein gedimmter Laser verschiebt auch die Farbe von Weiß. Die Seite führt dich d
 Sonde. Das machst du einmal.
 
 Keine Sonde? Die App dimmt trotzdem. Das Licht jeder Stufe berechnet sie aus den Strömen, die dein Laser meldet. Das kommt
-nah heran, ist aber nicht gemessen: Auf dem Projektor, den wir gemessen haben, war Grau auf der kleinsten Stufe etwa 7 % zu
-hell und etwas rötlich. Die Seite weist darauf hin, bis du kalibrierst.
+nah heran, ist aber nicht gemessen, und die Farbe von Weiß wird nicht korrigiert. Auf dem Projektor, den wir gemessen haben,
+ist Grau auf der kleinsten Stufe damit etwa 7 % zu hell (berechnet) und etwas rötlich. Die Seite weist darauf hin, bis du kalibrierst.
 
 <p align="center">
   <img src="docs/images/de/calibrate.png" width="100%" alt="Die Kalibrierung erklärt die Laserstufen und prüft, ob alles bereit ist">

@@ -36,11 +36,11 @@ own screen are in [Measurements](docs/measurements.md).
 |---|---|---|---|
 | **Deepest black** | 0.011 cd/m², 2.4 times darker | 0.027 with dimming off | **measured**, laser held at the lowest level the app uses |
 | **Black window in a dark picture** | 0.014 cd/m², 2.1 times darker | 0.030 with dimming off | **measured**, 10% grey around it. With a bright surround there is no gain |
-| **Grey stays calibrated** | ΔE2000 0.6 on average at the lowest laser level | 0.6 with dimming off, the projector's own drift | **measured**, 41 readings of 30% grey in 15 minutes |
+| **Grey stays calibrated** | ΔE2000 0.6 on average at the lowest laser level | 0.6 with dimming off, the projector's own drift | **measured**, 30% grey, up to 6 minutes at that level |
 | **Black in dark scenes, on average** | 57% of the light left | 81% with the original | calculated from eight films |
 | **Grey jumps by more than 3%** | 0.2 times a minute | 8.2 times with the original | calculated, worst case |
 | **Grey flutters by more than 1%** | 1% of the time | 11% with the original | calculated, worst case |
-| **Colour of white at each level** | corrected by your own readings, ΔE2000 0.5 or less after one check | about 5.7 at the lowest level without calibration | **measured**; the 5.7 is calculated from the readings |
+| **Colour of white at each level** | corrected by your own readings, ΔE2000 0.5 or less after adjusting the lowest one | about 5.7 at the lowest level without calibration | **measured**; the 5.7 is calculated from the readings |
 | **Pumping and black, by eye** | none visible any more, clearly deeper black | earlier versions of this app | seen by the owner on 30 December 2026 |
 
 "The original" is v1.11.0 of [XgimiDynamicEngine](https://github.com/lawguyman/XgimiDynamicEngine), on which this app is
@@ -75,8 +75,8 @@ Pressing Mute twice on the remote does the same as the switch, once the app is [
 A dimmed laser also shifts the colour of white. The page guides you through measuring that once, with your own probe.
 
 No probe? The app dims all the same. It works out the light of each level from the currents that your laser reports. That
-comes close, but it is not measured: on the projector we measured, grey was about 7% too bright at the lowest level and
-slightly reddish. The page says so until you calibrate.
+comes close, but it is not measured, and the colour of white is not corrected. On the projector we measured, that makes grey
+about 7% too bright at the lowest level (calculated) and slightly reddish. The page says so until you calibrate.
 
 <p align="center">
   <img src="docs/images/en/calibrate.png" width="100%" alt="The calibration view explains the laser levels and checks whether everything is ready">
