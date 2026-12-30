@@ -65,12 +65,15 @@ The signing key is created in `KEY_DIR` on the first build. Keep it: an update n
 
 ## Install
 
-The firmware of the Titan Noir Max hides the developer options, and its file manager opens only files that end in
-`.apk1`. So the first installation needs a USB stick (FAT32 or exFAT) once. No way without one is documented for this
-model. Two routes:
+The firmware of the Titan Noir Max hides the developer options and has no app store. Its file manager is reported to
+open files that end in `.apk1`, on firmware 1.2.54 to 1.3.44
+([Lumen OS](https://github.com/Project-Lumen-OS/lumen-installer)); another
+[source](https://avpedia.miraheze.org/wiki/XGIMI_Titan_Noir_Series) says that installing from a stick no longer works.
+So the first installation needs a USB stick (FAT32 or exFAT) once, and no way without one is documented for this model.
+Two routes, neither tried with this build yet:
 
 1. **The app itself.** Copy `build/XgimiDynamicEngine-v….apk1` to the stick, open it in the projector's file manager
-   and start the app once. That starts the web page; not yet tried on the projector. Double-pressing MUTE and the status line in the picture do not:
+   and start the app once. That starts the web page. Double-pressing MUTE and the status line in the picture do not:
    they need permissions that only ADB can grant.
 2. **Network ADB first.** Put SystemUI Tuner on the stick, also renamed to `.apk1`, and use it to switch on Network ADB
    (see the [upstream README](https://github.com/lawguyman/XgimiDynamicEngine)). After that the stick is no longer

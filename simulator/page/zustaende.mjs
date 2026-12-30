@@ -98,6 +98,9 @@ lauf('zurueck', async h => {
   h.ok('merkt, dass jemand sie wieder einschaltet', await h.bis(g, `${t('d-titel')}==='Die App läuft wieder'`) >= 0, await g.js(t('d-titel'))); await h.bild(g, '1-wieder-an', false);
   h.ok('Knöpfe im Dialog brechen nicht um', await g.js(`[...document.querySelectorAll('#d-knoepfe .knopf')].every(e => e.offsetHeight <= 50)`));
   await g.js(`document.querySelector('#d-knoepfe button').click()`); h.ok('und stellt noch einmal zurück', await h.bis(g, `${t('d-titel')}==='Jetzt am Projektor bestätigen'`, 15000) >= 0 && !(await h.tele()).running);
+  await g.js(`dialog.close()`); await h.post('/api/pin', { enabled: true, pin: '4711' }); await h.bis(g, `!$('anmeldung').hidden`); await g.js(`$('pin').value='4711'; document.querySelector('#anmeldung .knopf').click()`); await h.bis(g, `$('anmeldung').hidden`);
+  await g.js(`fahreHerunter(true)`); h.ok('mit PIN klappt das Entfernen', await h.bis(g, `${t('d-titel')}==='Jetzt am Projektor bestätigen'`, 15000) >= 0, await g.js(t('d-titel')));
+  await g.js(`fetch('/api/logout', { method: 'POST' })`); await warte(5500); h.ok('eine abgelaufene Anmeldung gilt nicht als entfernt', await g.js(t('d-titel')) === 'Jetzt am Projektor bestätigen', await g.js(t('d-titel')));
 }),
 lauf('hdr', async h => {
   await h.rig('scene=keller&hdr=1&dble=1'); await h.post('/api/dynamics', { on: true }); const g = await h.seite('/#einstellungen'); await warte(1500);

@@ -657,7 +657,7 @@ async function wartetAufWeg() {
         return;
       }
       still = 0;
-    } catch { still++; }
+    } catch (e) { still = e.status === 0 ? still + 1 : 0; } // Auch eine Ablehnung kommt von der App
   }
   if (!dialog.open) return;
   oeffne(sag('Die App antwortet nicht mehr'), [
