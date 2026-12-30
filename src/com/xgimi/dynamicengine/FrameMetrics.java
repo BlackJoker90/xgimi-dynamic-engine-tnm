@@ -16,7 +16,6 @@ public final class FrameMetrics {
     // Core scene statistics (0..100%)
     public double meanLumaPct;
     public double linearAplPct;         // Gamma 2.2 linearized optical APL (0..100%)
-    public double medianLumaPct;
     public double p90LumaPct;
     public double p95LumaPct;
     public double p995LumaPct;          // Specular peak (99.5th percentile)
@@ -30,13 +29,8 @@ public final class FrameMetrics {
     public double nearBlackDetailFrac;  // Fraction in shadow-detail band (18..56)
 
     // Shot-boundary detection metrics
-    public double cutColorHistDist;
-    public double cutSpatialDist;
-    public double cutChangedBlockFrac;
     public double cutCombinedScore;
     public double cutAdaptiveRatio;
-    public boolean shotCutDetected;
-    public boolean flashReturnDetected;
 
     // Unmasked full-frame FFTB metrics
     public int maxRgb;
@@ -56,7 +50,6 @@ public final class FrameMetrics {
         valid = false;
         meanLumaPct = 0.0;
         linearAplPct = 0.0;
-        medianLumaPct = 0.0;
         p90LumaPct = 0.0;
         p95LumaPct = 0.0;
         p995LumaPct = 0.0;
@@ -68,13 +61,8 @@ public final class FrameMetrics {
         Arrays.fill(wfDensity, (byte) 0);
         Arrays.fill(wfPeakRgb64, 0);
         nearBlackDetailFrac = 0.0;
-        cutColorHistDist = 0.0;
-        cutSpatialDist = 0.0;
-        cutChangedBlockFrac = 0.0;
         cutCombinedScore = 0.0;
         cutAdaptiveRatio = 0.0;
-        shotCutDetected = false;
-        flashReturnDetected = false;
         maxRgb = 0;
         letterboxTopRows = 0;
         letterboxBottomRows = 0;

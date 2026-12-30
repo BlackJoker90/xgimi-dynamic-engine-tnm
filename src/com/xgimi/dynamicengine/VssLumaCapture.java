@@ -155,8 +155,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private final float[] prevLuma64 = new float[64];
     private final float[] warpedLuma64 = new float[64];
     private double prevMeanLuma = -1.0;
-    private double prevSpatialDist = 0.0;
-    private double prevColorHistDist = 0.0;
     private final int[] blkSumY = new int[BLK_COUNT];
     private final int[] blkSumR = new int[BLK_COUNT];
     private final int[] blkSumG = new int[BLK_COUNT];
@@ -171,10 +169,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private final float[] curBlkB = new float[BLK_COUNT];
     private final float[] prevBlkB = new float[BLK_COUNT];
     private final boolean[] curBlkActive = new boolean[BLK_COUNT];
-    private final float[] preCutRgbHist = new float[64];
-    private final float[] preCutLuma16 = new float[16];
-    private final float[] preCutBlkY = new float[BLK_COUNT];
-    private int preCutFramesLeft = 0;
     private final double[] cutScoreRing = new double[CUT_HIST_WIN];
     private final double[] cutScoreSort = new double[CUT_HIST_WIN];
     private int cutScoreCount = 0;
@@ -276,8 +270,6 @@ public final class VssLumaCapture implements AutoCloseable {
             opened = true;
             hasPrevGrid = false;
             prevMeanLuma = -1.0;
-            prevSpatialDist = 0.0;
-            prevColorHistDist = 0.0;
             stableLetterboxRows = 0;
             letterboxCandidateRows = 0;
             letterboxCandidateCount = 0;
@@ -609,8 +601,6 @@ public final class VssLumaCapture implements AutoCloseable {
                 }
             }
 
-            boolean isHardCut = false;
-            boolean flashReturn = false;
             if (hadPrev) {
                 double rgbHistL1 = computeRgbHistDistance(curRgbHist, prevRgbHist);
                 double warpedLumaDist = (prevMeanLuma >= 0.0)
@@ -620,68 +610,20 @@ public final class VssLumaCapture implements AutoCloseable {
                 double spatialDist = computeShiftTolerantSpatialDist(curBlkY, prevBlkY, curBlkActive);
                 double changedBlkFrac = computeChangedBlockFrac(
                         curBlkR, curBlkG, curBlkB, prevBlkR, prevBlkG, prevBlkB, curBlkActive);
-                double spatialImpulse = Math.max(0.0, spatialDist - prevSpatialDist);
-                double histImpulse = Math.max(0.0, colorHistDist - prevColorHistDist);
                 double combined = Math.min(1.0, Math.max(0.0,
                         0.45 * spatialDist + 0.35 * colorHistDist + 0.20 * changedBlkFrac));
                 double baseMedian = (cutScoreCount >= 3) ? computeCutScoreMedian() : 0.05;
-                double ratio = combined / Math.max(0.035, baseMedian);
-                if (cropChanged || spatialDist < 0.14) {
-                    isHardCut = false;
-                } else {
-                    isHardCut =
-                            (combined >= 0.30 && ratio >= 2.8 && spatialDist >= 0.26 && colorHistDist >= 0.14 && changedBlkFrac >= 0.25
-                                    && (spatialImpulse >= 0.10 || histImpulse >= 0.08))
-                            || (combined >= 0.50 && spatialDist >= 0.38 && colorHistDist >= 0.20
-                                    && (spatialImpulse >= 0.14 || colorHistDist >= 0.42));
-                }
-
-                if (preCutFramesLeft > 0) {
-                    double retSpatial = computeShiftTolerantSpatialDist(curBlkY, preCutBlkY, curBlkActive);
-                    double retColor = computeHistDistance(curRgbHist, preCutRgbHist, curLuma16, preCutLuma16);
-                    if (retSpatial < 0.22 && retColor < 0.22) {
-                        flashReturn = true;
-                        isHardCut = false;
-                        preCutFramesLeft = 0;
-                    } else {
-                        preCutFramesLeft--;
-                    }
-                }
-                if (isHardCut && preCutFramesLeft == 0) {
-                    System.arraycopy(prevRgbHist, 0, preCutRgbHist, 0, 64);
-                    System.arraycopy(prevLuma16, 0, preCutLuma16, 0, 16);
-                    System.arraycopy(prevBlkY, 0, preCutBlkY, 0, BLK_COUNT);
-                    preCutFramesLeft = 4;
-                }
-
-                prevSpatialDist = isHardCut ? Math.min(spatialDist, 0.12) : spatialDist;
-                prevColorHistDist = isHardCut ? Math.min(colorHistDist, 0.12) : colorHistDist;
-
-                out.cutColorHistDist = colorHistDist;
-                out.cutSpatialDist = spatialDist;
-                out.cutChangedBlockFrac = changedBlkFrac;
                 out.cutCombinedScore = combined;
-                out.cutAdaptiveRatio = ratio;
-                out.shotCutDetected = isHardCut;
-                out.flashReturnDetected = flashReturn;
+                out.cutAdaptiveRatio = combined / Math.max(0.035, baseMedian);
 
                 if (!cropChanged) {
-                    double ringVal = isHardCut ? Math.min(combined, Math.max(baseMedian * 1.5, 0.12)) : combined;
-                    cutScoreRing[cutScorePos] = ringVal;
+                    cutScoreRing[cutScorePos] = combined;
                     cutScorePos = (cutScorePos + 1) % CUT_HIST_WIN;
                     if (cutScoreCount < CUT_HIST_WIN) cutScoreCount++;
                 }
             } else {
-                preCutFramesLeft = 0;
-                prevSpatialDist = 0.0;
-                prevColorHistDist = 0.0;
-                out.cutColorHistDist = 0.0;
-                out.cutSpatialDist = 0.0;
-                out.cutChangedBlockFrac = 0.0;
                 out.cutCombinedScore = 0.0;
                 out.cutAdaptiveRatio = 0.0;
-                out.shotCutDetected = false;
-                out.flashReturnDetected = false;
             }
 
             System.arraycopy(curRgbHist, 0, prevRgbHist, 0, 64);
@@ -761,7 +703,6 @@ public final class VssLumaCapture implements AutoCloseable {
             System.arraycopy(wfColMaxRgb, 0, out.wfPeakRgb64, 0, FrameMetrics.WF_COLS);
 
             out.linearAplPct = linSum / sampleCount;
-            out.medianLumaPct = (p50 * 100.0) / 255.0;
             out.p90LumaPct = (p90 * 100.0) / 255.0;
             out.p95LumaPct = (p95 * 100.0) / 255.0;
             out.p995LumaPct = (p995 * 100.0) / 255.0;
@@ -1212,13 +1153,6 @@ public final class VssLumaCapture implements AutoCloseable {
         }
         warped = Math.min(1.0, Math.max(0.0, 0.5 * warped));
         return Math.min(raw, warped);
-    }
-
-    private static double computeHistDistance(
-            float[] rgbA, float[] rgbB, float[] lumaA, float[] lumaB) {
-        double combined = 0.60 * computeRgbHistDistance(rgbA, rgbB)
-                + 0.40 * computeLuma16Distance(lumaA, lumaB);
-        return combined < 0.0 ? 0.0 : (combined > 1.0 ? 1.0 : combined);
     }
 
     private static double computeShiftTolerantSpatialDist(float[] a, float[] b, boolean[] active) {

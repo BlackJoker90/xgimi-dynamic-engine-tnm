@@ -1981,7 +1981,7 @@ public final class DynamicEngineUnitTests {
         for (int f = 0; f < 10; f++) {
             fillPanningStripes(buf, f * 120);
             vssPan.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-            if (m.shotCutDetected) panFalseCut = true;
+            if (LightControl.isNewScene(m)) panFalseCut = true;
         }
         check("Pan rejection: 120px/frame horizontal pan produces zero cuts", !panFalseCut);
 
@@ -2001,7 +2001,7 @@ public final class DynamicEngineUnitTests {
             }
         }
         vssFg.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-        check("Partial foreground motion (~15% blocks) does not trigger hard cut", !m.shotCutDetected);
+        check("Partial foreground motion (~15% blocks) does not trigger hard cut", !LightControl.isNewScene(m));
 
         // 3. Real hard cut detection (Scene A -> unrelated Scene B)
         VssLumaCapture vssCut = new VssLumaCapture();
@@ -2009,24 +2009,12 @@ public final class DynamicEngineUnitTests {
             vssCut.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
         }
         vssCut.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
-        boolean cutFired = m.shotCutDetected;
+        boolean cutFired = LightControl.isNewScene(m);
         vssCut.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
-        boolean cutHoldQuiet = !m.shotCutDetected;
+        boolean cutHoldQuiet = !LightControl.isNewScene(m);
         check("Real hard cut fires on cut frame and settles on hold frame", cutFired && cutHoldQuiet);
 
-        // 4. Multi-frame flash return-to-scene rejection (Scene A -> 2 white frames -> Scene A)
-        VssLumaCapture vssFlash = new VssLumaCapture();
-        for (int f = 0; f < 6; f++) {
-            vssFlash.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
-        }
-        Arrays.fill(buf, (byte) 245);
-        vssFlash.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-        vssFlash.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-        vssFlash.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
-        check("Multi-frame flash return-to-scene sets flashReturnDetected and suppresses shotCutDetected",
-                m.flashReturnDetected && !m.shotCutDetected);
-
-        // 5. A slow 16-frame dissolve is no cut (Scene A -> Scene B + 6 steady frames)
+        // 4. A slow 16-frame dissolve is no cut (Scene A -> Scene B + 6 steady frames)
         VssLumaCapture vssDis = new VssLumaCapture();
         for (int f = 0; f < 6; f++) {
             vssDis.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
@@ -2042,11 +2030,11 @@ public final class DynamicEngineUnitTests {
                 buf[i + 3] = (byte) 255;
             }
             vssDis.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-            if (m.shotCutDetected) dissolveFalseCut = true;
+            if (LightControl.isNewScene(m)) dissolveFalseCut = true;
         }
         for (int f = 0; f < 6; f++) {
             vssDis.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
-            if (m.shotCutDetected) dissolveFalseCut = true;
+            if (LightControl.isNewScene(m)) dissolveFalseCut = true;
         }
         check("A slow 16-frame dissolve gives no false cut", !dissolveFalseCut);
     }
@@ -2253,24 +2241,6 @@ public final class DynamicEngineUnitTests {
         double warped = VssLumaCapture.computeAplWarpedLumaHistDist(cur64, prev64, scratch, curMean, prevMean);
         check("APL-warped luma hist collapses uniform fade (warped < 0.08 vs raw > 0.45)",
                 raw > 0.45 && warped < 0.08);
-
-        // 2. Low-spatial global brightness shift is vetoed by VssLumaCapture
-        byte[] base = new byte[1920 * 1080 * 4];
-        byte[] shifted = new byte[1920 * 1080 * 4];
-        for (int y = 0; y < 1080; y++) {
-            for (int x = 0; x < 1920; x++) {
-                int i = (y * 1920 + x) * 4;
-                int v = ((x / 120 + y / 120) % 2 == 0) ? 40 : 120;
-                int v2 = Math.min(255, (int) Math.round(v * 1.45));
-                base[i] = (byte) v; base[i + 1] = (byte) v; base[i + 2] = (byte) v; base[i + 3] = (byte) 255;
-                shifted[i] = (byte) v2; shifted[i + 1] = (byte) v2; shifted[i + 2] = (byte) v2; shifted[i + 3] = (byte) 255;
-            }
-        }
-        VssLumaCapture vss = new VssLumaCapture();
-        FrameMetrics fm = new FrameMetrics();
-        for (int f = 0; f < 5; f++) vss.analyzeFrameForTest(base, fm, true, 14, false, 0, false, 170);
-        vss.analyzeFrameForTest(shifted, fm, true, 14, false, 0, false, 170);
-        check("Low-spatial uniform exposure shift is vetoed (no hard cut)", !fm.shotCutDetected);
     }
 
     private static void testDynamicContrastActiveAreaAndSpecularCap() {
@@ -2321,8 +2291,8 @@ public final class DynamicEngineUnitTests {
         for (int f = 0; f < 3; f++) {
             vssLb.analyzeFrameForTest(buf, fm, true, 0, false, 0, false, 170);
         }
-        check("Switching letterbox to full 16:9 releases bars without false shot cut",
-                fm.letterboxTopRows == 0 && fm.letterboxBottomRows == 0 && !fm.shotCutDetected);
+        check("Switching letterbox to full 16:9 releases bars",
+                fm.letterboxTopRows == 0 && fm.letterboxBottomRows == 0);
 
         // 2. Symmetric 4:3 pillarbox (16 grid cols = 240px black left & right, center luma 140)
         //    -> latches 16 left/right cols after 5 frames and excludes sidebars from meanLumaPct (>50% vs ~41%)

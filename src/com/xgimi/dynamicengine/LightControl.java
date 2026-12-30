@@ -43,6 +43,10 @@ final class LightControl {
 
     void reset() { started = false; }
 
+    static boolean isNewScene(FrameMetrics m) {
+        return m.cutCombinedScore >= NEW_SCENE && m.cutAdaptiveRatio >= UNUSUAL;
+    }
+
     /** The light for this picture. floor is the lowest laser level the owner allows. */
     Light next(LaserCalibration cal, FrameMetrics m, long nowMs, int floor, int ceiling) {
         if (cal == null) {
@@ -52,7 +56,7 @@ final class LightControl {
         int lowest = Math.min(ceiling, Math.max(floor, cal.floorLaser()));
         // Only small highlights may run into the shoulder, everything else stays exact
         double need = Math.pow(m.exactUpToPct / 100.0 / LaserCalibration.KNEE, cal.gamma());
-        boolean newScene = m.cutCombinedScore >= NEW_SCENE && m.cutAdaptiveRatio >= UNUSUAL;
+        boolean newScene = isNewScene(m);
         int laser = cal.laserFor(follow(Math.max(cal.ratio(lowest), Math.min(1.0, need)), newScene, nowMs), lowest);
         return new Light(laser, cal.compensation(laser), newScene);
     }
