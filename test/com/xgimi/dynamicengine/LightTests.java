@@ -189,6 +189,18 @@ final class LightTests {
         int blind = 0;
         for (t = 1580L; t < 4500L; t += TICK) blind = unknown.next(cal, null, t, FLOOR, CEILING).laser;
         check("If nobody knows the picture, the light goes back to full", blind == CEILING);
+
+        LightControl learning = new LightControl();
+        hold(learning, cal, 40, 1000L, 1500L);
+        before = 1.0;
+        fastest = 0.0;
+        for (t = 1580L; t < 9000L; t += TICK) { // new currents: what is known reaches 30 levels further every half second
+            int known = Math.max(FLOOR, 270 - (int) ((t - 1580L) / 500L) * 30);
+            double now = cal.ratio(learning.next(cal, picture(40), t, known, CEILING).laser);
+            if (t > 1580L) fastest = Math.max(fastest, Math.log(before / now));
+            before = now;
+        }
+        check("While it gets to know the light of the levels it glides down as well, at most " + fastest, fastest < 0.013);
     }
 
     // Two published units of the same projector: currents of red, green and blue at a level

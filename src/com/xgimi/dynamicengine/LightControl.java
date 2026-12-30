@@ -77,6 +77,7 @@ final class LightControl {
             light = most;
             speed = 0.0;
         } else {
+            light = Math.max(least, light); // While the lowest known level comes down step by step, the light glides
             boolean up = most > light;
             double wanted = up ? Math.min(FASTEST_PER_S, RISE_PER_S + RISE_PER_S_AND_LOSS * missing) : -SINK_PER_S;
             double change = FASTER_PER_S * seconds;
