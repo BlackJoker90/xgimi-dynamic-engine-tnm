@@ -22,15 +22,17 @@ moves the picture away from the calibrated state.
 ## Calibration text
 
 ```
-gamma 2.4
-rot 0.6800 0.3100          # xy of the projector's own primaries
-gruen 0.1700 0.7700
-blau 0.1400 0.0500
+gamma 2.21                 # the projector's own response without any LUT, not the 2.4 target
+rot 0.7215 0.2788          # xy of the projector's own primaries, also without any LUT
+gruen 0.1125 0.8253
+blau 0.1365 0.0462
 300 0.3127 0.3290 20.10    # laser level, x y Y of the same grey patch, identity LUT
 200 0.3130 0.3270 17.30
 ```
 
-Enter your own measurements; these numbers only show the format.
+Gamma and primaries come from the raw profile of 2026-12-14; the level rows only show the format. The first row's
+level must be the laser ceiling that `/messen` shows. If "korrigiert" measures too bright at the lower levels,
+raise gamma; if it measures too dark, lower it.
 
 ## Build
 

@@ -225,7 +225,8 @@ final class LaserCalibration {
     }
 
     private static double[] xyz(double x, double y, double luminance, int line) {
-        require(x > 0.0 && y > 0.0 && x + y <= 1.0, line, "x und y sind keine gültige Farbart");
+        // A laser red lies on the edge of the diagram, so a real reading can add up to just over 1
+        require(x > 0.0 && y > 0.0 && x + y <= 1.01, line, "x und y sind keine gültige Farbart");
         return new double[] { x / y * luminance, luminance, (1.0 - x - y) / y * luminance };
     }
 

@@ -485,8 +485,10 @@ public final class DynamicEngineService extends Service {
         @Override
         public String setMeasureHold(MeasureHold hold) {
             if (hold != null && !workerRunning) return "Der Motor ist aus. Erst die Engine einschalten.";
-            String state = TELEMETRY.get().calibrationState;
-            if (hold != null && hold.compensated && !"aktiv".equals(state)) return "Kalibrierung " + state;
+            if (hold != null && hold.compensated) {
+                String state = TELEMETRY.get().calibrationState;
+                if (!"aktiv".equals(state)) return "Kalibrierung " + state;
+            }
             if (hold != null && bypassActive) setBypassDirect(false);
             measureHold = hold;
             return null;

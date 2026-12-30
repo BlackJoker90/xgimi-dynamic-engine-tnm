@@ -1129,6 +1129,8 @@ public final class DynamicEngineUnitTests {
                 parseError(good.replace("gamma 2,4", "gamma 3,2")).startsWith("Zeile 1:"));
         check("Collinear primaries are rejected",
                 parseError(good.replace("blau 0.14 0.05", "blau 0.425 0.54")).contains("Linie"));
+        check("The measured laser red of the Titan Noir, x + y just over 1, is accepted",
+                parseError(good.replace("rot 0,68 0,31", "rot 0.7215 0.2788")).isEmpty());
         check("Swapped primaries are rejected",
                 parseError(good.replace("rot 0,68 0,31", "rot 0.17 0.77").replace("grün\t0.17\t0.77", "grün 0.68 0.31"))
                         .contains("vertauscht"));
