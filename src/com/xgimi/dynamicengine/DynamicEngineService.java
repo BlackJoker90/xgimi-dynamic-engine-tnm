@@ -1599,10 +1599,8 @@ public final class DynamicEngineService extends Service {
     private RestoreReport restoreHardwareBaseline() {
         RestoreReport report = new RestoreReport();
         try {
-            if (bridge == null) {
-                bridge = new XgimiHardwareBridge();
-                bridge.connect();
-            }
+            if (bridge == null) bridge = new XgimiHardwareBridge();
+            if (!bridge.isLutReady()) bridge.connect(); // openGate() asks for the display itself
             boolean gateOpen = openGate() && bridge.getScreenOnOffState() != 0;
             report.add("gate", gateOpen ? RestoreReport.State.OK : RestoreReport.State.FAILED, "");
             if (configStore.isHardwareSessionDirty()) {

@@ -137,36 +137,40 @@ public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
         return Parcel.obtain();
     }
 
-    private static IBinder lookupService(String name) throws Exception {
+    /** Asks for the death notice too: without it isBinderAlive() stays true until a call has failed. */
+    private static IBinder lookupService(String name, IBinder known) throws Exception {
         Class<?> smCls = Class.forName("android.os.ServiceManager");
         Method getSvc = smCls.getMethod("getService", String.class);
         Object res = getSvc.invoke(null, name);
-        return (res instanceof IBinder) ? (IBinder) res : null;
+        if (!(res instanceof IBinder)) return null;
+        IBinder service = (IBinder) res;
+        if (service != known) service.linkToDeath(() -> { }, 0);
+        return service;
     }
 
     public synchronized boolean connect() {
         StringBuilder err = new StringBuilder();
         try {
-            dmBinder = lookupService(DM_SERVICE);
+            dmBinder = lookupService(DM_SERVICE, dmBinder);
             if (dmBinder == null || !dmBinder.isBinderAlive()) err.append("DM offline; ");
         } catch (Throwable t) {
             dmBinder = null;
             err.append("DM=").append(t.getMessage()).append("; ");
         }
         try {
-            tvBinder = lookupService(TV_SERVICE);
+            tvBinder = lookupService(TV_SERVICE, tvBinder);
             if (tvBinder == null || !tvBinder.isBinderAlive()) err.append("TV offline; ");
         } catch (Throwable t) {
             tvBinder = null;
             err.append("TV=").append(t.getMessage()).append("; ");
         }
         try {
-            facBinder = lookupService(FAC_SERVICE);
+            facBinder = lookupService(FAC_SERVICE, facBinder);
         } catch (Throwable ignored) {
             facBinder = null;
         }
         try {
-            mtkDispBinder = lookupService(MTK_DISP_SERVICE);
+            mtkDispBinder = lookupService(MTK_DISP_SERVICE, mtkDispBinder);
             if (mtkDispBinder == null || !mtkDispBinder.isBinderAlive()) err.append("MTK_LUT offline; ");
         } catch (Throwable t) {
             mtkDispBinder = null;
