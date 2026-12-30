@@ -25,7 +25,7 @@ async function run(name, fn) {
     until: async (x, expression, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await x.js(expression)) return Date.now() - t; await wait(40); } return -1; },
     CAL };
   try { await fn(h); } catch (e) { h.ok('runs through', false, e.stack); }
-  for (const x of pages) if (!s.killed) h.ok('no empty bar', await x.js(`$('offline').hidden || $('offline').textContent !== ''`));
+  for (const x of pages) if (!s.killed) h.ok('no empty bar', await x.js(`(b => !b || b.hidden || b.textContent !== '')(document.getElementById('offline'))`));
   for (const x of pages) h.ok('no errors in the console', !x.errors.filter(f => !/ERR_CONNECTION|Failed to load resource/.test(f)).length, JSON.stringify(x.errors));
 }
 export { run, wait };

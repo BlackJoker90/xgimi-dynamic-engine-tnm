@@ -39,6 +39,8 @@ export async function chrome() {
           await size(Math.max(h, height)); await wait(120);
           const r = await c('Page.captureScreenshot', { format: 'png' }); writeFileSync(file, Buffer.from(r.data, 'base64'));
           await size(height); return file; },
+        /** One part of the page, with what is transparent left transparent */
+        async clip(file, clip) { await c('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } }); const r = await c('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true }); writeFileSync(file, Buffer.from(r.data, 'base64')); },
         async key(key, code = key, vk = 0, text) { const p = { key, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) }; await c('Input.dispatchKeyEvent', { type: 'keyDown', ...p }); await c('Input.dispatchKeyEvent', { type: 'keyUp', ...p }); } };
     },
     end() { p.kill('SIGKILL'); setTimeout(() => rmSync(profile, { recursive: true, force: true }), 200); },

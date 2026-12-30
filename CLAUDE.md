@@ -17,4 +17,6 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
 - The page is plain HTML, CSS and JavaScript in `web/ui`, dark only, in the Calibration-Solutions design. English
   stands in the source, German in `web/ui/language.js`; a missing translation fails the page check. Every number it
   shows comes from the app or is labelled as estimated.
+- `README.md` is English, `README.de.md` its German twin: change both. When the page changes visibly, run
+  `simulator/run.sh pictures` and commit `docs/images`.
 - `WebControlServer.java` has CRLF line endings. Keep them.
