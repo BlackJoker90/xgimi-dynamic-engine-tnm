@@ -31,7 +31,7 @@ const one = open(); await wait(4000); const pid = sh(`pidof ${APP}`); await wait
 adb('exec-out', 'true'); sh('screencap -p /sdcard/v.png'); adb('pull', '/sdcard/v.png', OUT + '/tv-start-screen.png'); sh('rm -f /sdcard/v.png');
 // 3. The light, for one round of its six scenes (VSSCapture.java), one of them black
 const l = await follow(25000); ok('the light has no steps', l.pictures > 150 && l.black > 5 && l.light < 5 && l.grey < 3, `${l.pictures} pictures, laser ${l.from} to ${l.to}, largest step ${l.light.toFixed(1)}% of the light and ${l.grey.toFixed(1)}% of grey, ${l.black} pictures black`);
-// 4. The next version over the page. As on the projector, the app is not in front and may not open windows: the file goes to Download
+// 4. The next version over the page. The app is not in front and may not open windows, so the file goes to Download, as on the projector
 sh('input keyevent KEYCODE_HOME'); await wait(1500);
 const c = await chrome(); let exit = 1;
 try {

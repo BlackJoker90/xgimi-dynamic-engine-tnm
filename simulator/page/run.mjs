@@ -22,7 +22,8 @@ async function run(name, fn) {
     phone: (path = '/', o = {}) => h.page(path, { width: 390, height: 844, scale: 2, mobile: true, ...o }),
     ok: (what, good, more = '') => { if (!good) failed++; console.log((good ? 'ok   ' : 'FAIL ') + name + ': ' + what + (good ? '' : '  ' + more)); },
     picture: (x, n, whole) => x.picture(OUT + name + '-' + n + '.png', whole),
-    until: async (x, expression, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await x.js(expression)) return Date.now() - t; await wait(40); } return -1; },
+    // A page that loads again has nothing to ask yet: that is a no, not an error
+    until: async (x, expression, ms = 6000) => { const t = Date.now(); let error; while (Date.now() - t < ms) { try { error = 0; if (await x.js(expression)) return Date.now() - t; } catch (e) { error = e; } await wait(40); } if (error) console.log('     ' + error.message); return -1; },
     CAL };
   try { await fn(h); } catch (e) { h.ok('runs through', false, e.stack); }
   for (const x of pages) if (!s.killed) h.ok('no empty bar', await x.js(`(b => !b || b.hidden || b.textContent !== '')(document.getElementById('offline'))`));

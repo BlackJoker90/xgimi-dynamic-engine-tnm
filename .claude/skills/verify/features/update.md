@@ -29,6 +29,7 @@ Preconditions: for the TV, `V tv start`.
 ## Gotchas
 
 - `V tv drive` copies the file from Download and installs it with `pm`. That stands in for the projector's file manager, which no emulator has.
-- Install without `pm install -g`: it also allows windows over other apps, and then the TV asks instead of saving, unlike the owner's projector.
+- The owner's projector has no page for the permission to install apps, so the file always goes to Download. The virtual TV has one. There the same happens only while the app may not open windows, so install it without `pm install -g`.
 - Android takes only a higher `versionCode`. `build.sh` works it out from the version and refuses a wrong one.
+- After **Done** the page loads again. A check that asks it at that moment gets nothing: use `h.until`.
 - A tab opened before an update shows the old page until it is loaded again.
