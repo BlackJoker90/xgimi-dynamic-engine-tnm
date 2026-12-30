@@ -68,7 +68,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private static final double[] LUT_LINEAR_PCT = new double[256];
     private static final double[] LUT_LINEAR_PQ_NITS = new double[256];
     private static final int[] LUT_RGB_Q4 = new int[256];
-    private static final int[] LUT_LUMA_Q16 = new int[256];
 
     private static final double PQ_M1 = 2610.0 / 16384.0;
     private static final double PQ_M2 = (2523.0 / 4096.0) * 128.0;
@@ -83,7 +82,6 @@ public final class VssLumaCapture implements AutoCloseable {
             LUT_LINEAR_PCT[i] = lin * 100.0;
             LUT_LINEAR_PQ_NITS[i] = pqCodeToNits(norm);
             LUT_RGB_Q4[i] = (i <= 22) ? 0 : (i <= 62 ? 1 : (i <= 135 ? 2 : 3));
-            LUT_LUMA_Q16[i] = Math.min(15, (int) (Math.sqrt(norm) * 16.0));
         }
     }
 
@@ -144,13 +142,12 @@ public final class VssLumaCapture implements AutoCloseable {
     private final int[] curGridRgb = new int[GRID_SIZE];
     private final int[] hist256 = new int[256];
     private final int[] histPeakRgb256 = new int[256];
+    private final int[] peaks = new int[256];
     private final int[] wfCounts = new int[FrameMetrics.WF_COLS * FrameMetrics.WF_BINS];
     private final int[] wfColMaxRgb = new int[FrameMetrics.WF_COLS];
 
     private final float[] curRgbHist = new float[64];
     private final float[] prevRgbHist = new float[64];
-    private final float[] curLuma16 = new float[16];
-    private final float[] prevLuma16 = new float[16];
     private final float[] curLuma64 = new float[64];
     private final float[] prevLuma64 = new float[64];
     private final float[] warpedLuma64 = new float[64];
@@ -530,7 +527,6 @@ public final class VssLumaCapture implements AutoCloseable {
         Arrays.fill(wfCounts, 0);
         Arrays.fill(wfColMaxRgb, 0);
         Arrays.fill(curRgbHist, 0f);
-        Arrays.fill(curLuma16, 0f);
         Arrays.fill(curLuma64, 0f);
         Arrays.fill(blkSumY, 0);
         Arrays.fill(blkSumR, 0);
@@ -559,7 +555,6 @@ public final class VssLumaCapture implements AutoCloseable {
                 wfCounts[(wfCol << 5) | (y >> 3)]++;
                 if (pxMax > wfColMaxRgb[wfCol]) wfColMaxRgb[wfCol] = pxMax;
                 curRgbHist[(LUT_RGB_Q4[r] << 4) | (LUT_RGB_Q4[g] << 2) | LUT_RGB_Q4[b]] += 1f;
-                curLuma16[LUT_LUMA_Q16[y]] += 1f;
                 curLuma64[y >> 2] += 1f;
                 int bIdx = bRow + (col >> 3);
                 blkSumY[bIdx] += y;
@@ -581,7 +576,6 @@ public final class VssLumaCapture implements AutoCloseable {
             float invN = 1f / sampleCount;
             double curMeanLuma = (lumaSum * 1.0) / sampleCount;
             for (int i = 0; i < 64; i++) curRgbHist[i] *= invN;
-            for (int i = 0; i < 16; i++) curLuma16[i] *= invN;
             for (int i = 0; i < 64; i++) curLuma64[i] *= invN;
             for (int bIdx = 0; bIdx < BLK_COUNT; bIdx++) {
                 int c = blkCnt[bIdx];
@@ -603,9 +597,8 @@ public final class VssLumaCapture implements AutoCloseable {
 
             if (hadPrev) {
                 double rgbHistL1 = computeRgbHistDistance(curRgbHist, prevRgbHist);
-                double warpedLumaDist = (prevMeanLuma >= 0.0)
-                        ? computeAplWarpedLumaHistDist(curLuma64, prevLuma64, warpedLuma64, curMeanLuma, prevMeanLuma)
-                        : computeLuma16Distance(curLuma16, prevLuma16);
+                double warpedLumaDist = computeAplWarpedLumaHistDist(
+                        curLuma64, prevLuma64, warpedLuma64, curMeanLuma, prevMeanLuma);
                 double colorHistDist = Math.min(1.0, Math.max(0.0, 0.60 * rgbHistL1 + 0.40 * warpedLumaDist));
                 double spatialDist = computeShiftTolerantSpatialDist(curBlkY, prevBlkY, curBlkActive);
                 double changedBlkFrac = computeChangedBlockFrac(
@@ -627,7 +620,6 @@ public final class VssLumaCapture implements AutoCloseable {
             }
 
             System.arraycopy(curRgbHist, 0, prevRgbHist, 0, 64);
-            System.arraycopy(curLuma16, 0, prevLuma16, 0, 16);
             System.arraycopy(curLuma64, 0, prevLuma64, 0, 64);
             prevMeanLuma = curMeanLuma;
             System.arraycopy(curBlkY, 0, prevBlkY, 0, BLK_COUNT);
@@ -642,14 +634,13 @@ public final class VssLumaCapture implements AutoCloseable {
             out.meanLumaPct = (lumaSum * 100.0) / (sampleCount * 255.0);
             out.nearBlackDetailFrac = (double) nearBlackDetailCount / sampleCount;
 
-            int t50 = Math.max(1, (int) (sampleCount * 0.50));
             int t90 = Math.max(1, (int) (sampleCount * 0.90));
             int t95 = Math.max(1, (int) (sampleCount * 0.95));
             int t995 = Math.max(1, (int) (sampleCount * 0.995));
             int accum = 0;
             double linSum = 0.0;
             double peakNits = Math.max(15.0, (double) measuredPeakNits);
-            int p50 = -1, p90 = -1, p95 = -1, p995 = -1;
+            int p90 = -1, p95 = -1, p995 = -1;
             for (int i = 0; i < 256; i++) {
                 int c = hist256[i];
                 if (c == 0) continue;
@@ -658,13 +649,11 @@ public final class VssLumaCapture implements AutoCloseable {
                         : LUT_LINEAR_PCT[i];
                 linSum += c * linPct;
                 accum += c;
-                if (p50 < 0 && accum >= t50) p50 = i;
                 if (p90 < 0 && accum >= t90) p90 = i;
                 if (p95 < 0 && accum >= t95) p95 = i;
                 if (p995 < 0 && accum >= t995) p995 = i;
             }
-            if (p50 < 0) p50 = 0;
-            if (p90 < 0) p90 = p50;
+            if (p90 < 0) p90 = 0;
             if (p95 < 0) p95 = p90;
             if (p995 < 0) p995 = p95;
 
@@ -708,7 +697,7 @@ public final class VssLumaCapture implements AutoCloseable {
             out.p995LumaPct = (p995 * 100.0) / 255.0;
             out.p95PeakRgbPct = (p95Peak * 100.0) / 255.0;
             out.p995PeakRgbPct = (p995Peak * 100.0) / 255.0;
-            out.exactUpToPct = exactUpTo(histPeakRgb256, sampleCount) * 100.0 / 255.0;
+            out.exactUpToPct = exactUpTo(peaks, readPeaks(buf, eblStartRow, eblEndRow, colStart, colEnd)) * 100.0 / 255.0;
         } else {
             out.reset();
         }
@@ -735,6 +724,23 @@ public final class VssLumaCapture implements AutoCloseable {
             missing += more;
         }
         return 0.0;
+    }
+
+    /**
+     * The brightest colour of every eighth pixel in every other row, shifted from row to row. With one pixel per grid
+     * cell a thin line was there in one picture and gone in the next, and the light moved although nothing changed.
+     */
+    private int readPeaks(byte[] buf, int startRow, int endRow, int startCol, int endCol) {
+        Arrays.fill(peaks, 0);
+        int count = 0;
+        for (int y = startRow * 15; y < endRow * 15; y += 2) {
+            int row = y * FRAME_W;
+            for (int x = startCol * 15 + (y * 3 / 2 & 7); x < endCol * 15; x += 8, count++) {
+                int i = row + x << 2;
+                peaks[Math.max(buf[i] & 0xFF, Math.max(buf[i + 1] & 0xFF, buf[i + 2] & 0xFF))]++;
+            }
+        }
+        return count;
     }
 
     /** Looks at every pixel, because a star falls between the samples. Stops at the first row that is not black. */
@@ -1103,15 +1109,6 @@ public final class VssLumaCapture implements AutoCloseable {
             rgbDiff += (d < 0f ? -d : d);
         }
         return Math.min(1.0, Math.max(0.0, 0.5 * rgbDiff));
-    }
-
-    private static double computeLuma16Distance(float[] lumaA, float[] lumaB) {
-        double lumaDiff = 0.0;
-        for (int i = 0; i < 16; i++) {
-            float d = lumaA[i] - lumaB[i];
-            lumaDiff += (d < 0f ? -d : d);
-        }
-        return Math.min(1.0, Math.max(0.0, 0.5 * lumaDiff));
     }
 
     static double computeAplWarpedLumaHistDist(

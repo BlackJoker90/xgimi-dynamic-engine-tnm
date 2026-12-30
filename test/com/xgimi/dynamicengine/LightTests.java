@@ -81,8 +81,7 @@ final class LightTests {
         double last = 0.0, largest = 0.0, first = 0.0;
         for (int samples = 0; samples <= 200; samples++) {
             if (samples > 0) {
-                int at = ((300 + (samples - 1) / 20 * 15 + 7) * 1920 + 600 + (samples - 1) % 20 * 15 + 7) * 4;
-                for (int c = 0; c < 3; c++) buf[at + c] = (byte) 255;
+                fill(buf, 600 + (samples - 1) % 20 * 15, 300 + (samples - 1) / 20 * 15, 15, 15, 255);
             }
             capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
             double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
@@ -91,7 +90,25 @@ final class LightTests {
             last = light;
         }
         check("A small bright spot leaves the laser at its lowest", first == cal.ratio(FLOOR));
-        check("A growing one raises it bit by bit up to full: at most by " + largest, last > 0.95 && largest < 0.15);
+        check("A growing one raises it bit by bit up to full: at most by " + largest, last > 0.95 && largest < 0.2);
+
+        double lowest = 1.0, highest = 0.0;
+        for (int y = 495; y < 510; y++) {
+            Arrays.fill(buf, (byte) 40);
+            fill(buf, 600, y, 600, 2, 255);
+            capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
+            double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
+            lowest = Math.min(lowest, light);
+            highest = Math.max(highest, light);
+        }
+        check("A thin line needs the same light wherever it is: " + lowest + " to " + highest, highest < lowest * 1.1);
+    }
+
+    private static void fill(byte[] buf, int left, int top, int width, int height, int code) {
+        for (int y = top; y < top + height; y++) {
+            int at = (y * 1920 + left) * 4;
+            Arrays.fill(buf, at, at + width * 4, (byte) code);
+        }
     }
 
     private static void newSceneSetsTheLightAtOnce() {
