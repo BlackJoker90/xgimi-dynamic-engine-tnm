@@ -1332,7 +1332,7 @@ public final class DynamicEngineService extends Service {
             if (!bypassNow && hold == null) {
                 boolean blind = consecutiveCaptureFailures >= MAX_TRANSIENT_CAPTURE_FAILS; // e.g. DRM: it may need everything
                 if (captured || blind) {
-                    light = lightControl.next(dimming, captured ? metrics.exactUpToPct : 100.0, nowMs,
+                    light = lightControl.next(dimming, captured ? metrics : null, nowMs,
                             Math.max(cfg.dimmingFloor(ConfigStore.PROFILE_SDR), lowestKnown), baselineCeilingLaser);
                 }
             }

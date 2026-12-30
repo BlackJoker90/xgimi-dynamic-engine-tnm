@@ -37,7 +37,8 @@ final class LaserCurrents {
         if (silent && level < ceiling) return;
         silent = false;
         if (low < 0 || level <= low) {
-            atLow = level == low ? closer(atLow, rgb) : closer(null, rgb);
+            // One reading alone would move grey by up to 2 %. A new level starts from what the line says about it
+            atLow = closer(low < 0 ? null : level == low ? atLow : onTheLine(level), rgb);
             low = level;
         }
         if (level >= high) {
@@ -67,6 +68,12 @@ final class LaserCurrents {
             light += SHARE_OF_WHITE[c] * (start + perLevel * level - THRESHOLD[c]) / (start + perLevel * ceiling - THRESHOLD[c]);
         }
         return light;
+    }
+
+    private double[] onTheLine(int level) {
+        double[] rgb = new double[3];
+        for (int c = 0; c < 3; c++) rgb[c] = atHigh[c] + perLevel(c) * (level - high);
+        return rgb;
     }
 
     private double perLevel(int c) {

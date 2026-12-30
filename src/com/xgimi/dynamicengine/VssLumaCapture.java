@@ -575,7 +575,7 @@ public final class VssLumaCapture implements AutoCloseable {
             out.p995LumaPct = (p995 * 100.0) / 255.0;
             out.p95PeakRgbPct = (p95Peak * 100.0) / 255.0;
             out.p995PeakRgbPct = (p995Peak * 100.0) / 255.0;
-            out.exactUpToPct = exactUpTo(peaks, readPeaks(buf, eblStartRow, eblEndRow, colStart, colEnd)) * 100.0 / 255.0;
+            findHighlights(peaks, readPeaks(buf, eblStartRow, eblEndRow, colStart, colEnd), out);
         } else {
             out.reset();
         }
@@ -588,20 +588,23 @@ public final class VssLumaCapture implements AutoCloseable {
     }
 
     /**
-     * The code above which a picture may lose light: if everything brighter ended there, HIGHLIGHTS of the light of a
-     * white screen would be missing. This counts light and not pixels, so a growing lamp raises it bit by bit. A
-     * percentile would jump from the darkest to the full laser within one pixel.
+     * How much light is missing if everything brighter than a code ends there, and the code above which a picture may
+     * lose light: HIGHLIGHTS of the light of a white screen. This counts light and not pixels, so a growing lamp raises
+     * it bit by bit. A percentile would jump from the darkest to the full laser within one pixel.
      */
-    private static double exactUpTo(int[] peaks, int count) {
-        double missing = 0.0;
+    private static void findHighlights(int[] peaks, int count, FrameMetrics out) {
+        double missing = 0.0, upTo = 0.0;
         int brighter = 0;
+        out.missingAbove[255] = 0.0;
         for (int code = 254; code >= 0; code--) {
             brighter += peaks[code + 1];
             double more = brighter * (LIGHT[code + 1] - LIGHT[code]) / count;
-            if (missing + more > HIGHLIGHTS) return code + 1 - (HIGHLIGHTS - missing) / more;
+            if (missing <= HIGHLIGHTS && missing + more > HIGHLIGHTS) upTo = code + 1 - (HIGHLIGHTS - missing) / more;
             missing += more;
+            out.missingAbove[code] = missing;
         }
-        return 0.0;
+        if (missing > 0.0) for (int code = 0; code < 255; code++) out.missingAbove[code] /= missing;
+        out.exactUpToPct = upTo * 100.0 / 255.0;
     }
 
     /**

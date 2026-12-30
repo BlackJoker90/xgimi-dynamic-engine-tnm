@@ -212,8 +212,9 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
   auf 3 %. Die Farbe wird nicht korrigiert. Das Original arbeitet mit einer festen Tabelle.
 - **Das Licht gleitet.** Es steigt, sobald das Bild mehr braucht, und sinkt langsam, wenn eine Sekunde lang kein Bild mehr
   gebraucht hat. Auch ein Schnitt ist keine Ausnahme: Das Licht einer Stufe und der Moment, in dem es wechselt, sind nie
-  genau bekannt, darum blitzt bei einem großen Schritt das Grau. Der Preis: Nach einem Schnitt von sehr dunkel auf sehr hell
-  brauchen Spitzlichter bis zu drei Sekunden für ihr volles Licht. Regler für das Tempo gibt es nicht.
+  genau bekannt, darum blitzt bei einem großen Schritt das Grau. Je mehr Licht im Bild fehlt, desto schneller steigt es.
+  Der Preis: Nach einem Schnitt von sehr dunkel auf sehr hell braucht das Bild bis zu drei Sekunden für sein volles Licht,
+  eine kleine Lampe im dunklen Bild länger, bis zu etwa 20 Sekunden. Regler für das Tempo gibt es nicht.
 - **Laser und Kurven wechseln gemeinsam.** Sie werden gleichzeitig geschrieben. Nacheinander, wie im Original, blitzt
   Grau bei jedem Lichtwechsel kurz auf oder sackt ab.
 - **Die unteren 14 %** des Bildes zählen nicht mit, damit Untertitel den Laser nicht bewegen. Ganz aus geht der Laser

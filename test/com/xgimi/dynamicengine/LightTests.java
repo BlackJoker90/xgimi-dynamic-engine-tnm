@@ -32,10 +32,20 @@ final class LightTests {
                 2.4, DynamicEngineUnitTests.CAL_LEVELS, DynamicEngineUnitTests.CAL_LIGHT));
     }
 
+    /** One even area of this brightness, in percent. */
+    private static FrameMetrics picture(double pct) {
+        FrameMetrics m = new FrameMetrics();
+        m.exactUpToPct = pct;
+        for (int code = 0; code < 256 && code < pct * 2.55; code++) {
+            m.missingAbove[code] = 1.0 - Math.pow(code / 2.55 / pct, DynamicLutSolver.PANEL_GAMMA);
+        }
+        return m;
+    }
+
     /** Shows pictures that must stay exact up to this code (in percent) for a while and returns the last light. */
     private static LightControl.Light hold(LightControl c, LaserCalibration cal, double upTo, long from, long to) {
         LightControl.Light l = null;
-        for (long t = from; t <= to; t += TICK) l = c.next(cal, upTo, t, FLOOR, CEILING);
+        for (long t = from; t <= to; t += TICK) l = c.next(cal, picture(upTo), t, FLOOR, CEILING);
         return l;
     }
 
@@ -43,7 +53,7 @@ final class LightTests {
         LaserCalibration cal = calibration();
         boolean lowest = true, exact = true;
         for (double peak = 40; peak <= 100; peak += 5) {
-            LightControl.Light l = new LightControl().next(cal, peak, 1000L, FLOOR, CEILING);
+            LightControl.Light l = new LightControl().next(cal, picture(peak), 1000L, FLOOR, CEILING);
             double need = Math.min(1.0, Math.pow(peak / 100.0 / 0.985, 2.4));
             lowest &= cal.ratio(l.laser) >= need - 1e-9 && (l.laser == FLOOR || cal.ratio(l.laser - 1) < need);
             exact &= Arrays.deepEquals(l.curve.rgb, cal.compensation(l.laser).rgb);
@@ -51,11 +61,11 @@ final class LightTests {
         check("The first picture gets the lowest laser level that keeps its peak below the knee", lowest);
         check("Every level comes with its own curves", exact);
         check("A full-range peak gets the whole laser",
-                new LightControl().next(cal, 100, 1000L, FLOOR, CEILING).laser == CEILING);
+                new LightControl().next(cal, picture(100), 1000L, FLOOR, CEILING).laser == CEILING);
         check("A black picture never goes below the lowest measurement",
-                new LightControl().next(cal, 0, 1000L, 3, CEILING).laser == 25);
+                new LightControl().next(cal, picture(0), 1000L, 3, CEILING).laser == 25);
         check("A black picture stops at a higher floor of the owner",
-                new LightControl().next(cal, 0, 1000L, 60, CEILING).laser == 60);
+                new LightControl().next(cal, picture(0), 1000L, 60, CEILING).laser == 60);
     }
 
     /** A white patch that grows on dark grey, seen through the picture analysis. */
@@ -71,12 +81,14 @@ final class LightTests {
                 fill(buf, 600 + (samples - 1) % 20 * 15, 300 + (samples - 1) / 20 * 15, 15, 15, 255);
             }
             capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
-            double light = cal.ratio(new LightControl().next(cal, m.exactUpToPct, 1000L, FLOOR, CEILING).laser);
+            double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
             if (samples == 0) first = light;
             else largest = Math.max(largest, light - last);
             last = light;
         }
         check("A small bright spot leaves the laser at its lowest", first == cal.ratio(FLOOR));
+        check("What is missing is counted as a share of the picture's light", m.missingAbove[255] == 0.0
+                && Math.abs(m.missingAbove[0] - 1.0) < 1e-9 && m.missingAbove[40] > m.missingAbove[200] && m.missingAbove[200] > 0.0);
         check("A growing one raises it bit by bit up to full: at most by " + largest, last > 0.95 && largest < 0.2);
 
         sameLightWhereverItIs("A line of 600 x 2", 600, 1, 0, 0, 600, 2);
@@ -101,7 +113,7 @@ final class LightTests {
                         200 + Math.min(shift, 15) + part * down, width, height, 255);
             }
             capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
-            double light = cal.ratio(new LightControl().next(cal, m.exactUpToPct, 1000L, FLOOR, CEILING).laser);
+            double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
             lowest = Math.min(lowest, light);
             highest = Math.max(highest, light);
         }
@@ -125,7 +137,7 @@ final class LightTests {
         double fastest = 0.0;
         long t = 3080L, bright = t;
         for (int laser = 0; laser < CEILING && t < 20_000L; t += TICK) {
-            laser = c.next(cal, 100, t, FLOOR, CEILING).laser;
+            laser = c.next(cal, picture(100), t, FLOOR, CEILING).laser;
             fastest = Math.max(fastest, Math.log(cal.ratio(laser) / before));
             before = cal.ratio(laser);
         }
@@ -135,27 +147,46 @@ final class LightTests {
         long dark = t;
         boolean early = false;
         fastest = 0.0;
-        for (; t < dark + 12_000L; t += TICK) {
-            int laser = c.next(cal, 40, t, FLOOR, CEILING).laser;
+        for (; t < dark + 16_000L; t += TICK) {
+            int laser = c.next(cal, picture(40), t, FLOOR, CEILING).laser;
             if (t < dark + 900L && laser != CEILING) early = true;
             fastest = Math.max(fastest, Math.log(before / cal.ratio(laser)));
             before = cal.ratio(laser);
         }
-        check("A dark one keeps it for a second, then it sinks slowly, at most " + fastest, !early && fastest < 0.02);
-        check("And reaches its own light in the end", before == cal.ratio(new LightControl().next(cal, 40, 0L, FLOOR, CEILING).laser));
+        check("A dark one keeps it for a second, then it sinks slowly, at most " + fastest, !early && fastest < 0.013);
+        check("And reaches its own light in the end", before == cal.ratio(new LightControl().next(cal, picture(40), 0L, FLOOR, CEILING).laser));
 
         int still = hold(c, cal, 90, t, t + 8000L).laser;
         t += 8000L + TICK;
-        check("A single dark picture does not move the light", c.next(cal, 20, t, FLOOR, CEILING).laser == still
-                && c.next(cal, 90, t + TICK, FLOOR, CEILING).laser == still);
+        check("A single dark picture does not move the light", c.next(cal, picture(20), t, FLOOR, CEILING).laser == still
+                && c.next(cal, picture(90), t + TICK, FLOOR, CEILING).laser == still);
 
-        hold(c, cal, 40, t, t + 12_000L);
-        before = cal.ratio(c.next(cal, 40, t + 12_080L, FLOOR, CEILING).laser);
+        hold(c, cal, 40, t, t + 16_000L);
+        before = cal.ratio(c.next(cal, picture(40), t + 16_080L, FLOOR, CEILING).laser);
         check("A picture that comes late does not make the step larger",
-                Math.log(cal.ratio(c.next(cal, 100, t + 13_000L, FLOOR, CEILING).laser) / before) < 0.045);
+                Math.log(cal.ratio(c.next(cal, picture(100), t + 17_000L, FLOOR, CEILING).laser) / before) < 0.045);
 
         c.reset();
-        check("After black the next picture has its light at once", c.next(cal, 100, t + 13_080L, FLOOR, CEILING).laser == CEILING);
+        check("After black the next picture has its light at once", c.next(cal, picture(100), t + 17_080L, FLOOR, CEILING).laser == CEILING);
+
+        LightControl lamp = new LightControl();
+        FrameMetrics small = picture(40);
+        small.exactUpToPct = 100;
+        Arrays.setAll(small.missingAbove, code -> small.missingAbove[code] * 0.98 + (code < 255 ? 0.02 : 0.0));
+        before = cal.ratio(hold(lamp, cal, 40, 1000L, 1500L).laser);
+        fastest = 0.0;
+        for (t = 1580L; t < 5000L; t += TICK) {
+            double now = cal.ratio(lamp.next(cal, small, t, FLOOR, CEILING).laser);
+            fastest = Math.max(fastest, Math.log(now / before));
+            before = now;
+        }
+        check("A small lamp in a dark picture brings its light back slowly, at most " + fastest,
+                fastest < 0.013 && before > cal.ratio(FLOOR) * 1.2);
+        LightControl unknown = new LightControl();
+        hold(unknown, cal, 40, 1000L, 1500L);
+        int blind = 0;
+        for (t = 1580L; t < 4500L; t += TICK) blind = unknown.next(cal, null, t, FLOOR, CEILING).laser;
+        check("If nobody knows the picture, the light goes back to full", blind == CEILING);
     }
 
     // Two published units of the same projector: currents of red, green and blue at a level
@@ -189,9 +220,9 @@ final class LightTests {
                     darkest = Math.min(darkest, of[1]);
                 }
             }
-            check("Without a probe grey moves by at most 3 % between two pictures (4 % if the currents come late or never), on"
+            check("Without a probe grey moves by at most 2 % between two pictures (4 % if the currents come late or never), on"
                     + " either unit, even if its lasers start 15 % earlier or later: " + largest,
-                    largest < (late == 0 ? 0.03 : 0.04) && darkest == FLOOR);
+                    largest < (late == 0 ? 0.02 : 0.04) && darkest == FLOOR);
         }
     }
 
@@ -204,7 +235,7 @@ final class LightTests {
         for (int i = 0; i < 8000; i++) {
             if (random.nextInt(25) == 0) upTo = random.nextInt(3) == 0 ? 100 : 20 + random.nextInt(80);
             LaserCalibration cal = LaserCalibration.estimated(CEILING, currents);
-            laser = c.next(cal, upTo, 1000L + i * TICK, Math.max(FLOOR, currents.lowest(CEILING)), CEILING).laser;
+            laser = c.next(cal, picture(upTo), 1000L + i * TICK, Math.max(FLOOR, currents.lowest(CEILING)), CEILING).laser;
             double now = Math.log(shown(unit, laser, thresholds) / cal.ratio(laser));
             largest = Math.max(largest, Math.abs(now - grey));
             grey = now;
@@ -225,9 +256,11 @@ final class LightTests {
         owner.read(270, CEILING, owner(270));
         owner.read(290, CEILING, owner(290));
         check("And on from the lowest level read", owner.lowest(CEILING) == 240);
-        owner.read(5, CEILING, owner(5));
         other.read(300, CEILING, other(300));
-        other.read(25, CEILING, other(25));
+        for (int i = 0; i < 20; i++) {
+            owner.read(5, CEILING, owner(5));
+            other.read(25, CEILING, other(25));
+        }
         check("Down to the lowest level there is", owner.lowest(CEILING) == 3 && other.lowest(CEILING) == 3);
         double worst = 0.0, worstOther = 0.0;
         double[] lumens = { 940, 1328, 1704, 2068, 2419 }, nits = { 46, 55, 64, 73, 82, 90, 100, 109, 115, 124 };
@@ -271,7 +304,7 @@ final class LightTests {
         }
         check("Without a calibration the light is that of the currents and no colour is corrected" + broken, broken.isEmpty());
         LaserCalibration estimated = LaserCalibration.forDimming(cfg, false, sdr, CEILING, currents);
-        LightControl.Light dark = new LightControl().next(estimated, 20, 1000L, FLOOR, CEILING);
+        LightControl.Light dark = new LightControl().next(estimated, picture(20), 1000L, FLOOR, CEILING);
         check("A dark picture dims, and its curves make up for exactly the light that is missing",
                 dark.laser == FLOOR && Math.abs(dark.curve.rgb[1][64] / 4095.0 - 64 / 255.0 * Math.pow(1.0 / estimated.ratio(FLOOR), 1.0 / 2.21)) < 2e-4);
 
@@ -290,14 +323,14 @@ final class LightTests {
         boolean full = true;
         LightControl c = new LightControl();
         for (int i = 0; i < 50; i++) {
-            LightControl.Light l = c.next(null, 20, 1000L + i * TICK, FLOOR, CEILING);
+            LightControl.Light l = c.next(null, picture(20), 1000L + i * TICK, FLOOR, CEILING);
             full &= l.laser == CEILING
                     && Arrays.deepEquals(l.curve.rgb, DynamicLutSolver.gray(DynamicLutSolver.sharedIdentityLut()));
         }
         check("Then the laser stays full and the curves straight", full);
         check("When SDR is back, the light starts at that of the picture",
-                c.next(calibration(), 40, 9000L, FLOOR, CEILING).laser
-                        == new LightControl().next(calibration(), 40, 0L, FLOOR, CEILING).laser);
+                c.next(calibration(), picture(40), 9000L, FLOOR, CEILING).laser
+                        == new LightControl().next(calibration(), picture(40), 0L, FLOOR, CEILING).laser);
     }
 
     /** Whether the laser ever leaves the level of the picture, for one pixel of this code on black. */
