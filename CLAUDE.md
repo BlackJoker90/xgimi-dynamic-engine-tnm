@@ -1,4 +1,4 @@
-# Working on the private Titan Noir build
+# Working on the Titan Noir build
 
 Read `README.md` first: what this is, what differs from upstream, how to build, install and remove it.
 
@@ -8,7 +8,8 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
   Nothing may move in that state.
 - **The projector gets its own settings back.** Every write of native DBLE or HDR tone mapping goes through
   `ProjectorOriginals`. Removal is offered only after every part has been read back.
-- **The repository is private** until the owner says otherwise. The signing key stays outside it, in
+- **The repository is public** since 30 December 2026: no keys, addresses or personal data in files, commits or
+  releases. The signing key stays outside it, in
   `../xgimi-dynamic-engine-tnm-schluessel`. Never print or commit it. Without it, installed copies cannot be updated.
 - **Checks after a change:** the `verify` skill, `.claude/skills/verify/SKILL.md`. `verify.sh all` runs the unit tests,
   the simulated projector and the page at once; `verify.sh tv drive` runs the real app on a virtual TV. Chrome and the TV
