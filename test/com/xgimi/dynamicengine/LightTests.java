@@ -178,6 +178,8 @@ final class LightTests {
     private static final class SlowProjector implements LightWriter.Projector {
         final List<String> log = Collections.synchronizedList(new ArrayList<>());
         volatile boolean takesLaser = true, takesCurves = true, dead;
+        volatile int laserMs = 49;
+        volatile boolean answersDuringCurves;
         volatile long sentNs, curvesNs, laserDoneNs;
 
         @Override
@@ -185,7 +187,8 @@ final class LightTests {
             if (dead) return false;
             onSend.run();
             sentNs = System.nanoTime();
-            sleep(Thread.currentThread().isInterrupted() ? 5 : 49); // interrupted: the curves come after the laser
+            sleep(Thread.currentThread().isInterrupted() ? 5 : laserMs); // interrupted: the curves come after the laser
+            while (answersDuringCurves && curvesNs < sentNs) Thread.onSpinWait();
             laserDoneNs = System.nanoTime();
             log.add("laser " + level);
             return takesLaser;
@@ -224,6 +227,21 @@ final class LightTests {
             check("A level the projector refused gets the old curves back",
                     w.laser() == 300 && Arrays.deepEquals(w.curves(), curves(300))
                             && p.log.get(p.log.size() - 1).equals("curves " + (int) curves(300)[1][128]));
+
+            p.laserMs = 5;
+            p.answersDuringCurves = true;
+            p.log.clear();
+            w.write(curves(50), 50);
+            check("Also when the refusal comes while the new curves are being written",
+                    Arrays.deepEquals(w.curves(), curves(300)) && p.log.size() == 3
+                            && p.log.get(2).equals("curves " + (int) curves(300)[1][128]));
+            p.answersDuringCurves = false;
+            p.log.clear();
+            w.write(curves(50), 50);
+            SlowProjector.sleep(40);
+            check("A refusal before the new curves went out keeps them back",
+                    Arrays.deepEquals(w.curves(), curves(300)) && p.log.size() == 1);
+            p.laserMs = 49;
 
             p.dead = true;
             p.log.clear();

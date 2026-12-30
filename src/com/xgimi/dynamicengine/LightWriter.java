@@ -6,6 +6,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -55,11 +56,13 @@ final class LightWriter {
         }
         char[][] before = curves;
         AtomicReference<Future<?>> sent = new AtomicReference<>();
-        boolean taken = projector.laser(level, () -> sent.set(
-                second.schedule(() -> writeCurves(rgb), CURVES_AFTER_MS, TimeUnit.MILLISECONDS)));
+        AtomicBoolean decided = new AtomicBoolean(); // by whichever is first: the curves going out, or the refusal
+        boolean taken = projector.laser(level, () -> sent.set(second.schedule(() -> {
+            if (decided.compareAndSet(false, true)) writeCurves(rgb);
+        }, CURVES_AFTER_MS, TimeUnit.MILLISECONDS)));
         if (taken) laser = level;
         Future<?> curve = sent.get();
-        if (curve == null || !taken && curve.cancel(false)) return;
+        if (curve == null || !taken && decided.compareAndSet(false, true)) return;
         finish(curve);
         if (!taken && before != null) writeCurves(before); // The old level is still on, so are its curves
     }
