@@ -79,8 +79,13 @@ public final class MainActivity extends Activity {
     private final Runnable uiRefreshTask = new Runnable() {
         @Override
         public void run() {
-            refreshTelemetry();
-            if (refreshes++ % 8 == 0) showHistory();
+            // This screen only shows things. An error in it must never end the app, which holds the light of the projector
+            try {
+                if (refreshes++ % 8 == 0) showHistory();
+                refreshTelemetry();
+            } catch (RuntimeException e) {
+                RunLog.add("start screen: " + RunLog.describe(e));
+            }
             uiHandler.postDelayed(this, 250L);
         }
     };
@@ -450,8 +455,12 @@ public final class MainActivity extends Activity {
         }
         StringBuilder sb = new StringBuilder("Now ").append(Anchor.allowed(this)).append('\n');
         List<RunLog.Line> lines = RunLog.history(), shown = new ArrayList<>();
-        for (RunLog.Line line : lines) {
-            if (shown.isEmpty() && line.text.startsWith("started")) shown.add(line);
+        for (String first : new String[] {"started", "crashed in"}) {
+            for (RunLog.Line line : lines) {
+                if (!line.text.startsWith(first)) continue;
+                shown.add(line);
+                break;
+            }
         }
         for (RunLog.Line line : lines) {
             if (shown.size() < 8 && !shown.contains(line) && !line.text.startsWith("allowed:")) shown.add(line);

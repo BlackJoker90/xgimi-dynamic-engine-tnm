@@ -91,14 +91,22 @@ public final class Updater extends BroadcastReceiver {
         }
     }
 
-    /** Whether Android lets the app install at all, from version 12 on without a question. */
+    /** Whether Android lets the app install at all, from version 12 on without a question. A projector that refuses to say does not. */
     static boolean allowed(Context ctx) {
-        return ctx.getPackageManager().canRequestPackageInstalls();
+        try {
+            return ctx.getPackageManager().canRequestPackageInstalls();
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** The projector's page where the app can be allowed to install, or null. */
     static ComponentName permissionPage(Context ctx) {
-        return Anchor.realPage(ctx, new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName())));
+        try {
+            return Anchor.realPage(ctx, new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName())));
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** Whether a question of Android would get onto the screen. From an app out of sight it is dropped without a word. */
