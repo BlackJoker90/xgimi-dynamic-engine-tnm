@@ -123,6 +123,7 @@ public final class DynamicEngineService extends Service {
         public double p995Pct;
         public double p95PeakRgbPct;
         public double p995PeakRgbPct;
+        public double upToPct;               // Beta only: what the light rule sees of the picture
         public double nearBlackDetailFrac;
         public boolean bypassActive;
         public int[] lumaHist64 = new int[FrameMetrics.HIST_BINS];
@@ -1564,6 +1565,7 @@ public final class DynamicEngineService extends Service {
             snap.p995Pct = captured ? metrics.p995LumaPct : 0.0;
             snap.p95PeakRgbPct = captured ? metrics.p95PeakRgbPct : 0.0;
             snap.p995PeakRgbPct = captured ? metrics.p995PeakRgbPct : 0.0;
+            snap.upToPct = captured ? metrics.exactUpToPct : -1.0;
             snap.nearBlackDetailFrac = captured ? metrics.nearBlackDetailFrac : 0.0;
             snap.bypassActive = bypassNow;
             if (captured) {

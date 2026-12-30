@@ -60,7 +60,7 @@ public final class WebControlServer {
         default String experiment(String body) throws Exception { return "{}"; }
     }
 
-    static final String VERSION = "2.0.0-beta.5";
+    static final String VERSION = "2.0.0-beta.7";
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -983,6 +983,7 @@ public final class WebControlServer {
         sb.append(",\"gain\":").append(String.format(Locale.US, "%.2f", t.linearGain));
         sb.append(",\"codeScale\":").append(String.format(Locale.US, "%.3f", t.codeScale));
         sb.append(",\"sdrLutMode\":").append(t.sdrLutMode);
+        sb.append(",\"upTo\":").append(String.format(Locale.US, "%.2f", t.upToPct));
         sb.append(",\"knee\":").append(t.highlightKneePct);
         sb.append(",\"kneeMode\":").append(t.kneeMode);
         sb.append(",\"manualKnee\":").append(t.manualKneeInputPct);
