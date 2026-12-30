@@ -588,7 +588,7 @@ public final class DynamicEngineUnitTests {
         SignalState lost = new SignalState(true);
         boolean hdr = true;
         for (int i = 0; i < 10; i++) hdr = lost.update(SignalState.UNKNOWN);
-        check("Persistent read failure falls back to SDR", !hdr);
+        check("HDR stays HDR while the signal cannot be read", hdr);
 
     }
 

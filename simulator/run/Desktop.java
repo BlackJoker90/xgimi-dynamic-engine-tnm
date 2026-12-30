@@ -30,7 +30,7 @@ public final class Desktop {
     Thread limit=new Thread(()->{ try{Thread.sleep(60000);}catch(InterruptedException e){return;} System.out.println("FAIL  not finished after 60 s, is port "+PORT+" free?"); Runtime.getRuntime().halt(1); }); limit.setDaemon(true); limit.start();
     FakeProjectorHal.dble.put("3S",1); FakeProjectorHal.dble.put("5S",1); FakeProjectorHal.tone.put("3S",1); Scenes.name="cellar"; prefs().edit().putString("laser_calibration",CAL).commit();
     start(); Thread.sleep(300);
-    switch(a.length>1?a[1]:"A"){case "B":partB();return;case "C":partC();return;case "D":partD();return;case "E":partE();return;case "F":partF();return;case "G":partG();return;}
+    switch(a.length>1?a[1]:"A"){case "B":partB();return;case "C":partC();return;case "D":partD();return;case "E":partE();return;case "F":partF();return;case "G":partG();return;case "H":partH();return;}
     ok("fresh start: engine off, projector and picture untouched",!t().serviceRunning&&writes()==0&&Scenes.opened==0);
     http("POST","/api/dynamics","{\"on\":false}"); Thread.sleep(300); ok("switching off with the engine off does nothing",writes()==0&&!svcEnabled());
     long ms=sw(true); ok("on: confirmed after "+ms+" ms",ms>=0);
@@ -126,6 +126,15 @@ public final class Desktop {
     Scenes.name="title"; until(1500,()->FakeProjectorHal.gate); ok("a small bright title after black has its full light at once: "+FakeProjectorHal.laser,FakeProjectorHal.laser>=270);
     for(int i=95;i>0;i-=5)Scenes.cache.put("dim"+i,Scenes.draw("dim"+i)); Scenes.name="dim95"; until(4000,()->FakeProjectorHal.laser==300&&curvesFitTheLaser()); for(int i=90;i>0;i-=5){Scenes.name="dim"+i; Thread.sleep(80);} int start=FakeProjectorHal.laser,wrong=0,longest=0; Scenes.name="black";
     for(long t0=System.nanoTime();FakeProjectorHal.gate&&System.nanoTime()-t0<4e9;){long a=System.nanoTime(); Thread.sleep(1); wrong=curvesFitTheLaser()?0:wrong+(int)((System.nanoTime()-a)/1000); longest=Math.max(longest,wrong);} ok("faded to black from "+start+": the light sinks with its own curves, apart for "+longest/1000+" ms",start>100&&!FakeProjectorHal.gate&&longest<200_000);
+    finish(); }
+  /** Switching over while the projector refuses, and a projector whose services start again by themselves. */
+  static void partH() throws Exception { http("POST","/api/config","{\"laserCalibration\":\""+CAL.replace("\n","\\n")+"\"}"); sw(true); Scenes.name="cellar"; until(4000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser());
+    FakeProjectorHal.noLut=true; http("POST","/api/dynamics","{\"on\":false}"); until(2000,()->t().mode==EngineMode.REFERENCE); Thread.sleep(200); int apart=0; for(int i=0;i<200;i++){Thread.sleep(3); if(!curvesFitTheLaser())apart++;} ok("switched off while the curves are refused: the old light stays whole",apart==0&&!t().outputWritten);
+    FakeProjectorHal.noLut=false; ok("and full laser follows once they are taken",until(2000,()->t().outputWritten)&&FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()); sw(true); until(4000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser());
+    FakeProjectorHal.life++; FakeProjectorHal.gate=false; ok("services came back with the laser off: it goes on",until(2500,()->FakeProjectorHal.gate&&t().outputWritten));
+    Scenes.name="black"; until(4000,()->!FakeProjectorHal.gate); FakeProjectorHal.life++; FakeProjectorHal.gate=true; ok("services came back with the laser on during black: it goes off again",until(2500,()->!FakeProjectorHal.gate&&t().outputWritten));
+    Scenes.name="cellar"; until(4000,()->FakeProjectorHal.gate); FakeProjectorHal.hdrType=1; until(3000,()->t().isHdr); FakeProjectorHal.tvDead=true; Thread.sleep(4500); ok("HDR that cannot be read any more keeps full laser and straight curves",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()); FakeProjectorHal.tvDead=false; FakeProjectorHal.hdrType=0; ok("and SDR dims again",until(5000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser()));
+    FakeProjectorHal.noLut=true; destroy(); ok("ended while the curves are refused: remembered for the next start",prefs().getBoolean("hw_dirty_session",false)); FakeProjectorHal.noLut=false; service(); until(4000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser()); destroy(); ok("then everything is given back",!prefs().getBoolean("hw_dirty_session",true)&&FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.gate);
     finish(); }
   static void finish(){ System.out.println(pass+" ok, "+fail+" failed"); Runtime.getRuntime().halt(fail>0?1:0); }
   static boolean svcEnabled(){return prefs().getBoolean("enabled",false);}

@@ -79,7 +79,6 @@ public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
     private static final int DM_TX_GET_USER_LUMENS = 117;
     private static final int DM_TX_SET_DYNAMIC_BLACK_TYPE = 172;
     private static final int DM_TX_GET_DYNAMIC_BLACK_TYPE = 174;
-    private static final int DM_TX_GET_DYNAMIC_BLACK_LEVEL = 175;
 
     // IGmTvManager TX codes
     private static final int TV_TX_GET_PICTURE_MODE = 34;
@@ -207,7 +206,6 @@ public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
     public boolean isLutReady() { return mtkDispBinder != null && mtkDispBinder.isBinderAlive(); }
     public int getMaxLaser() { return maxLaser; }
     public int getRawDlpLumensMode() { return rawDlpLumensMode; }
-    public int getCachedLumensMode() { return cachedLumensMode; }
     public String getLastError() { return lastError; }
 
     // --- Laser control (RAM-only TX 116/117 + TX 27/28) ---
@@ -409,11 +407,6 @@ public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
     /** Returns 0=OFF, 1=ON, 2=INSTANT_OFF, 3=PAUSE, or -1 if unavailable. */
     public int getDynamicBlackType() {
         return dmReadInt(DM_TX_GET_DYNAMIC_BLACK_TYPE);
-    }
-
-    /** Returns native DBLE strength level (1=Low, 2=Mid, 3=High), or -1 if unavailable. */
-    public int getDynamicBlackLevel() {
-        return dmReadInt(DM_TX_GET_DYNAMIC_BLACK_LEVEL);
     }
 
     /** Sets native DBLE type (0=OFF disables hardware & clears active mode's DB flag, no toast). */
@@ -625,11 +618,6 @@ public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
         }
     }
 
-    /** Pure 100% RAM-only identity LUT restore (never writes TV NVRAM settings). */
-    public boolean restoreIdentityLutOnly() {
-        return setGammaLut256(DynamicLutSolver.buildIdentityLut());
-    }
-
     /**
      * Restores RAM identity LUT and, only if the active signal format still matches
      * the mode where origGammaLevel was sampled, re-triggers the current mode's own
@@ -644,10 +632,6 @@ public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
             }
         }
         return ok;
-    }
-
-    public boolean restoreIdentityLutAndGamma(int origGammaLevel) {
-        return restoreIdentityLutOnly();
     }
 
     // --- Generic helpers ---

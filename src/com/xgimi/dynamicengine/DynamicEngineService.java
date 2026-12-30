@@ -1083,7 +1083,10 @@ public final class DynamicEngineService extends Service {
                 lastReconnectMs = nowMs;
                 boolean outputLost = !bridge.isDisplayReady() || !bridge.isLutReady();
                 bridge.connect();
-                if (outputLost) output.runExclusive(writer::forget); // Restarted without our laser and LUT
+                if (outputLost) {
+                    gate = Gate.UNKNOWN; // Restarted without our laser and LUT, and perhaps with the laser off
+                    output.runExclusive(writer::forget);
+                }
             }
 
             // Results of the status thread (~500 ms, faster while a signal switch is being confirmed)
@@ -1094,16 +1097,17 @@ public final class DynamicEngineService extends Service {
                 if (nowHdr != prevHdr) {
                     // Signal mode changed (SDR <-> HDR10): pure RAM-only identity LUT reset (never touch NVRAM gamma)
                     blackPicture.reset();
+                    final boolean stock = prevBypass; // Not before it was handed over
                     output.runExclusive(() -> {
                         lightControl.reset();
-                        if (bypassNow) {
+                        if (stock) {
                             if (bridge.isDisplayReady()) {
                                 originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_ON);
                             }
                             if (bridge.isTvReady()) {
                                 originals.setTone(bridge, true);
                             }
-                        } else {
+                        } else if (!bypassNow) {
                             writer.write(DynamicLutSolver.gray(DynamicLutSolver.sharedIdentityLut()), baselineCeilingLaser);
                             if (gate != Gate.OPEN) openGate();
                             boolean wantDtm = cfg.hdr10UseNativeDtm;
@@ -1258,14 +1262,10 @@ public final class DynamicEngineService extends Service {
             final char[] idLutRef = DynamicLutSolver.sharedIdentityLut();
             final char[][] idRgb = DynamicLutSolver.gray(idLutRef);
 
-            // Entering or leaving a held laser starts from scratch
             if (mode.holdsLaser() != prevHolding) {
                 prevHolding = mode.holdsLaser();
                 blackPicture.reset();
-                output.runExclusive(() -> {
-                    lightControl.reset();
-                    writer.forget();
-                });
+                lightControl.reset();
             }
 
             final LaserCalibration calibration = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
@@ -1356,15 +1356,18 @@ public final class DynamicEngineService extends Service {
                 outRatio = 1.0;
             } else if (light != null) {
                 boolean black = laserMayGoOff && captured && metrics.maxRgb <= BlackPicture.BLACK;
-                int level = blackPicture.next(black, Math.min(outLaser, light.laser), HW_MIN_LASER, nowMs);
+                // Never below the lowest measurement: until the laser is off, a picture may come back at any moment
+                int lowest = calibration == null ? light.laser : calibration.floorLaser();
+                int level = blackPicture.next(black, Math.min(outLaser, light.laser), lowest, nowMs);
                 if (level == BlackPicture.PICTURE_DECIDES) {
                     outLaser = light.laser;
                     outLut = light.curve.lut;
                     show(output, light.curve.rgb, light.laser);
                 } else if (level > 0) {
+                    char[][] rgb = calibration == null ? idRgb : calibration.compensation(level).rgb;
                     outLaser = level;
-                    // With its own curves: until the laser is off, a picture may come back at any moment
-                    show(output, calibration == null ? idRgb : calibration.compensation(level).rgb, level);
+                    outLut = rgb[1];
+                    show(output, rgb, level);
                 } else {
                     if (gate != Gate.CLOSED) {
                         output.runExclusive(() ->
@@ -1391,7 +1394,7 @@ public final class DynamicEngineService extends Service {
             snap.halLutReady = bridge.isLutReady();
             snap.outputWritten = bypassNow ? prevBypass : snap.halDisplayReady && snap.halLutReady && gate == (blackPicture.isOff() ? Gate.CLOSED : Gate.OPEN)
                     && !(needsDbleOff(mode, cfg) && isNativeDbleActive(nativeDbleType))
-                    && (hold == null ? writer.isComplete() : writer.holds(heldRgb, outLaser));
+                    && (hold == null ? blackPicture.isOff() || writer.isComplete() : writer.holds(heldRgb, outLaser));
             snap.vssOpen = (vssCapture != null && vssCapture.isOpen());
             snap.vssBackend = (vssCapture != null) ? vssCapture.getBackendLabel() : "none";
             snap.lastError = (vssCapture != null && !snap.vssOpen)
@@ -1600,16 +1603,14 @@ public final class DynamicEngineService extends Service {
                 boolean written = bridge.setLaserLevel(ceiling);
                 int now = written ? bridge.getLaserLevel() : -1;
                 boolean back = written && (now < 0 || now >= ceiling * 0.7); // Reads back about 1.15x the level
-                if (back) {
-                    lastEngineLaser = ceiling;
-                    configStore.markHardwareSessionClean();
-                }
+                if (back) lastEngineLaser = ceiling;
                 report.add("laser", back ? RestoreReport.State.OK : RestoreReport.State.FAILED, "" + ceiling);
             } else {
                 report.add("laser", RestoreReport.State.UNCHANGED, "");
             }
             boolean lutBack = bridge.restoreIdentityLutAndGamma(baselineGammaLevel, baselineGammaWasHdr);
             report.add("lut", lutBack ? RestoreReport.State.OK : RestoreReport.State.FAILED, "");
+            if (report.complete()) configStore.markHardwareSessionClean(); // Else the next start tries again
         } catch (Throwable t) {
             Log.w(TAG, "restoreHardwareBaseline err: " + t.getMessage());
             report.add("engine", RestoreReport.State.FAILED, "" + t.getMessage());
