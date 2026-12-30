@@ -213,10 +213,7 @@ public final class OverlayController {
                     } else {
                         StringBuilder flags = new StringBuilder();
                         if (snap.mode == EngineMode.REFERENCE) flags.append(" [A/B: OFF]");
-                        if (snap.staticUiHold) flags.append(" [HOLD]");
-                        if (snap.varianceAntiPumpFactor > 0.35) flags.append(" [AP]");
                         if (snap.fastCutActive) flags.append(" [CUT]");
-                        if (snap.dissolveActive) flags.append(" [DIS]");
                         if (snap.nativeDbleType == XgimiHardwareBridge.DBLE_TYPE_ON) flags.append(" [DBLE ON]");
                         String toeStr = snap.lowEndLutLiftPct != 0
                                 ? (" Toe " + ConfigStore.lowEndLutLabel(snap.lowEndLutLiftPct)) : "";
@@ -247,15 +244,13 @@ public final class OverlayController {
                                 snap.ceilingLaser, dbleLbl, dtmLbl));
                     } else {
                         panelTele.setText(String.format(Locale.US,
-                                "%s  APL=%.1f%%  P99.5=%.0f%%  PkRGB=%.0f%%  Max=%d\nLaser=%d/%d  LUT=%.2fx  Toe=%s  FFTB=%s%s%s%s",
+                                "%s  APL=%.1f%%  P99.5=%.0f%%  PkRGB=%.0f%%  Max=%d\nLaser=%d/%d  LUT=%.2fx  Toe=%s  FFTB=%s%s",
                                 XgimiHardwareBridge.hdrTypeLabel(snap.hdrType, snap.isHdr),
                                 snap.linearAplPct, snap.p995Pct, snap.p995PeakRgbPct, snap.maxRgb,
                                 snap.appliedLaser, snap.ceilingLaser, snap.linearGain,
                                 ConfigStore.lowEndLutLabel(snap.lowEndLutLiftPct),
                                 snap.fftbState,
-                                snap.staticUiHold ? " [HOLD]" : "",
-                                snap.fastCutActive ? " [CUT]" : "",
-                                snap.dissolveActive ? " [DIS]" : ""));
+                                snap.fastCutActive ? " [CUT]" : ""));
                     }
                 } else {
                     panelTele.setText("Engine OFF — press [Engine: ON/OFF] to activate");

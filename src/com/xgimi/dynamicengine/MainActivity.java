@@ -603,15 +603,8 @@ public final class MainActivity extends Activity {
                 : "--";
         String errLine = (s.lastError != null && !s.lastError.isEmpty())
                 ? ("\nNote:         " + s.lastError) : "";
-        String scatterLine = settings.opticalScatterGuardEnabled
-                ? String.format(Locale.US, "ANSI Scatter: %.4f nits (%s)\n",
-                        s.intraSceneScatterNits, ConfigStore.irisModeLabel(settings.irisMode))
-                : "";
         String flagsStr = (s.bypassActive ? " [STOCK A/B]" : "")
-                + (s.staticUiHold ? " [STATIC HOLD]" : "")
-                + (s.varianceAntiPumpFactor > 0.35 ? String.format(Locale.US, " [ANTI-PUMP %.0f%%]", s.varianceAntiPumpFactor * 100.0) : "")
-                + (s.fastCutActive ? " [CUT]" : "")
-                + (s.dissolveActive ? " [DIS]" : "");
+                + (s.fastCutActive ? " [CUT]" : "");
         String dtmStr = !s.isHdr ? "SDR" : (s.hdrDyTone == 1 ? "ON" : (s.hdrDyTone == 0 ? "OFF" : "--"));
         String laserLine = s.bypassActive
                 ? String.format(Locale.US, "Native DBLE (Base %d / %d — live FPGA unexposed)",
@@ -646,7 +639,6 @@ public final class MainActivity extends Activity {
                 lutLine,
                 s.lutSamples[0], s.lutSamples[1], s.lutSamples[2], s.lutSamples[3],
                 s.fftbState, s.laserBlanked ? "YES" : "NO",
-                scatterLine,
                 s.loopLatencyMs,
                 errLine));
     }

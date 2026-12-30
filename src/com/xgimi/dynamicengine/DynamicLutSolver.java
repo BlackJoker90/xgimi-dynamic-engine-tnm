@@ -138,7 +138,7 @@ public final class DynamicLutSolver {
      * Gain by codeScale in code values, linear up to the knee, then a rational C1-continuous shoulder
      * mapping [knee, codeScale] -> [knee, 1.0]: y(knee)=knee, slope 1 at the knee, y(codeScale)=1.
      */
-    private static double shoulder(double u, double knee, double codeScale) {
+    static double shoulder(double u, double knee, double codeScale) {
         if (codeScale <= 1.0005 || u <= knee) return clamp(u, 0.0, 1.0);
         double spanIn = codeScale - knee;
         double spanOut = 1.0 - knee;

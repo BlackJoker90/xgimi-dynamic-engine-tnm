@@ -1,0 +1,86 @@
+package com.xgimi.dynamicengine;
+
+import java.util.Arrays;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Writes a laser level with its curves and remembers what the projector holds.
+ * The two go through separate services, and a level takes effect somewhere inside its call of about 49 ms. The curves
+ * are therefore sent from a second thread while that call runs, so that both change at the same moment. One after the
+ * other, grey would flash or dip by the whole step for up to 57 ms.
+ */
+final class LightWriter {
+    /** From the start of the laser call to the start of the curve call: the middle of the call until it is measured. */
+    static final long CURVES_AFTER_MS = 17L;
+
+    interface Projector {
+        /** Runs onSend right before the call goes out. False if the projector did not take the level. */
+        boolean laser(int level, Runnable onSend);
+        boolean curves(char[][] rgb);
+    }
+
+    private final Projector projector;
+    private final ScheduledExecutorService second =
+            Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "DynEngineCurves"));
+    private volatile int laser = -1;
+    private volatile char[][] curves;
+
+    LightWriter(Projector projector) { this.projector = projector; }
+
+    /** The level on the projector, -1 while unknown. */
+    int laser() { return laser; }
+
+    /** The curves on the projector, R, G and B, null while unknown. */
+    char[][] curves() { return curves; }
+
+    /** Has the next light written in full, because the projector may no longer hold the last one. */
+    void forget() {
+        laser = -1;
+        curves = null;
+    }
+
+    void forgetLaser() { laser = -1; }
+
+    void close() { second.shutdown(); }
+
+    void write(char[][] rgb, int level) {
+        if (level == laser) {
+            writeCurves(rgb);
+            return;
+        }
+        char[][] before = curves;
+        AtomicReference<Future<?>> sent = new AtomicReference<>();
+        boolean taken = projector.laser(level, () -> sent.set(
+                second.schedule(() -> writeCurves(rgb), CURVES_AFTER_MS, TimeUnit.MILLISECONDS)));
+        if (taken) laser = level;
+        Future<?> curve = sent.get();
+        if (curve == null || !taken && curve.cancel(false)) return;
+        finish(curve);
+        if (!taken && before != null) writeCurves(before); // The old level is still on, so are its curves
+    }
+
+    /** Also when interrupted: whoever restores the projector next must be the last to write. */
+    private static void finish(Future<?> curve) {
+        boolean interrupted = false;
+        while (true) {
+            try {
+                curve.get();
+                break;
+            } catch (InterruptedException e) {
+                interrupted = true;
+            } catch (ExecutionException e) {
+                throw new IllegalStateException(e.getCause());
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+    }
+
+    private void writeCurves(char[][] rgb) {
+        if (!Arrays.deepEquals(curves, rgb) && projector.curves(rgb)) curves = rgb;
+    }
+}

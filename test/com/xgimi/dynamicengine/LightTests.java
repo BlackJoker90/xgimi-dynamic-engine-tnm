@@ -1,0 +1,256 @@
+package com.xgimi.dynamicengine;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/** How much light a picture gets, when black switches it off, and that laser and curves arrive together. */
+final class LightTests {
+    private static final int CEILING = 300;
+    private static final int FLOOR = 25;
+    private static final long TICK = 80L; // one picture
+
+    static void run() {
+        lightFitsThePicture();
+        newSceneSetsTheLightAtOnce();
+        lightHoldsWithinAScene();
+        withoutCalibrationNothingMoves();
+        onlyBlackSwitchesOff();
+        blackGoesOutAndComesBack();
+        laserAndCurvesTogether();
+    }
+
+    private static void check(String name, boolean ok) { DynamicEngineUnitTests.check(name, ok); }
+
+    private static LaserCalibration calibration() {
+        return LaserCalibration.parse(DynamicEngineUnitTests.calibrationText(
+                2.4, DynamicEngineUnitTests.CAL_LEVELS, DynamicEngineUnitTests.CAL_LIGHT));
+    }
+
+    private static FrameMetrics picture(double peakPct) {
+        FrameMetrics m = new FrameMetrics();
+        m.valid = true;
+        m.p995PeakRgbPct = peakPct;
+        return m;
+    }
+
+    private static FrameMetrics newScene(double peakPct) {
+        FrameMetrics m = picture(peakPct);
+        m.cutCombinedScore = 0.6;
+        m.cutAdaptiveRatio = 9.0;
+        return m;
+    }
+
+    /** Shows the same picture for a while and returns the last light. */
+    private static LightControl.Light hold(LightControl c, FrameMetrics m, long from, long to) {
+        LightControl.Light l = null;
+        for (long t = from; t <= to; t += TICK) l = c.next(calibration(), m, t, FLOOR, CEILING);
+        return l;
+    }
+
+    private static void lightFitsThePicture() {
+        LaserCalibration cal = calibration();
+        boolean lowest = true, exact = true;
+        for (double peak = 40; peak <= 100; peak += 5) {
+            LightControl.Light l = new LightControl().next(cal, picture(peak), 1000L, FLOOR, CEILING);
+            double need = Math.min(1.0, Math.pow(peak / 100.0 / 0.90, 2.4));
+            lowest &= cal.ratio(l.laser) >= need - 1e-9 && (l.laser == FLOOR || cal.ratio(l.laser - 1) < need);
+            exact &= Arrays.deepEquals(l.curve.rgb, cal.compensation(l.laser).rgb);
+        }
+        check("The first picture gets the lowest laser level that keeps its peak below the knee", lowest);
+        check("Every level comes with its own curves", exact);
+        check("A full-range peak gets the whole laser",
+                new LightControl().next(cal, picture(100), 1000L, FLOOR, CEILING).laser == CEILING);
+        check("A black picture never goes below the lowest measurement",
+                new LightControl().next(cal, picture(0), 1000L, 3, CEILING).laser == 25);
+        check("A black picture stops at a higher floor of the owner",
+                new LightControl().next(cal, picture(0), 1000L, 60, CEILING).laser == 60);
+    }
+
+    private static void newSceneSetsTheLightAtOnce() {
+        LaserCalibration cal = calibration();
+        LightControl c = new LightControl();
+        int dark = hold(c, picture(40), 1000L, 3000L).laser;
+        check("A brighter scene has its light with its first picture",
+                c.next(cal, newScene(100), 3080L, FLOOR, CEILING).laser == CEILING);
+        hold(c, picture(100), 3160L, 6000L);
+        int first = c.next(cal, newScene(40), 6080L, FLOOR, CEILING).laser;
+        int second = c.next(cal, picture(40), 6160L, FLOOR, CEILING).laser;
+        check("A darker scene has its light with its second picture", first == CEILING && second == dark);
+
+        c = new LightControl();
+        int bright = hold(c, picture(90), 1000L, 3000L).laser;
+        c.next(cal, newScene(40), 3080L, FLOOR, CEILING);
+        check("A single dark picture does not flicker",
+                c.next(cal, newScene(90), 3160L, FLOOR, CEILING).laser == bright);
+    }
+
+    private static void lightHoldsWithinAScene() {
+        LaserCalibration cal = calibration();
+        LightControl c = new LightControl();
+        int start = hold(c, picture(60), 1000L, 3000L).laser;
+        check("A flash of one picture does not move the light",
+                c.next(cal, picture(100), 3080L, FLOOR, CEILING).laser == start
+                        && c.next(cal, picture(60), 3160L, FLOOR, CEILING).laser == start);
+        c.next(cal, picture(80), 3240L, FLOOR, CEILING);
+        int up = c.next(cal, picture(80), 3320L, FLOOR, CEILING).laser;
+        check("Two brighter pictures raise the light to what they need",
+                up > start && cal.ratio(up) >= Math.pow(0.80 / 0.90, 2.4) - 1e-9);
+
+        boolean still = true;
+        long t = 3400L;
+        for (int i = 0; i < 200; i++, t += TICK) {
+            double peak = 78 + 2 * Math.sin(i / 3.0); // a little life in the picture
+            still &= c.next(cal, picture(peak), t, FLOOR, CEILING).laser == up;
+        }
+        check("Small changes within a scene do not move the light at all", still);
+
+        boolean early = false;
+        double fastest = 0.0, before = cal.ratio(up);
+        long from = t;
+        for (; t < from + 6000L; t += TICK) {
+            int laser = c.next(cal, picture(55), t, FLOOR, CEILING).laser;
+            if (t < from + 1400L && laser != up) early = true;
+            fastest = Math.max(fastest, Math.log(before / cal.ratio(laser)) * 1000.0 / TICK);
+            before = cal.ratio(laser);
+        }
+        check("Within a scene the light sinks late and slowly, got " + fastest, !early && fastest < 0.35);
+        check("A still picture reaches its own light in the end",
+                hold(c, picture(55), t, t + 20_000L).laser
+                        == new LightControl().next(cal, picture(55), 0L, FLOOR, CEILING).laser);
+    }
+
+    private static void withoutCalibrationNothingMoves() {
+        boolean full = true;
+        LightControl c = new LightControl();
+        for (int i = 0; i < 50; i++) {
+            LightControl.Light l = c.next(null, i % 7 == 0 ? newScene(20) : picture(20), 1000L + i * TICK, FLOOR, CEILING);
+            full &= l.laser == CEILING
+                    && Arrays.deepEquals(l.curve.rgb, DynamicLutSolver.gray(DynamicLutSolver.sharedIdentityLut()));
+        }
+        check("Without a calibration the laser stays full and the curves straight", full);
+        check("Losing the calibration and getting it back starts at the light of the picture",
+                c.next(calibration(), picture(40), 9000L, FLOOR, CEILING).laser
+                        == new LightControl().next(calibration(), picture(40), 0L, FLOOR, CEILING).laser);
+    }
+
+    private static boolean goesOff(int code, int x, int y) {
+        byte[] buf = new byte[1920 * 1080 * 4];
+        for (int i = 0; i < 3; i++) buf[(y * 1920 + x) * 4 + i] = (byte) code;
+        VssLumaCapture capture = new VssLumaCapture();
+        FrameMetrics m = new FrameMetrics();
+        BlackPicture black = new BlackPicture();
+        for (long t = 0; t < 4000L; t += TICK) {
+            capture.analyzeFrameForTest(buf, m, true, 14, true, BlackPicture.BLACK, 0, BlackPicture.BLACK, 0, false, 170);
+            black.next(m.maxRgb <= BlackPicture.BLACK, 25, 3, t);
+        }
+        return black.isOff();
+    }
+
+    private static void onlyBlackSwitchesOff() {
+        check("Code 4 counts as black", goesOff(BlackPicture.BLACK, 700, 500));
+        check("One single pixel above it keeps the laser on, in the picture and in the subtitle band",
+                !goesOff(BlackPicture.BLACK + 1, 701, 501) && !goesOff(BlackPicture.BLACK + 1, 960, 1060));
+    }
+
+    private static void blackGoesOutAndComesBack() {
+        BlackPicture b = new BlackPicture();
+        check("One black picture changes nothing",
+                b.next(true, 200, 3, 0L) == BlackPicture.PICTURE_DECIDES
+                        && b.next(false, 200, 3, 80L) == BlackPicture.PICTURE_DECIDES && !b.isActive());
+        int before = 200;
+        boolean sinks = true;
+        long t = 160L;
+        b.next(true, 200, 3, t);
+        for (t += TICK; !b.isOff() && t < 5000L; t += TICK) {
+            int level = b.next(true, before, 3, t);
+            sinks &= level <= before && (level * 1.6 > before || b.isOff());
+            before = level;
+        }
+        check("Lasting black sinks in small steps and is off after a second",
+                sinks && b.isOff() && before == 0 && t < 1500L);
+        check("The first picture with anything in it ends it at once",
+                b.next(false, 3, 3, t) == BlackPicture.PICTURE_DECIDES && !b.isOff() && !b.isActive());
+    }
+
+    /** A projector that takes 49 ms for a level and 8 ms for curves, like the real one. */
+    private static final class SlowProjector implements LightWriter.Projector {
+        final List<String> log = Collections.synchronizedList(new ArrayList<>());
+        volatile boolean takesLaser = true, takesCurves = true, dead;
+        volatile long sentNs, curvesNs, laserDoneNs;
+
+        @Override
+        public boolean laser(int level, Runnable onSend) {
+            if (dead) return false;
+            onSend.run();
+            sentNs = System.nanoTime();
+            sleep(Thread.currentThread().isInterrupted() ? 5 : 49); // interrupted: the curves come after the laser
+            laserDoneNs = System.nanoTime();
+            log.add("laser " + level);
+            return takesLaser;
+        }
+
+        @Override
+        public boolean curves(char[][] rgb) {
+            curvesNs = System.nanoTime();
+            sleep(8);
+            log.add("curves " + (int) rgb[1][128]);
+            return takesCurves;
+        }
+
+        /** Like a Binder call, it does not notice an interrupt. */
+        private static void sleep(long ms) {
+            for (long end = System.nanoTime() + ms * 1_000_000L; System.nanoTime() < end; ) Thread.onSpinWait();
+        }
+    }
+
+    private static char[][] curves(int laser) { return calibration().compensation(laser).rgb; }
+
+    private static void laserAndCurvesTogether() {
+        SlowProjector p = new SlowProjector();
+        LightWriter w = new LightWriter(p);
+        try {
+            w.write(curves(300), 300);
+            check("Curves are written while the laser call runs", p.curvesNs > p.sentNs && p.curvesNs < p.laserDoneNs
+                    && w.laser() == 300 && Arrays.deepEquals(w.curves(), curves(300)));
+
+            p.log.clear();
+            w.write(curves(300), 300);
+            check("Nothing is written twice", p.log.isEmpty());
+
+            p.takesLaser = false;
+            w.write(curves(50), 50);
+            check("A level the projector refused gets the old curves back",
+                    w.laser() == 300 && Arrays.deepEquals(w.curves(), curves(300))
+                            && p.log.get(p.log.size() - 1).equals("curves " + (int) curves(300)[1][128]));
+
+            p.dead = true;
+            p.log.clear();
+            w.write(curves(50), 50);
+            check("Without a laser service the curves stay as they are", w.laser() == 300 && p.log.isEmpty());
+
+            p.dead = false;
+            p.takesLaser = true;
+            p.takesCurves = false;
+            w.write(curves(50), 50);
+            p.takesCurves = true;
+            w.write(curves(50), 50);
+            check("Refused curves are written again with the next picture",
+                    w.laser() == 50 && Arrays.deepEquals(w.curves(), curves(50)));
+
+            p.log.clear();
+            Thread.currentThread().interrupt();
+            w.write(curves(200), 200);
+            check("An interrupted write still ends with its curves in place",
+                    Thread.interrupted() && p.log.contains("curves " + (int) curves(200)[1][128]));
+
+            w.forget();
+            p.log.clear();
+            w.write(curves(50), 50);
+            check("After forgetting, laser and curves are both written", p.log.size() == 2);
+        } finally {
+            w.close();
+        }
+    }
+}

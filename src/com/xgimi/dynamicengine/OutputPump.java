@@ -2,45 +2,33 @@ package com.xgimi.dynamicengine;
 
 /**
  * Owns all laser + LUT writes on a separate thread so slow hardware writes never delay frame capture.
- * Only the newest frame is written. Between frames it asks the interpolator for in-between steps.
+ * Only the newest frame is written.
  * Pure Java so ordering can be unit tested.
  */
 final class OutputPump {
-    static final long MIN_STEP_GAP_MS = 20L;
-
     static final class Frame {
         final char[][] lut; // R, G, B
         final int laser;
-        final ConfigStore.Settings cfg;
-        final boolean interpolate;
 
-        Frame(char[][] lut, int laser, ConfigStore.Settings cfg, boolean interpolate) {
+        Frame(char[][] lut, int laser) {
             this.lut = lut;
             this.laser = laser;
-            this.cfg = cfg;
-            this.interpolate = interpolate;
         }
     }
 
     interface Sink { void write(Frame f); }
 
-    /** Returns the next in-between frame, or null once nothing is left to do until a new frame arrives. */
-    interface Interpolator { Frame next(Frame last); }
-
     private final Sink sink;
-    private final Interpolator interpolator;
     private final Object state = new Object();
     private final Object io = new Object();
     private final Thread thread;
     private Frame pending;
-    private Frame last;
     private long generation;
     private volatile boolean closed;
     private volatile Throwable error;
 
-    OutputPump(Sink sink, Interpolator interpolator) {
+    OutputPump(Sink sink) {
         this.sink = sink;
-        this.interpolator = interpolator;
         this.thread = new Thread(this::run, "DynEngineOutput");
     }
 
@@ -59,7 +47,6 @@ final class OutputPump {
         synchronized (state) {
             generation++;
             pending = null;
-            last = null;
         }
         synchronized (io) {
             if (!closed) action.run();
@@ -83,25 +70,13 @@ final class OutputPump {
         try {
             while (!closed) {
                 Frame f;
-                Frame base = null;
                 long gen;
                 synchronized (state) {
-                    while (!closed && pending == null && (last == null || !last.interpolate)) state.wait();
-                    if (!closed && pending == null) state.wait(MIN_STEP_GAP_MS);
+                    while (!closed && pending == null) state.wait();
                     if (closed) return;
                     gen = generation;
                     f = pending;
                     pending = null;
-                    if (f != null) last = f;
-                    else base = last;
-                }
-                if (f == null) {
-                    if (base == null || !base.interpolate) continue;
-                    f = interpolator.next(base);
-                    if (f == null) {
-                        synchronized (state) { if (last == base) last = null; }
-                        continue;
-                    }
                 }
                 synchronized (io) {
                     boolean current;

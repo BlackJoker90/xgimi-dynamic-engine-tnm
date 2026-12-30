@@ -925,7 +925,6 @@ public final class WebControlServer {
         sb.append(",\"ceil\":").append(t.ceilingLaser);
         sb.append(",\"laser\":").append(t.appliedLaser);
         sb.append(",\"optRatio\":").append(String.format(Locale.US, "%.3f", t.targetOpticalRatio));
-        sb.append(",\"scatterNits\":").append(String.format(Locale.US, "%.4f", t.intraSceneScatterNits));
         sb.append(",\"hwRgb\":");
         appendIntArray(sb, t.hwCurrentRgb, 3);
         sb.append(",\"lutComp\":").append(t.lutCompActive);
@@ -949,11 +948,8 @@ public final class WebControlServer {
         sb.append(",\"p95Peak\":").append(String.format(Locale.US, "%.1f", t.p95PeakRgbPct));
         sb.append(",\"p995Peak\":").append(String.format(Locale.US, "%.1f", t.p995PeakRgbPct));
         sb.append(",\"nbFrac\":").append(String.format(Locale.US, "%.3f", t.nearBlackDetailFrac));
-        sb.append(",\"antiPump\":").append(String.format(Locale.US, "%.2f", t.varianceAntiPumpFactor));
         sb.append(",\"cut\":").append(t.fastCutActive);
-        sb.append(",\"dissolveActive\":").append(t.dissolveActive);
         sb.append(",\"bypass\":").append(t.bypassActive);
-        sb.append(",\"staticHold\":").append(t.staticUiHold);
         sb.append(",\"loopMs\":").append(String.format(Locale.US, "%.1f", t.loopLatencyMs));
         sb.append(",\"ts\":").append(t.timestampMs);
         sb.append(",\"lumaHist\":");
@@ -1839,7 +1835,6 @@ public final class WebControlServer {
             "          </div>\n" +
             "          <div class=\"row\" style=\"margin-bottom:6px;\">\n" +
             "            <button id=\"btnScatterGuard\" data-k=\"opticalScatterGuardEnabled\">ANSI Scatter Guard: OFF</button>\n" +
-            "            <span id=\"lblScatterLive\" class=\"sub\" style=\"align-self:center;padding:0 6px;\">OFF</span>\n" +
             "          </div>\n" +
             "          <div id=\"scatterOpts\" class=\"hidden\">\n" +
             "            <div class=\"label\">Native Contrast (:1)</div>\n" +
@@ -2266,7 +2261,7 @@ public final class WebControlServer {
             "  const vl=$('vLaser');if(vl){vl.textContent=t.bypass?('Native DBLE (Base '+(t.ceil||1000)+')'):(t.blanked?'Blackout (0%)':(t.ceil>0?(lp+'% ('+t.laser+'/'+t.ceil+')'):'--'));vl.style.color=t.bypass?'var(--amber)':'var(--acc)';}\n" +
             "  const sbs=$('sbSig');if(sbs)sbs.textContent=sig+(t.bypass?' • STOCK':'');\n" +
             "  const sbl=$('sbLaser');if(sbl)sbl.textContent=t.bypass?'Native DBLE':(t.blanked?'Blackout':(t.ceil>0?(lp+'% ('+t.laser+')'):'--'));\n" +
-            "  const fl=(t.cut?' [CUT]':'')+(t.dissolveActive?' [DIS]':'');\n" +
+            "  const fl=t.cut?' [CUT]':'';\n" +
             "  const db=dbleLabel(t.nativeDble),dt=t.hdr?dtmLabel(t.hdrDyTone):'SDR';\n" +
             "  const dh=$('lblHdrDtmHw');if(dh)dh.textContent=(t.hdrDyTone===1||t.hdrDyTone===0)?('HW DTM: '+dtmLabel(t.hdrDyTone)):'';\n" +
             "  const vn=$('vNativeState');if(vn){vn.textContent='DBLE '+db+' • DTM '+dt;vn.style.color=(t.nativeDble===1||t.hdrDyTone===1)?'var(--amber)':'var(--acc)';}\n" +
@@ -2282,7 +2277,6 @@ public final class WebControlServer {
             "  const dt1=$('lblDvTmax');if(dt1)dt1.textContent=dvStr;\n" +
             "  const dt2=$('lblDvTmaxProf');if(dt2)dt2.textContent=dvStr;\n" +
             "  [0,1,2].forEach(i=>{const b=$('dvBtn'+i);if(b)b.classList.toggle('on',t.dvPicMode===i);});\n" +
-            "  const sl=$('lblScatterLive');if(sl)sl.textContent=(cfgState&&cfgState.settings&&cfgState.settings.opticalScatterGuardEnabled)?((t.scatterNits||0).toFixed(4)+' nits'):'OFF';\n" +
             "}\n" +
             "function drawLoop(){\n" +
             "  const t=paused&&frames.length>0?frames[Math.max(0,Math.min(frames.length-1,scrubIdx))]:lastTel;\n" +
@@ -2371,18 +2365,17 @@ public final class WebControlServer {
             "    ctx.fillStyle='#38BDF8';\n" +
             "    ctx.fillText(t.bypass?('LUT: NATIVE '+(t.hdr?'DTM':'STOCK')):('LUT: '+(t.gain||1).toFixed(2)+'x  TOE: '+fmtSigned(t.lowEndLift||0)),hx+250,24);\n" +
             "    ctx.fillStyle='#FBBF24';\n" +
-            "    const stTag=t.bypass?'STOCK':(t.staticHold?'HOLD':t.fftb);\n" +
-            "    ctx.fillText(stTag+(t.cut?' [CUT]':'')+(t.dissolveActive?' [DIS]':'')+(t.antiPump>0.35?' [AP]':''),hx+450,24);\n" +
+            "    const stTag=t.bypass?'STOCK':t.fftb;\n" +
+            "    ctx.fillText(stTag+(t.cut?' [CUT]':''),hx+450,24);\n" +
             "    ctx.font='11px monospace';ctx.fillStyle='#94A3B8';\n" +
             "    const rgb=t.hwRgb||[0,0,0];\n" +
             "    ctx.fillText('APL '+(t.apl||0).toFixed(1)+'%  P99.5 '+(t.p995||0).toFixed(1)+'%  PeakRGB P99.5 '+(t.p995Peak||0).toFixed(1)+'%  DAC['+rgb[0]+','+rgb[1]+','+rgb[2]+']',hx+8,40);\n" +
             "  } else {ctx.fillStyle='#64748B';ctx.font='14px sans-serif';ctx.fillText('Waiting for live Titan Noir histogram frames...',hx+130,hy+95);}\n" +
             "  const tx=14,ty=262,tw=W-28,th=84;\n" +
             "  ctx.fillStyle='#090D15';ctx.fillRect(tx,ty,tw,th);ctx.strokeStyle='#1E293B';ctx.strokeRect(tx,ty,tw,th);\n" +
-            "  ctx.font='10px monospace';ctx.fillStyle='#64748B';ctx.fillText('15s TIMELINE  Teal=Laser%  Cyan=LUTGain  Amber=APL%  Red=Cut  Violet=Dis',tx+6,ty+12);\n" +
+            "  ctx.font='10px monospace';ctx.fillStyle='#64748B';ctx.fillText('15s TIMELINE  Teal=Laser%  Cyan=LUTGain  Amber=APL%  Red=Cut',tx+6,ty+12);\n" +
             "  if(frames.length>1){\n" +
             "    frames.forEach((f,i)=>{if(f.cut){ctx.fillStyle='rgba(248,113,113,0.45)';ctx.fillRect(tx+(i/119)*tw,ty+14,2,th-16);}\n" +
-            "      else if(f.dissolveActive){ctx.fillStyle='rgba(167,139,250,0.45)';ctx.fillRect(tx+(i/119)*tw,ty+14,2,th-16);}\n" +
             "      if(f.blanked||f.bypass){ctx.fillStyle='rgba(167,139,250,0.22)';ctx.fillRect(tx+(i/119)*tw,ty+th-6,Math.max(2,tw/119),4);}});\n" +
             "    const plot=(fn,col,dash)=>{ctx.save();if(dash)ctx.setLineDash([4,3]);ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();\n" +
             "      frames.forEach((f,i)=>{const x=tx+(i/119)*tw,y=ty+th-4-Math.max(0,Math.min(1,fn(f)))*(th-20);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});ctx.stroke();ctx.restore();};\n" +

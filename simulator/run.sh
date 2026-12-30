@@ -4,7 +4,6 @@
 #   simulator/run.sh page          drives the page in headless Chrome, screenshots in build/page (Node 22+, Chrome)
 #   simulator/run.sh pictures      draws the pictures of the README into docs/images
 #   simulator/run.sh serve [port]  the page at http://127.0.0.1:18787, the scene at port+1, e.g. /?scene=cellar&dble=1
-#   simulator/run.sh speeds        how long the light takes after a hard cut, per speed setting
 setopt no_bg_nice; set -euo pipefail
 cd "${0:A:h:h}"
 : "${JAVA_HOME:=/opt/homebrew/opt/openjdk@21}"; : "${SDK_BT:?set SDK_BT}"; : "${SDK_JAR:?set SDK_JAR}"
@@ -37,6 +36,5 @@ case ${1:-check} in
     rc=0; SIM_PORT=18800 node simulator/page/states.mjs || rc=1; wait $k || rc=1; cat build/page/keyboard.txt; exit $rc;;
   pictures) mkdir -p build/page docs/images; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=18800 node simulator/page/pictures.mjs;;
   serve) exec "$J/java" -Dport=${2:-18787} -cp $CP $P.Desktop serve;;
-  speeds) exec "$J/java" -cp $CP $P.Speeds;;
-  *) sed -n 2,7p "$0"; exit 2;;
+  *) sed -n 2,6p "$0"; exit 2;;
 esac

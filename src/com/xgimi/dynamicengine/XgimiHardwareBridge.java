@@ -271,7 +271,10 @@ public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
     }
 
     /** Writes 3..maxLaser in RAM only (bSave=false, preserves WB & thermal guard). */
-    public boolean setLaserLevel(int level) {
+    public boolean setLaserLevel(int level) { return setLaserLevel(level, () -> {}); }
+
+    /** Runs onSend with the lock held, right before the call goes out. */
+    boolean setLaserLevel(int level, Runnable onSend) {
         synchronized (DM_LOCK) {
             IBinder b = dmBinder;
             if (b == null) return false;
@@ -309,6 +312,7 @@ public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
                 d.setDataPosition(cfgStart);
                 d.writeInt(cfgEnd - cfgStart);
                 d.setDataPosition(cfgEnd);
+                onSend.run();
                 if (!b.transact(DM_TX_SET_USER_LUMENS, d, r, 0)) return false;
                 r.readException();
                 return r.readBoolean();

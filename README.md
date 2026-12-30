@@ -164,12 +164,17 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
 
 - **Full laser** follows the brightness slider. The firmware reads back about 1.15 times the applied level, which the
   original takes for a change by the user.
-- **Calibration** per laser level. With it, SDR dims only as far as 99.5% of the pixels keep their exact light once the
-  laser has settled, and each level gets its own curve for red, green and blue. A bright object that grows in without a
-  cut takes up to 4 s to get its full light. The calibration applies while its highest level equals full laser. Without
-  it, dimming behaves as in the original.
+- **Calibration** per laser level. SDR dims only as far as 99.5% of the pixels keep their exact light, and each level gets
+  its own curve for red, green and blue. The calibration applies while its highest level equals full laser. Without it,
+  and with HDR, the laser stays full. The original dims anyway and guesses how much light a level gives; where the guess
+  is wrong, grey is wrong too and moves with the laser.
+- **One light per scene.** A brighter scene gets its light with the first picture the app reads of it, a darker one with
+  the second. Within a scene the light rises when the picture needs it and otherwise sinks late and slowly, because every
+  change shows in black. There are no speed settings.
+- **Laser and curves change together.** They are written at the same time. One after the other, as in the original, grey
+  flashes or dips for a moment whenever the light changes.
 - **The bottom 14%** of the picture does not count, so that subtitles do not move the laser. The laser switches off on
-  true black only.
+  true black only, and the first picture with anything in it has its full light at once.
 - **A new page** on port 8787. The original page with every setting, HDR included, is at `/expert`.
 - **The projector gets its own settings back.** Before the app changes DBLE or HDR tone mapping, it stores the original
   value for that picture mode and signal. A value stored during HDR can only go back while HDR plays; the page says so.

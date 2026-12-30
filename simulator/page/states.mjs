@@ -33,13 +33,13 @@ run('settings', async h => {
   await h.post('/api/dynamics', { on: true }); await h.rig('scene=cellar'); const g = await h.page('/#settings'), m = await h.phone('/#settings');
   await h.picture(g, '1-fresh'); await h.picture(m, '1-fresh-390');
   h.ok('the recommended button rests', await g.js(`$('recommended').disabled`));
-  for (const [q, i] of [['.segmented', '0].children[0'], ['.segmented', '2].children[0'], ['.toggle', 0], ['.toggle', 1], ['.toggle', 2]]) { await g.js(`document.querySelectorAll('#controls ${q}')[${i}].click()`); await wait(300); }
+  for (const [q, i] of [['.segmented', '0].children[0'], ['.toggle', 0], ['.toggle', 1], ['.toggle', 2]]) { await g.js(`document.querySelectorAll('#controls ${q}')[${i}].click()`); await wait(300); }
   await wait(200); const s = await h.settings();
-  h.ok('the values arrive', s.sdrDimmingFloor === 100 && s.dimSpeed === 0 && s.fftbEnabled === false && s.subtitleMaskPct === 0 && s.hudEnabled === true, JSON.stringify([s.sdrDimmingFloor, s.dimSpeed, s.fftbEnabled, s.subtitleMaskPct, s.hudEnabled]));
+  h.ok('the values arrive', s.sdrDimmingFloor === 100 && s.fftbEnabled === false && s.subtitleMaskPct === 0 && s.hudEnabled === true, JSON.stringify([s.sdrDimmingFloor, s.fftbEnabled, s.subtitleMaskPct, s.hudEnabled]));
   await h.picture(g, '2-changed');
   await g.js(click('recommended')); await wait(500); const r = await h.settings();
-  h.ok('recommended puts them back', r.sdrDimmingFloor === 25 && r.dimSpeed === 1 && r.fftbEnabled === true && r.subtitleMaskPct === 14 && r.hudEnabled === false);
-  const touched = Object.keys(s).filter(k => s[k] !== r[k] && typeof s[k] !== 'object').sort().join(); h.ok('iris and the rest stay untouched', touched === 'dimSpeed,fftbEnabled,hudEnabled,sdrDimmingFloor,subtitleMaskPct', touched);
+  h.ok('recommended puts them back', r.sdrDimmingFloor === 25 && r.fftbEnabled === true && r.subtitleMaskPct === 14 && r.hudEnabled === false);
+  const touched = Object.keys(s).filter(k => s[k] !== r[k] && typeof s[k] !== 'object').sort().join(); h.ok('iris and the rest stay untouched', touched === 'fftbEnabled,hudEnabled,sdrDimmingFloor,subtitleMaskPct', touched);
   await h.post('/api/config', { sdrDimmingFloor: 60 }); await wait(900); await h.picture(g, '3-custom');
   await g.js(`$('new-pin').value='12'; document.querySelector('#pin-form .button').click()`); await wait(200); h.ok('a short PIN is refused', (await g.js(t('new-pin-error'))).includes('4 to 8'));
   await g.js(`$('new-pin').value='4711'; document.querySelector('#pin-form .button').click()`); await wait(900);
@@ -107,7 +107,7 @@ run('restore', async h => {
 }),
 run('hdr', async h => {
   await h.rig('scene=cellar&hdr=1&dble=1'); await h.post('/api/dynamics', { on: true }); const g = await h.page('/#settings'); await wait(1500);
-  h.ok('the controls say that they apply to SDR', (await g.js(t('text-sdrDimmingFloor'))).includes('This applies to SDR'), await g.js(t('text-sdrDimmingFloor')));
+  h.ok('the control says that the laser stays full with HDR', (await g.js(t('text-sdrDimmingFloor'))).includes('so the laser stays at full power'), await g.js(t('text-sdrDimmingFloor')));
   await h.rig('hdr=0'); await h.until(g, `!tele.hdr`); await g.js(click('stop')); await h.until(g, NOT_ALL, 15000);
   h.ok('names HDR instead of a picture mode', (await g.js(t('d-text'))).includes('For HDR it was set to “on”'), await g.js(t('d-text'))); await h.picture(g, '1-hdr-missing', false);
   await h.rig('hdr=1'); await g.js(firstButton); h.ok('with HDR it works', await h.until(g, heading('Everything is back'), 15000) >= 0, await g.js(t('d-text')));

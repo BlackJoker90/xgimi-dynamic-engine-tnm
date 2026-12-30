@@ -277,14 +277,14 @@ const NOTICES = [
   { id: 'dble', when: () => isOnOrOff() && (tele.nativeDble === 1 || tele.nativeDble === 3),
     title: tr('XGIMI’s DBLE is still on'), text: () => tr('Switch it off in the projector’s picture menu. Otherwise two kinds of dimming work against each other.') },
   { id: 'hdr', when: () => isOnOrOff() && tele.hdr,
-    title: tr('The signal is HDR'), text: () => tr('Your calibration is for SDR. Here the colour can shift with the laser.') },
+    title: tr('The signal is HDR'), text: () => tr('Your calibration is for SDR. With HDR the laser stays at full power.') },
   { id: 'status', when: () => isOnOrOff() && settings.hudEnabled,
     title: tr('The status line is in the picture'), text: () => tr('It gets in the way when you compare.'),
     button: tr('Hide'), action: () => attempt(() => save({ hudEnabled: false })) },
   { id: 'calibration', when: () => isOnOrOff() && ready() && !tele.hdr && tele.calibrationState !== 'active',
-    title: tr('Colour not calibrated yet'), text: () => settings.laserCalibration.trim()
-      ? notApplied()
-      : tr('With less laser the colour can shift. Measure the laser once and the app corrects it.'),
+    title: tr('The laser only dims with your calibration'), text: () => settings.laserCalibration.trim()
+      ? notApplied() + ' ' + tr('Until then the laser stays at full power.')
+      : tr('Without it the laser stays at full power, because a guess would make grey wrong and restless. Measure the laser once, then the app dims.'),
     button: tr('Go to calibration'), action: () => { location.hash = 'calibrate'; } },
 ];
 
@@ -411,53 +411,23 @@ function drawEffect(current, light) {
 const table = () => settings.laserCalibrationTable;   // [level, R %, G %, B %, light %]
 /** Light left in percent at this lowest laser level, or null as long as the app does not report it. */
 const lightLeft = level => tele.floorLight[level] ?? null;
-const sdrOnly = () => tele.hdr ? ' ' + tr('This applies to SDR. The signal is HDR right now, which uses the values on the expert page.') : '';
+const sdrOnly = () => tele.hdr ? ' ' + tr('The signal is HDR right now, so the laser stays at full power.') : '';
 
 const FRAME = { viewBox: '0 0 160 90', 'aria-hidden': 'true' };
 const rect = (x, y, width, height, fill) => svg('rect', { x, y, width: width, height: height, style: 'fill:' + fill });
-
-/** Small picture in which the light follows a cut in about the real time. */
-function speedPicture(scene, from, to, durations) {
-  return {
-    build: () => svg('svg', FRAME, ...scene()),
-    show(b, value, changed) {
-      const g = b.querySelector('.light');
-      g.style.opacity = to;
-      if (changed && !reducedMotion.matches) {
-        g.getAnimations().forEach(a => a.cancel());
-        g.animate([{ opacity: from }, { opacity: from, offset: .18 }, { opacity: to }],
-          { duration: durations[value] * 1220, easing: 'cubic-bezier(.3,.6,.35,1)' });
-      }
-    },
-  };
-}
 
 const CONTROLS = [
   { field: 'sdrDimmingFloor', title: tr('Deepest black'), options: [[100, tr('Gentle')], [50, tr('Medium')], [25, tr('Deep')]], recommended: 25,
     below: v => { const r = lightLeft(v); return r === null ? tr('Level {0}', v) : tr('{0} light', percent(r)); },
     text: v => ({
-      100: tr('The laser dims only a little. Black gets slightly darker, and the colour moves the least.'),
+      100: tr('The laser dims only a little. Black gets slightly darker.'),
       50: tr('The laser may dim clearly in dark scenes.'),
       25: tr('The laser may dim all the way in dark scenes. This gives the darkest black.'),
     }[v] || tr('Set to level {0} on the expert page.', v))
-      + (lightLeft(v) !== null && !tele.lightMeasured ? ' ' + tr('The percentages are estimates until you have calibrated.') : '')
+      + (lightLeft(v) !== null && !tele.lightMeasured ? ' ' + tr('It takes effect once you have calibrated. Until then the percentages are estimates.') : '')
       + (tele.calibrationState === 'active' && table()[0][0] > v ? ' ' + tr('Your calibration only goes down to level {0}, so the laser goes no lower.', table()[0][0]) : '') + sdrOnly(),
     picture: { build() { const b = svg('svg', FRAME); buildSteps(b, 160, 90, 14, 8); return b; },
       show(b, v) { const r = lightLeft(v); paintSteps(b, (r ?? v / 3) / 100); } } },
-  { field: 'brightenSpeed', title: tr('Getting brighter'), options: [[0, tr('Calm')], [1, tr('Normal')], [2, tr('Fast')]], recommended: 1,
-    below: v => number([1.4, 1, .6][v], 1) + NB + 's',
-    text: v => [tr('After a cut to a bright scene the light follows softly. For a moment the picture is too dark.'),
-      tr('After a cut to a bright scene the light is there in about a second.'),
-      tr('Bright scenes get their full light almost at once. The jump is easier to notice.')][v],
-    picture: speedPicture(() => [svg('g', { class: 'light' },
-      rect(0, 11, 160, 68, '#9a9a9a'), rect(26, 32, 34, 47, '#4e4e4e'), rect(92, 22, 44, 30, '#ededed'))], .3, 1, [1.4, 1, .6]) },
-  { field: 'dimSpeed', title: tr('Getting darker'), options: [[0, tr('Calm')], [1, tr('Normal')], [2, tr('Fast')]], recommended: 1,
-    below: v => number([4.3, 1, .7][v], 1) + NB + 's',
-    text: v => [tr('In dark scenes black sinks slowly. Pumping is hardest to see.'),
-      tr('In dark scenes black sinks within about a second.'),
-      tr('Black is deep almost at once. With quick changes the dimming is easier to notice.')][v],
-    picture: speedPicture(() => [svg('g', { class: 'light' }, rect(0, 0, 160, 90, grey(50))),
-      rect(104, 20, 18, 18, '#d8d8d8'), rect(20, 60, 74, 3, '#8a8a8a'), rect(32, 48, 8, 12, '#6a6a6a')], 1, .15, [4.3, 1, .7]) },
   { field: 'fftbEnabled', title: tr('Laser off on a black picture'), recommended: true, toggle: true,
     text: v => v ? tr('When the whole picture is black, the laser switches off. As soon as there is something to see, it is back.')
       : tr('The laser stays on even when the whole picture is black. A dark grey remains.'),
@@ -475,10 +445,6 @@ const CONTROLS = [
     picture: { build() { return svg('svg', FRAME, rect(0, 0, 160, 90, grey(12)), rect(0, 11, 160, 68, '#6c6c6c'), rect(26, 32, 34, 47, '#4e4e4e'),
         svg('g', { class: 'line' }, rect(8, 5, 26, 3, '#f7f7f6'), rect(38, 5, 40, 3, '#b4b5b6'), rect(82, 5, 22, 3, '#b4b5b6'))); },
       show(b, v) { b.querySelector('.line').style.opacity = v ? 1 : 0; } } },
-  { field: 'sdrDimmingStrength', title: tr('How much to dim'), options: [[0, tr('Little')], [1, tr('Normal')], [2, tr('A lot')]], recommended: 1, when: () => tele.calibrationState !== 'active',
-    below: () => '', text: () => tr('How far the laser dims in half-dark scenes. With an active calibration the measurement decides, and this control disappears.') + sdrOnly(),
-    picture: { build() { const b = svg('svg', FRAME); buildSteps(b, 160, 90, 14, 8); return b; },
-      show(b, v) { paintSteps(b, [.55, .35, .2][v]); } } },
 ];
 
 function buildControls() {
@@ -532,7 +498,7 @@ async function choose(r, value) {
   const before = settings[r.field];
   text(r.message, '');
   settings = { ...settings, [r.field]: value };
-  drawSettings(true);
+  drawSettings();
   try {
     await save({ [r.field]: value });
   } catch (e) {
@@ -542,10 +508,9 @@ async function choose(r, value) {
   }
 }
 
-function drawSettings(byHand) {
+function drawSettings() {
   if (!tele || !settings) return;
   for (const r of CONTROLS) {
-    r.row.hidden = !!r.when && !r.when();
     const v = settings[r.field];
     text(r.sentence, r.text(v));
     if (r.toggle) {
@@ -559,11 +524,11 @@ function drawSettings(byHand) {
     text(r.note, v === r.recommended ? '' : tr('Recommended: {0}', r.toggle ? (r.recommended ? tr('On') : tr('Off')) : r.options.find(w => w[0] === r.recommended)[1]));
     const pictureValue = v + '|' + (r.field === 'sdrDimmingFloor' ? lightLeft(v) : '');
     if (r.pictureValue !== pictureValue) {
-      r.picture.show(r.svg, v, byHand && r.pictureValue !== undefined);
+      r.picture.show(r.svg, v);
       r.pictureValue = pictureValue;
     }
   }
-  const different = CONTROLS.filter(r => !r.row.hidden && settings[r.field] !== r.recommended).length;
+  const different = CONTROLS.filter(r => settings[r.field] !== r.recommended).length;
   $('recommended').disabled = !different;
   text($('recommended-state'), different ? tr('Resets the controls above. Your calibration and the PIN stay.') : tr('All controls are at their recommended values.'));
   const hasPin = settings.webUiPinEnabled;

@@ -174,12 +174,17 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
 
 - **Voller Laser** richtet sich nach dem Helligkeitsregler. Die Firmware meldet etwa das 1,15-Fache der gesetzten Stufe
   zurück. Das Original hält das für eine Änderung durch den Nutzer.
-- **Kalibrierung** je Laserstufe. Mit ihr dimmt SDR nur so weit, dass 99,5 % der Pixel ihr genaues Licht behalten,
-  sobald der Laser steht, und jede Stufe bekommt eine eigene Kurve für Rot, Grün und Blau. Ein helles Objekt, das ohne
-  Schnitt ins Bild wächst, braucht bis zu 4 s bis zum vollen Licht. Die Kalibrierung gilt, solange ihre höchste Stufe
-  dem vollen Laser entspricht. Ohne sie dimmt die App wie das Original.
+- **Kalibrierung** je Laserstufe. SDR dimmt nur so weit, dass 99,5 % der Pixel ihr genaues Licht behalten, und jede Stufe
+  bekommt eine eigene Kurve für Rot, Grün und Blau. Die Kalibrierung gilt, solange ihre höchste Stufe dem vollen Laser
+  entspricht. Ohne sie und bei HDR bleibt der Laser voll. Das Original dimmt trotzdem und schätzt, wie viel Licht eine
+  Stufe gibt. Stimmt die Schätzung nicht, ist auch Grau falsch und wandert mit dem Laser.
+- **Ein Licht je Szene.** Eine hellere Szene bekommt ihr Licht mit dem ersten Bild, das die App von ihr liest, eine
+  dunklere mit dem zweiten. Innerhalb einer Szene steigt das Licht, wenn das Bild es braucht, und sinkt sonst spät und
+  langsam, denn jede Änderung sieht man im Schwarz. Regler für das Tempo gibt es nicht.
+- **Laser und Kurven wechseln gemeinsam.** Sie werden gleichzeitig geschrieben. Nacheinander, wie im Original, blitzt
+  Grau bei jedem Lichtwechsel kurz auf oder sackt ab.
 - **Die unteren 14 %** des Bildes zählen nicht mit, damit Untertitel den Laser nicht bewegen. Ganz aus geht der Laser
-  nur bei echtem Schwarz.
+  nur bei echtem Schwarz, und das erste Bild mit Inhalt hat sofort sein volles Licht.
 - **Eine neue Seite** auf Port 8787. Die Seite des Originals mit allen Einstellungen, auch für HDR, liegt unter
   `/expert`.
 - **Der Projektor bekommt seine eigenen Einstellungen zurück.** Bevor die App DBLE oder das HDR-Tone-Mapping ändert,

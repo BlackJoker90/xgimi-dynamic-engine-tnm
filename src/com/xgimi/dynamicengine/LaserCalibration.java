@@ -79,12 +79,12 @@ final class LaserCalibration {
         double[] l = lightAt(laser);
         double ratio = ratio(laser);
         double codeGain = Math.pow(1.0 / ratio, 1.0 / gamma);
-        char[] base = DynamicLutSolver.shoulderLut(codeGain, KNEE);
         char[][] rgb = new char[3][DynamicLutSolver.LUT_SIZE];
         for (int c = 0; c < 3; c++) {
             double scale = Math.pow(ratio / l[c], 1.0 / gamma);
             for (int i = 0; i < DynamicLutSolver.LUT_SIZE; i++) {
-                rgb[c][i] = (char) Math.round(base[i] * scale);
+                double code = DynamicLutSolver.shoulder(codeGain * i / 255.0, KNEE, codeGain);
+                rgb[c][i] = (char) Math.round(code * scale * DynamicLutSolver.MAX_LUT_VAL);
             }
         }
         return new DynamicLutSolver.Result(rgb, ratio, 1.0 / ratio, codeGain, KNEE, false);

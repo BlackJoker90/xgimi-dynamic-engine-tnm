@@ -14,9 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Pure-JVM unit tests for DynamicLutSolver, JointLaserGammaEngine, and FftbEngine.
- * Covers mathematical invariants (black/white pins, monotonicity, L*G=1 invariance,
- * C1 shoulder continuity), anti-pump/cut-confirmation, HDR10/SDR behavior, and FFTB safety.
+ * Pure-JVM unit tests. Light, black and the writer have their own file, LightTests.
  */
 public final class DynamicEngineUnitTests {
 
@@ -35,44 +33,23 @@ public final class DynamicEngineUnitTests {
         testLutManualInputKneeMode();
         testLutInverse();
 
-        testEngineBrightScene();
-        testEngineDarkAndBimodalScenes();
-        testEngineShotCutConfirmationVsFlash();
-        testTransitionSpeedModesAndAntiPump();
-        testEngineHysteresisAntiPump();
-        testEngineHdrDarkScene();
-        testEngineChromaFogAntiPumpJndStaticHold();
-        testEngineSeparateSdrAndHdrProfiles();
-        testEngineOpticalScatterGuardSubtitleCapAndRecovery();
         testScreenCalibrationAndLookModes();
         testVssElfNeededParser();
 
-        testFftbFadeAndZeroDebounceWake();
-        testFftbGradualFadeDurations();
-        testFftbStaticHoldExemption();
-        testFftbStaleFailsafe();
-        testFftbBriefBlackAndAbort();
-        testStaticHoldWaitsForTarget();
-        testSubtitleCapEases();
         testSignalState();
         testLaserCeiling();
         testMeasureMode();
         testCalibrationParse();
         testCalibrationCompensation();
         testCalibrationStorage();
-        testReferenceDimming();
-        testStillPictureGetsItsLight();
-        testSeparateSpeeds();
-        testAdvanceBetweenFrames();
         testOutputPump();
         testPresetsAndBackup();
 
         testVssCaptureInterleavedAndSubtitleUnmask();
         testWebControlServerAuthAndApi();
-        testReleaseStaticHoldAndScreenApi();
+        testScreenApi();
         testF70SensitivityAndPresetDefaults();
         testDynamicToeAndIrisPresets();
-        testSdrDarkFloorAndHdrAntiClip();
         testTitanNoirCalibratedOpticalModel();
         testWebControlServerOptionalPin();
         testDolbyVisionAndHdr10PlusSupport();
@@ -84,6 +61,7 @@ public final class DynamicEngineUnitTests {
         testDynamicContrastActiveAreaAndSpecularCap();
         testAntiClipToggleAndElbowLogic();
         testPerModeScreenSizeAndGain();
+        LightTests.run();
         AbAndRemovalTests.run();
         RunLogTests.run();
 
@@ -284,358 +262,6 @@ public final class DynamicEngineUnitTests {
                         && Math.abs(dn.lut[128] - res.lut[128]) <= 2);
     }
 
-    // ------------------------------------------------------------------
-    // JointLaserGammaEngine tests
-    // ------------------------------------------------------------------
-
-    private static FrameMetrics makeMetrics(double apl, double p90, double p95, double p995, double darkFrac, boolean cut) {
-        FrameMetrics m = new FrameMetrics();
-        m.valid = true;
-        m.pixelExact = true;
-        m.linearAplPct = apl;
-        m.p10LumaPct = Math.min(p90, 2.0);
-        m.p90LumaPct = p90;
-        m.p95LumaPct = p95;
-        m.p99LumaPct = p995;
-        m.p995LumaPct = p995;
-        m.darkFraction = darkFrac;
-        m.bimodalScore = Math.max(0.0, Math.min(1.0, (p995 - m.p10LumaPct) / 100.0)) * darkFrac;
-        m.shotCutDetected = cut;
-        m.maxRgb = (int) Math.round(p995 * 2.55);
-        return m;
-    }
-
-    private static ConfigStore.Settings defaultCfg() {
-        ConfigStore.Settings s = new ConfigStore.Settings();
-        s.enabled = true;
-        s.sdrDimmingFloor = 25;
-        s.sdrDimmingStrength = ConfigStore.STRENGTH_CINEMA;
-        s.sdrLutCompensationEnabled = true;
-        s.sdrHighlightKneePct = 75;
-        s.sdrShadowExpansion = ConfigStore.SHADOW_OFF;
-        s.sdrMaxLinearGain = 6.0f;
-        s.hdrDimmingFloor = 25;
-        s.hdrDimmingStrength = ConfigStore.STRENGTH_CINEMA;
-        s.hdrLutCompensationEnabled = true;
-        s.hdrHighlightKneePct = 75;
-        s.hdrShadowExpansion = ConfigStore.SHADOW_OFF;
-        s.hdrMaxLinearGain = 6.0f;
-        s.fftbEnabled = true;
-        return s;
-    }
-
-    private static void testEngineBrightScene() {
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        ConfigStore.Settings cfg = defaultCfg();
-        FrameMetrics bright = makeMetrics(32.0, 72.0, 84.0, 96.0, 0.05, false);
-        JointLaserGammaEngine.StepResult res = eng.step(bright, 1000L, false, 1000, cfg);
-        check("bright scene stays at ceiling 1000", res.targetLaser == 1000);
-        check("bright scene LUT is identity", res.lutResult.isIdentity);
-    }
-
-    private static void testEngineDarkAndBimodalScenes() {
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        ConfigStore.Settings cfg = defaultCfg();
-        FrameMetrics dark = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, false);
-        JointLaserGammaEngine.StepResult rDark = eng.step(dark, 1000L, false, 1000, cfg);
-        check("dark scene dims deeply (<250/1000)", rDark.targetLaser < 250 && rDark.targetLaser >= cfg.sdrDimmingFloor);
-        check("dark scene LUT compensates accurately (L*G ~= 1.0, 1.8 < G <= 3.1)",
-                rDark.lutResult.linearGain > 1.8 && rDark.lutResult.linearGain <= 3.1
-                        && Math.abs(rDark.appliedOpticalRatio * rDark.lutResult.linearGain - 1.0) < 0.02);
-
-        JointLaserGammaEngine engBi = new JointLaserGammaEngine();
-        FrameMetrics bimodal = makeMetrics(1.2, 8.0, 14.0, 86.0, 0.90, false);
-        JointLaserGammaEngine.StepResult rBi = engBi.step(bimodal, 1000L, false, 1000, cfg);
-        check("bimodal starfield dims substantially (<450/1000)", rBi.targetLaser < 450);
-        check("bimodal starfield applies compensating LUT", !rBi.lutResult.isIdentity && rBi.lutResult.lut[255] == 4095);
-    }
-
-    private static void testEngineShotCutConfirmationVsFlash() {
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        ConfigStore.Settings cfg = defaultCfg();
-        FrameMetrics dark = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, false);
-        JointLaserGammaEngine.StepResult r0 = eng.step(dark, 1000L, false, 1000, cfg);
-        int baseLaser = r0.targetLaser;
-
-        // 1-frame flash -> returns to dark on next frame -> must NOT trigger fastCutActive
-        FrameMetrics flash = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, true);
-        JointLaserGammaEngine.StepResult rFlash = eng.step(flash, 1066L, false, 1000, cfg);
-        check("1-frame flash does not latch fastCutActive on flash tick", !rFlash.fastCutActive);
-        JointLaserGammaEngine.StepResult rBack = eng.step(dark, 1132L, false, 1000, cfg);
-        check("after 1-frame flash, fastCutActive stays false", !rBack.fastCutActive);
-        check("1-frame flash produces minimal laser drift", rBack.targetLaser - baseLaser < 250);
-
-        // True cut: frame 1 changes and frame 2 stays bright -> fastCutActive triggers with bounded ramp
-        JointLaserGammaEngine.StepResult rCut1 = eng.step(flash, 1200L, false, 1000, cfg);
-        FrameMetrics brightHold = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, false);
-        JointLaserGammaEngine.StepResult rCut2 = eng.step(brightHold, 1266L, false, 1000, cfg);
-        JointLaserGammaEngine.StepResult rCut3 = eng.step(brightHold, 1332L, false, 1000, cfg);
-        check("2-frame confirmed cut activates fastCutActive", !rCut1.fastCutActive && rCut2.fastCutActive);
-        check("confirmed bright cut ramps smoothly with bounded per-tick step",
-                rCut2.targetLaser > baseLaser + 30
-                        && rCut3.targetLaser > rCut2.targetLaser + 30
-                        && rCut2.targetLaser < baseLaser + 400);
-    }
-
-    private static void testTransitionSpeedModesAndAntiPump() {
-        check("ConfigStore.transitionSpeedLabel returns expected labels",
-                "Low (Smooth)".equals(ConfigStore.transitionSpeedLabel(ConfigStore.TRANSITION_LOW))
-                        && "Medium".equals(ConfigStore.transitionSpeedLabel(ConfigStore.TRANSITION_MEDIUM))
-                        && "High (Fast)".equals(ConfigStore.transitionSpeedLabel(ConfigStore.TRANSITION_HIGH)));
-
-        FrameMetrics dark = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, false);
-        FrameMetrics brightCut = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, true);
-        FrameMetrics brightHold = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, false);
-        FrameMetrics darkCut = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, true);
-
-        int[] modes = { ConfigStore.TRANSITION_LOW, ConfigStore.TRANSITION_MEDIUM, ConfigStore.TRANSITION_HIGH };
-        double[] upCaps = { 0.95, 1.65, 2.80 };
-        double[] dnCaps = { 0.65, 1.15, 1.90 };
-        int[] upAfter200 = new int[3];
-        int[] dnAfter200 = new int[3];
-        boolean capsRespected = true;
-
-        for (int i = 0; i < 3; i++) {
-            ConfigStore.Settings cfg = defaultCfg();
-            cfg.brightenSpeed = cfg.dimSpeed = modes[i];
-            JointLaserGammaEngine eng = new JointLaserGammaEngine();
-            double prevOpt = eng.step(dark, 1000L, false, 1000, cfg).appliedOpticalRatio;
-            long t = 1040L;
-            prevOpt = eng.step(brightCut, t, false, 1000, cfg).appliedOpticalRatio;
-            // 5 ticks * 40ms = 200ms after cut confirms
-            int lastLaser = 0;
-            for (int k = 0; k < 5; k++) {
-                t += 40L;
-                JointLaserGammaEngine.StepResult r = eng.step(brightHold, t, false, 1000, cfg);
-                double stepLog = Math.log(Math.max(0.003, r.appliedOpticalRatio) / Math.max(0.003, prevOpt));
-                if (stepLog > upCaps[i] * 0.040 + 0.025) capsRespected = false;
-                prevOpt = r.appliedOpticalRatio;
-                lastLaser = r.targetLaser;
-            }
-            upAfter200[i] = lastLaser;
-
-            // Bright -> Dark confirmed cut
-            JointLaserGammaEngine engDn = new JointLaserGammaEngine();
-            prevOpt = engDn.step(brightHold, 1000L, false, 1000, cfg).appliedOpticalRatio;
-            t = 1040L;
-            prevOpt = engDn.step(darkCut, t, false, 1000, cfg).appliedOpticalRatio;
-            for (int k = 0; k < 5; k++) {
-                t += 40L;
-                JointLaserGammaEngine.StepResult r = engDn.step(dark, t, false, 1000, cfg);
-                double stepLog = Math.log(Math.max(0.003, prevOpt) / Math.max(0.003, r.appliedOpticalRatio));
-                if (stepLog > dnCaps[i] * 0.040 + 0.025) capsRespected = false;
-                prevOpt = r.appliedOpticalRatio;
-                lastLaser = r.targetLaser;
-            }
-            dnAfter200[i] = lastLaser;
-        }
-        check("Transition Speed Low < Medium < High on dark->bright cut",
-                upAfter200[0] < upAfter200[1] && upAfter200[1] < upAfter200[2]);
-        check("Transition Speed Low > Medium > High (slower drop) on bright->dark cut",
-                dnAfter200[0] > dnAfter200[1] && dnAfter200[1] > dnAfter200[2]);
-        check("All Transition Speed modes respect bounded per-tick log-slew caps", capsRespected);
-
-        // 3-frame median pre-filter suppresses a 1-frame non-cut spike on steady shot
-        ConfigStore.Settings medCfg = defaultCfg();
-        medCfg.brightenSpeed = medCfg.dimSpeed = ConfigStore.TRANSITION_MEDIUM;
-        JointLaserGammaEngine filtEng = new JointLaserGammaEngine();
-        FrameMetrics steady = makeMetrics(3.5, 28.0, 36.0, 48.0, 0.60, false);
-        int baseL = filtEng.step(steady, 1000L, false, 1000, medCfg).targetLaser;
-        filtEng.step(steady, 1040L, false, 1000, medCfg);
-        FrameMetrics spike = makeMetrics(22.0, 62.0, 74.0, 88.0, 0.15, false);
-        int afterSpike = filtEng.step(spike, 1080L, false, 1000, medCfg).targetLaser;
-        check("3-frame median pre-filter suppresses 1-frame non-cut bright spike", afterSpike == baseL);
-
-        // Direction-reversal hold suppresses brief reversal micro-pumping
-        JointLaserGammaEngine revEng = new JointLaserGammaEngine();
-        int r0 = revEng.step(steady, 1000L, false, 1000, medCfg).targetLaser;
-        FrameMetrics slightlyBrighter = makeMetrics(6.5, 36.0, 44.0, 56.0, 0.45, false);
-        revEng.step(slightlyBrighter, 1040L, false, 1000, medCfg);
-        revEng.step(slightlyBrighter, 1080L, false, 1000, medCfg);
-        int rUp = revEng.step(slightlyBrighter, 1120L, false, 1000, medCfg).targetLaser;
-        FrameMetrics slightDip = makeMetrics(3.0, 26.0, 34.0, 46.0, 0.62, false);
-        revEng.step(slightDip, 1160L, false, 1000, medCfg);
-        int rHold = revEng.step(slightDip, 1200L, false, 1000, medCfg).targetLaser;
-        check("direction-reversal hold suppresses brief reversal within hold window",
-                rUp > r0 && rHold >= rUp);
-    }
-
-    private static void testEngineHysteresisAntiPump() {
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        ConfigStore.Settings cfg = defaultCfg();
-        FrameMetrics m1 = makeMetrics(3.5, 28.0, 36.0, 48.0, 0.60, false);
-        int l0 = eng.step(m1, 1000L, false, 1000, cfg).targetLaser;
-
-        // Tiny ±0.4% flicker -> held rock-steady inside 2.5% deadband
-        FrameMetrics mTiny = makeMetrics(3.6, 28.4, 36.3, 48.2, 0.60, false);
-        int l1 = eng.step(mTiny, 1066L, false, 1000, cfg).targetLaser;
-        check("steady-shot hysteresis deadband holds laser rock solid", l1 == l0);
-    }
-
-    private static void testEngineHdrDarkScene() {
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        ConfigStore.Settings cfg = defaultCfg();
-        FrameMetrics hdrDark = makeMetrics(0.9, 15.0, 22.0, 40.0, 0.88, false);
-        JointLaserGammaEngine.StepResult res = eng.step(hdrDark, 1000L, true, 650, cfg);
-        check("HDR10 dark scene respects custom ceiling 650 and dims deeply", res.targetLaser < 220 && res.targetLaser >= 25);
-        check("HDR10 dark scene drives accurate compensating LUT (L*G ~= 1.0, G > 1.5x)",
-                res.lutResult.linearGain > 1.5
-                        && Math.abs(res.appliedOpticalRatio * res.lutResult.linearGain - 1.0) < 0.02);
-    }
-
-    private static void testEngineChromaFogAntiPumpJndStaticHold() {
-        // 1. Chroma Peak-RGB headroom protection keeps saturated neon higher than neutral same-luma
-        ConfigStore.Settings cfg = defaultCfg();
-        FrameMetrics neutral = makeMetrics(1.2, 10.0, 14.0, 22.0, 0.85, false);
-        neutral.p95PeakRgbPct = 14.0;
-        neutral.p995PeakRgbPct = 22.0;
-        FrameMetrics neon = neutral.copy();
-        neon.p95PeakRgbPct = 68.0;
-        neon.p995PeakRgbPct = 92.0;
-        JointLaserGammaEngine eNeut = new JointLaserGammaEngine();
-        JointLaserGammaEngine eNeon = new JointLaserGammaEngine();
-        int lNeut = eNeut.step(neutral, 1000L, false, 1000, cfg).targetLaser;
-        int lNeon = eNeon.step(neon, 1000L, false, 1000, cfg).targetLaser;
-        check("peak-RGB chroma protection raises laser on saturated neon", lNeon > lNeut);
-
-        // 2. Shadow-density fog guard lifts floor gently on dense foggy shadows
-        FrameMetrics fog = makeMetrics(0.4, 8.0, 12.0, 18.0, 0.96, false);
-        fog.nearBlackDetailFrac = 0.70;
-        fog.bimodalScore = 0.08;
-        FrameMetrics clear = fog.copy();
-        clear.nearBlackDetailFrac = 0.05;
-        int lFog = new JointLaserGammaEngine().step(fog, 1000L, false, 1000, cfg).targetLaser;
-        int lClear = new JointLaserGammaEngine().step(clear, 1000L, false, 1000, cfg).targetLaser;
-        check("shadow-density fog guard lifts foggy floor above clean dark floor", lFog > lClear);
-
-        // 3. Variance-adaptive anti-pump activates on oscillating firelight & resets on confirmed cut
-        JointLaserGammaEngine apEng = new JointLaserGammaEngine();
-        long ts = 1000L;
-        JointLaserGammaEngine.StepResult apRes = null;
-        for (int i = 0; i < 16; i++) {
-            FrameMetrics flick = (i % 2 == 0)
-                    ? makeMetrics(1.0, 14.0, 22.0, 35.0, 0.85, false)
-                    : makeMetrics(12.0, 48.0, 62.0, 80.0, 0.25, false);
-            apRes = apEng.step(flick, ts, false, 1000, cfg);
-            ts += 66L;
-        }
-        check("oscillating firelight engages varianceAntiPumpFactor > 0.3",
-                apRes != null && apRes.varianceAntiPumpFactor > 0.3);
-        FrameMetrics cutBright = makeMetrics(40.0, 85.0, 92.0, 98.0, 0.02, true);
-        apEng.step(cutBright, ts, false, 1000, cfg);
-        cutBright.shotCutDetected = false;
-        JointLaserGammaEngine.StepResult postCut = apEng.step(cutBright, ts + 66L, false, 1000, cfg);
-        check("confirmed cut resets anti-pump ring cleanly",
-                postCut.fastCutActive && postCut.varianceAntiPumpFactor == 0.0);
-
-        // 4. Weber JND steady-shot rate limiter caps single-tick bright jump without a cut
-        JointLaserGammaEngine jndEng = new JointLaserGammaEngine();
-        FrameMetrics steadyDark = makeMetrics(1.0, 12.0, 18.0, 25.0, 0.90, false);
-        JointLaserGammaEngine.StepResult rJ0 = jndEng.step(steadyDark, 1000L, false, 1000, cfg);
-        FrameMetrics noCutJump = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, false);
-        JointLaserGammaEngine.StepResult rJ1 = jndEng.step(noCutJump, 1066L, false, 1000, cfg);
-        // Upward cap 0.45/s * 0.066s = +3% log optical gain max in 1 steady tick without cut
-        check("Weber JND steady slew limits 1-tick jump (< +8% optical) without cut",
-                rJ1.appliedOpticalRatio <= rJ0.appliedOpticalRatio * 1.08);
-
-        // 5. Static UI hold after >2000ms of sceneDiffPct <= 0.02 freezes dimming while live LUT slider works
-        JointLaserGammaEngine holdEng = new JointLaserGammaEngine();
-        FrameMetrics menu = makeMetrics(4.0, 26.0, 35.0, 50.0, 0.60, false);
-        menu.sceneDiffPct = 0.01;
-        JointLaserGammaEngine.StepResult h0 = holdEng.step(menu, 1000L, false, 1000, cfg);
-        holdEng.step(menu, 2200L, false, 1000, cfg);
-        JointLaserGammaEngine.StepResult h2 = holdEng.step(menu, 3100L, false, 1000, cfg);
-        check("Static UI Hold engages after 2000ms still screen", h2.staticUiHold);
-        menu.linearAplPct = 20.0;
-        menu.p90LumaPct = 65.0;
-        JointLaserGammaEngine.StepResult hFrozen = holdEng.step(menu, 3200L, false, 1000, cfg);
-        check("Static UI Hold freezes laser during still UI", hFrozen.staticUiHold && hFrozen.targetLaser == h0.targetLaser);
-    }
-
-    private static void testEngineSeparateSdrAndHdrProfiles() {
-        ConfigStore.Settings cfg = defaultCfg();
-        // Configure diverging SDR vs HDR10 profiles
-        cfg.sdrDimmingFloor = 200;
-        cfg.sdrDimmingStrength = ConfigStore.STRENGTH_SUBTLE;
-        cfg.sdrMaxLinearGain = 4.0f;
-        cfg.sdrLutCompensationEnabled = true;
-        cfg.sdrLowEndLutLiftPct = 16;
-
-        cfg.hdrDimmingFloor = 15;
-        cfg.hdrDimmingStrength = ConfigStore.STRENGTH_DEEP;
-        cfg.hdrMaxLinearGain = 8.0f;
-        cfg.hdrLutCompensationEnabled = false;
-        cfg.hdrLowEndLutLiftPct = -16;
-
-        FrameMetrics dark = makeMetrics(0.6, 10.0, 16.0, 28.0, 0.92, false);
-        JointLaserGammaEngine.StepResult rSdr = new JointLaserGammaEngine().step(dark, 1000L, false, 1000, cfg);
-        JointLaserGammaEngine.StepResult rHdr = new JointLaserGammaEngine().step(dark, 1000L, true, 1000, cfg);
-
-        check("SDR profile uses sdrDimmingFloor=200 while HDR dims below 200",
-                rSdr.targetLaser >= 200 && rHdr.targetLaser < 180 && rHdr.targetLaser >= 15);
-        check("SDR profile enables LUT compensation while HDR profile disables LUT comp cleanly",
-                !rSdr.lutResult.isIdentity && rHdr.lutResult.isIdentity);
-
-        // Now turn HDR LUT comp back ON and verify HDR lowEndLutLiftPct (-16) differs from SDR (+16)
-        cfg.hdrLutCompensationEnabled = true;
-        JointLaserGammaEngine.StepResult rHdrLut = new JointLaserGammaEngine().step(dark, 1000L, true, 1000, cfg);
-        check("HDR low-end lift (-16) differs from SDR (+16) independently",
-                rSdr.lutResult.lut[13] != rHdrLut.lutResult.lut[13] && !rHdrLut.lutResult.isIdentity);
-    }
-
-    // ------------------------------------------------------------------
-    // FftbEngine tests
-    // ------------------------------------------------------------------
-
-    private static void testFftbFadeAndZeroDebounceWake() {
-        FftbEngine fftb = new FftbEngine();
-        FrameMetrics blank = new FrameMetrics();
-        blank.valid = true;
-        blank.pixelExact = true;
-        blank.maxRgb = 2;
-        blank.pixelsAboveThreshold = 0;
-
-        // Frame 1 with requiredEntryFrames=1 kicks in immediately and reduces laser on tick 1
-        FftbEngine.Step s1 = fftb.evaluateWithFade(blank, 1000L, ConfigStore.FFTB_VIDEO_BLACK, 1,
-                ConfigStore.FFTB_FADE_FAST, 150, 3, 150);
-        check("FFTB enters FADING_OUT on 1st black frame with immediate drop",
-                s1.state == FftbEngine.STATE_FADING_OUT && s1.action == FftbEngine.ACTION_FADE_STEP && s1.fadeBacklight < 150);
-
-        // Instant abort if 2nd frame has content/subtitle
-        FrameMetrics wake = new FrameMetrics();
-        wake.valid = true;
-        wake.pixelExact = true;
-        wake.maxRgb = 45;
-        wake.pixelsAboveThreshold = 300;
-        wake.fastVetoTriggered = true;
-        FftbEngine.Step abortStep = fftb.evaluateWithFade(wake, 1066L, ConfigStore.FFTB_VIDEO_BLACK, 1,
-                ConfigStore.FFTB_FADE_FAST, s1.fadeBacklight, 3, 150);
-        check("FFTB aborts FADING_OUT immediately on content", abortStep.state == FftbEngine.STATE_FADING_IN);
-
-        // Instant mode cuts laser on frame 1
-        FftbEngine fftbInst = new FftbEngine();
-        FftbEngine.Step sInst = fftbInst.evaluateWithFade(blank, 1000L, ConfigStore.FFTB_VIDEO_BLACK, 1,
-                ConfigStore.FFTB_FADE_INSTANT, 150, 3, 150);
-        check("FFTB Instant mode closes laser on 1st black frame",
-                fftbInst.isLaserBlanked() && sInst.action == FftbEngine.ACTION_CLOSE_LASER);
-
-        // Full fade-out to BLANKED + zero-debounce wake at hwMin=3
-        FftbEngine fftbFull = new FftbEngine();
-        long t = 1000L;
-        FftbEngine.Step s = null;
-        for (int i = 0; i < 20 && !fftbFull.isLaserBlanked(); i++) {
-            s = fftbFull.evaluateWithFade(blank, t, ConfigStore.FFTB_VIDEO_BLACK, 1,
-                    ConfigStore.FFTB_FADE_FAST, 150, 3, 150);
-            t += 40L;
-        }
-        check("FFTB completes fade-out to BLANKED", fftbFull.isLaserBlanked() && s.action == FftbEngine.ACTION_CLOSE_LASER);
-
-        FftbEngine.Step w = fftbFull.evaluateWithFade(wake, t, ConfigStore.FFTB_VIDEO_BLACK, 1,
-                ConfigStore.FFTB_FADE_FAST, 3, 3, 150);
-        check("FFTB wakes on 1st non-blank frame at hwMin=3",
-                w.action == FftbEngine.ACTION_OPEN_LASER && w.fadeBacklight == 3);
-    }
-
     private static void testLutManualInputKneeMode() {
         // 1. SDR L=0.50 (s = 2^(1/2.2) ~= 1.370), manual input knee 0.50 -> effKnee ~= s * 0.50
         DynamicLutSolver.Result sdr = DynamicLutSolver.solve(
@@ -678,164 +304,6 @@ public final class DynamicEngineUnitTests {
         int roundTrip = inv[Math.round(res.lut[64] * 255f / 4095f)];
         check("buildInverseLut256 accurate round-trip and pinned endpoints",
                 inv[0] == 0 && inv[255] == 255 && Math.abs(roundTrip - 64) <= 1);
-    }
-
-    private static void testFftbGradualFadeDurations() {
-        check("FFTB fade durations match Instant/0.5s/1.0s/2.0s",
-                FftbEngine.fadeOutDurationMs(ConfigStore.FFTB_FADE_INSTANT) == 0L
-                        && FftbEngine.fadeOutDurationMs(ConfigStore.FFTB_FADE_FAST) == 500L
-                        && FftbEngine.fadeOutDurationMs(ConfigStore.FFTB_FADE_CINEMA) == 1000L
-                        && FftbEngine.fadeOutDurationMs(ConfigStore.FFTB_FADE_SLOW) == 2000L);
-        check("FFTB fade labels show explicit times",
-                ConfigStore.fftbFadeLabel(ConfigStore.FFTB_FADE_INSTANT).contains("0s")
-                        && ConfigStore.fftbFadeLabel(ConfigStore.FFTB_FADE_FAST).contains("0.5s")
-                        && ConfigStore.fftbFadeLabel(ConfigStore.FFTB_FADE_CINEMA).contains("1.0s")
-                        && ConfigStore.fftbFadeLabel(ConfigStore.FFTB_FADE_SLOW).contains("2.0s"));
-
-        FrameMetrics blank = new FrameMetrics();
-        blank.valid = true;
-        blank.pixelExact = true;
-        blank.maxRgb = 0;
-
-        int[] modes = { ConfigStore.FFTB_FADE_FAST, ConfigStore.FFTB_FADE_CINEMA, ConfigStore.FFTB_FADE_SLOW };
-        long[] expectedMs = { 500L, 1000L, 2000L };
-        for (int idx = 0; idx < modes.length; idx++) {
-            FftbEngine e = new FftbEngine();
-            long t = 0L;
-            int prevBl = 200;
-            boolean monoDown = true;
-            FftbEngine.Step last = null;
-            for (int step = 0; step < 100 && !e.isLaserBlanked(); step++) {
-                last = e.evaluateWithFade(blank, t, ConfigStore.FFTB_VIDEO_BLACK, 1,
-                        modes[idx], 200, 3, 200);
-                if (last.fadeBacklight > prevBl) monoDown = false;
-                prevBl = last.fadeBacklight;
-                t += 25L;
-            }
-            long totalMs = t - 25L;
-            check("FFTB mode " + modes[idx] + " gradually dims monotonically over ~" + expectedMs[idx] + "ms",
-                    e.isLaserBlanked() && monoDown && totalMs >= expectedMs[idx] && totalMs <= expectedMs[idx] + 50L);
-        }
-    }
-
-    private static void testFftbStaticHoldExemption() {
-        ConfigStore.Settings cfg = defaultCfg();
-        JointLaserGammaEngine jEng = new JointLaserGammaEngine();
-        FftbEngine fEng = new FftbEngine();
-
-        FrameMetrics pureBlack = new FrameMetrics();
-        pureBlack.valid = true;
-        pureBlack.pixelExact = true;
-        pureBlack.maxRgb = 0;
-        pureBlack.linearAplPct = 0.0;
-        pureBlack.sceneDiffPct = 0.0;
-
-        boolean sawHoldOnBlack = false;
-        boolean reachedBlanked = false;
-        boolean stayedBlankedPast3500 = true;
-        for (long t = 0L; t <= 4000L; t += 40L) {
-            pureBlack.timestampMs = t;
-            JointLaserGammaEngine.StepResult jr = jEng.step(pureBlack, t, false, 1000, cfg);
-            if (jr.staticUiHold) {
-                sawHoldOnBlack = true;
-            }
-            // Mirrors DynamicEngineService allowFftbThisTick gate
-            boolean allowFftb = fEng.isOwningLaser() || !jr.staticUiHold;
-            if (allowFftb) {
-                fEng.evaluateWithFade(pureBlack, t, ConfigStore.FFTB_VIDEO_BLACK, 1,
-                        ConfigStore.FFTB_FADE_SLOW, jr.targetLaser, 3, jr.targetLaser);
-            }
-            int failAct = fEng.checkStaleFailsafe(t);
-            if (failAct != FftbEngine.ACTION_KEEP) {
-                stayedBlankedPast3500 = false;
-            }
-            if (fEng.isLaserBlanked()) {
-                reachedBlanked = true;
-            } else if (t >= 2500L) {
-                stayedBlankedPast3500 = false;
-            }
-        }
-        check("Pure-black frames held 4000ms never trigger Static UI Hold", !sawHoldOnBlack);
-        check("Slow (2.0s) FFTB reaches BLANKED and stays blanked past 3500ms",
-                reachedBlanked && stayedBlankedPast3500 && fEng.isLaserBlanked());
-
-        JointLaserGammaEngine uiEng = new JointLaserGammaEngine();
-        FrameMetrics staticUi = new FrameMetrics();
-        staticUi.valid = true;
-        staticUi.pixelExact = true;
-        staticUi.maxRgb = 120;
-        staticUi.linearAplPct = 15.0;
-        staticUi.sceneDiffPct = 0.0;
-        staticUi.p90LumaPct = 40.0;
-        staticUi.p95LumaPct = 50.0;
-        staticUi.p995LumaPct = 60.0;
-        uiEng.step(staticUi, 0L, false, 1000, cfg);
-        uiEng.step(staticUi, 1200L, false, 1000, cfg);
-        JointLaserGammaEngine.StepResult uiHeld = uiEng.step(staticUi, 2500L, false, 1000, cfg);
-        check("Non-black static UI frame held 2500ms still engages Static UI Hold", uiHeld.staticUiHold);
-    }
-
-    private static void testEngineOpticalScatterGuardSubtitleCapAndRecovery() {
-        ConfigStore.Settings cfgOff = new ConfigStore.Settings();
-        cfgOff.opticalScatterGuardEnabled = false;
-        cfgOff.sdrDimmingFloor = 15;
-        cfgOff.sdrDimmingStrength = ConfigStore.STRENGTH_DEEP;
-        cfgOff.sdrMaxLinearGain = 8.0f;
-
-        ConfigStore.Settings cfgOn = cfgOff.copy();
-        cfgOn.opticalScatterGuardEnabled = true;
-        cfgOn.nativeContrastRatio = 6000;
-        cfgOn.ansiContrastRatio = 500; // High intra-frame scatter relative to 6000:1 native CR
-
-        FrameMetrics hazy = new FrameMetrics();
-        hazy.valid = true;
-        hazy.preLutCapture = true;
-        hazy.linearAplPct = 10.0;
-        hazy.p90LumaPct = 10.0;
-        hazy.p95LumaPct = 12.0;
-        hazy.p995LumaPct = 14.0;
-
-        JointLaserGammaEngine eOff = new JointLaserGammaEngine();
-        JointLaserGammaEngine eOn = new JointLaserGammaEngine();
-        JointLaserGammaEngine.StepResult rOff = eOff.step(hazy, 1000L, false, 1000, cfgOff);
-        JointLaserGammaEngine.StepResult rOn = eOn.step(hazy, 1000L, false, 1000, cfgOn);
-        check("Optical Scatter Guard raises floor on high-scatter scene only when enabled",
-                rOn.targetLaser > rOff.targetLaser && rOn.intraSceneScatterNits > 0.0);
-
-        ConfigStore.Settings cfgDyn = cfgOff.copy();
-        cfgDyn.opticalScatterGuardEnabled = true;
-        cfgDyn.applyIrisPreset(ConfigStore.IRIS_DYNAMIC);
-        FrameMetrics pitchDark = new FrameMetrics();
-        pitchDark.valid = true;
-        pitchDark.preLutCapture = true;
-        pitchDark.linearAplPct = 0.02;
-        pitchDark.p90LumaPct = 2.0;
-        pitchDark.p95LumaPct = 3.0;
-        pitchDark.p995LumaPct = 4.0;
-        JointLaserGammaEngine eDyn = new JointLaserGammaEngine();
-        JointLaserGammaEngine.StepResult rDyn = eDyn.step(pitchDark, 1000L, false, 1000, cfgDyn);
-        check("Dynamic Iris preset enforces >=45/1000 floor and <=4.5x maxGain",
-                rDyn.targetLaser >= 45 && rDyn.lutResult.linearGain <= 4.501);
-
-        // Subtitle-only black frame caps LUT gain at 3.0x
-        FrameMetrics subBlack = new FrameMetrics();
-        subBlack.valid = true;
-        subBlack.preLutCapture = true;
-        subBlack.linearAplPct = 0.02;
-        subBlack.p90LumaPct = 2.0;
-        subBlack.p95LumaPct = 3.0;
-        subBlack.p995LumaPct = 4.0;
-        subBlack.maxRgb = 220;
-        JointLaserGammaEngine eSub = new JointLaserGammaEngine();
-        JointLaserGammaEngine.StepResult rSub = eSub.step(subBlack, 1000L, false, 1000, cfgOff);
-        check("Subtitle-only black caps LUT linearGain <= 1.85x",
-                rSub.lutResult.linearGain <= 1.86);
-
-        // DRM/HDCP capture loss smoothly recovers smoothedL upward toward 1.0
-        JointLaserGammaEngine.StepResult rRec1 = eSub.step(null, 1100L, false, 1000, cfgOff);
-        JointLaserGammaEngine.StepResult rRec2 = eSub.step(null, 1200L, false, 1000, cfgOff);
-        check("Capture loss smoothly ramps laser upward toward baseline ceiling",
-                rRec1.targetLaser > rSub.targetLaser && rRec2.targetLaser > rRec1.targetLaser);
     }
 
     private static void testVssCaptureInterleavedAndSubtitleUnmask() {
@@ -895,99 +363,6 @@ public final class DynamicEngineUnitTests {
                         && m.wfPeakRgb64[56] >= 200
                         && m.wfDensity[8 * FrameMetrics.WF_BINS] > 0
                         && m.wfDensity[56 * FrameMetrics.WF_BINS + (220 >> 3)] > 0);
-    }
-
-    private static void testFftbStaleFailsafe() {
-        FftbEngine fftb = new FftbEngine();
-        FrameMetrics blank = new FrameMetrics();
-        blank.valid = true;
-        blank.pixelExact = true;
-        blank.maxRgb = 0;
-        blank.timestampMs = 1000L;
-
-        fftb.evaluateWithFade(blank, 1000L, ConfigStore.FFTB_VIDEO_BLACK, 1,
-                ConfigStore.FFTB_FADE_INSTANT, 50, 3, 50);
-        check("FFTB instant blanked", fftb.isLaserBlanked());
-        int fail = fftb.checkStaleFailsafe(2600L);
-        check("FFTB stale frame >1.5s forces laser OPEN", fail == FftbEngine.ACTION_OPEN_LASER && !fftb.isLaserBlanked());
-    }
-
-    private static FftbEngine.Step fftbTick(FftbEngine e, FrameMetrics m, long t, int cur) {
-        return e.evaluateWithFade(m, t, ConfigStore.FFTB_VIDEO_BLACK, 3, ConfigStore.FFTB_FADE_CINEMA, cur, 3, 500);
-    }
-
-    private static void testFftbBriefBlackAndAbort() {
-        FrameMetrics blank = new FrameMetrics();
-        blank.valid = true;
-        blank.pixelExact = true;
-        FrameMetrics scene = blank.copy();
-        scene.maxRgb = 200;
-        scene.pixelsAboveThreshold = 5000;
-        scene.fastVetoTriggered = true;
-
-        FftbEngine e = new FftbEngine();
-        fftbTick(e, scene, 0L, 500);
-        check("FFTB ignores a 2-frame black flash",
-                fftbTick(e, blank, 40L, 500).action == FftbEngine.ACTION_KEEP
-                        && fftbTick(e, blank, 80L, 500).action == FftbEngine.ACTION_KEEP
-                        && fftbTick(e, scene, 120L, 500).action == FftbEngine.ACTION_KEEP);
-
-        long t = 160L;
-        int cur = 500;
-        FftbEngine.Step s = null;
-        for (int i = 0; i < 8; i++, t += 40L) {
-            s = fftbTick(e, blank, t, cur);
-            if (s.action != FftbEngine.ACTION_KEEP) cur = s.fadeBacklight;
-        }
-        check("FFTB fades out on sustained black", s.state == FftbEngine.STATE_FADING_OUT && cur < 500);
-        double prevScale = s.fadeCompScale;
-        int prevBl = cur;
-        boolean neverDrops = true;
-        for (int i = 0; i < 20 && e.isOwningLaser(); i++, t += 40L) {
-            // One more black frame mid fade-in must not disturb the fade either
-            s = fftbTick(e, i == 4 ? blank : scene, t, prevBl);
-            if (s.fadeCompScale < prevScale - 1e-9 || s.fadeBacklight < prevBl) neverDrops = false;
-            prevScale = s.fadeCompScale;
-            prevBl = s.fadeBacklight;
-        }
-        check("Aborted FFTB fade only ever brightens back to target",
-                neverDrops && !e.isOwningLaser() && prevBl == 500 && prevScale == 1.0);
-    }
-
-    private static void testStaticHoldWaitsForTarget() {
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        ConfigStore.Settings cfg = defaultCfg();
-        eng.step(makeMetrics(32.0, 72.0, 84.0, 96.0, 0.05, false), 1000L, false, 1000, cfg);
-        FrameMetrics still = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, true);
-        JointLaserGammaEngine.StepResult r = eng.step(still, 1040L, false, 1000, cfg);
-        still.shotCutDetected = false;
-        for (long t = 1080L; t <= 31_000L; t += 40L) r = eng.step(still, t, false, 1000, cfg);
-        check("Still image after a cut reaches its target before Static UI Hold freezes it",
-                r.staticUiHold && Math.abs(r.appliedOpticalRatio / r.targetOpticalRatio - 1.0) < 0.10);
-    }
-
-    private static void testSubtitleCapEases() {
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        ConfigStore.Settings cfg = defaultCfg();
-        FrameMetrics none = makeMetrics(0.05, 3.0, 3.5, 4.0, 1.0, false);
-        none.sceneDiffPct = 0.5;
-        none.maxRgb = 60;
-        FrameMetrics sub = none.copy();
-        sub.maxRgb = 235;
-        long t = 1000L;
-        double prev = eng.step(none, t, false, 1000, cfg).lutResult.linearGain;
-        check("Near-black scene starts at calibrated ~2.85x gain", prev > 2.75 && prev < 3.05);
-        boolean smooth = true;
-        double afterSub = 0.0;
-        for (int i = 0; i < 100; i++) {
-            t += 40L;
-            double g = eng.step(i < 25 ? sub : none, t, false, 1000, cfg).lutResult.linearGain;
-            if (Math.abs(Math.log(g / prev)) > 0.08) smooth = false;
-            if (i == 24) afterSub = g;
-            prev = g;
-        }
-        check("Subtitle gain cap eases in and out (< 8% per frame)", smooth);
-        check("Subtitle gain cap still reaches 1.85x and fully releases", afterSub < 1.86 && prev > 2.75);
     }
 
     /** The firmware reports about 1.15x the applied level; that must never move the ceiling. */
@@ -1067,11 +442,11 @@ public final class DynamicEngineUnitTests {
 
     // Synthetic laser: the channels lose light differently, so a gray scale needs per-channel LUTs
     private static final double[][] PRIMARIES = { {0.68, 0.31}, {0.17, 0.77}, {0.14, 0.05} };
-    private static final int[] CAL_LEVELS = { 25, 100, 200, 300 };
-    private static final double[][] CAL_LIGHT = {
+    static final int[] CAL_LEVELS = { 25, 100, 200, 300 };
+    static final double[][] CAL_LIGHT = {
             {0.100, 0.125, 0.090}, {0.370, 0.402, 0.351}, {0.702, 0.690, 0.681}, {1.0, 1.0, 1.0} };
 
-    private static String calibrationText(double gamma, int[] levels, double[][] light) {
+    static String calibrationText(double gamma, int[] levels, double[][] light) {
         double[] reference = { 4.2, 14.5, 1.4 };
         StringBuilder sb = new StringBuilder("gamma " + gamma + "\n");
         String[] names = { "red", "green", "blue" };
@@ -1245,85 +620,6 @@ public final class DynamicEngineUnitTests {
         }
     }
 
-    private static FrameMetrics peakFrame(double peakPct, double apl) {
-        FrameMetrics m = makeMetrics(apl, peakPct / 2, peakPct * 0.8, peakPct * 0.9, 0.5, false);
-        m.p995PeakRgbPct = peakPct;
-        m.maxRgb = (int) Math.round(peakPct * 2.55);
-        return m;
-    }
-
-    /** A picture that brightens without a cut and then stands still must reach its full light. */
-    private static void testStillPictureGetsItsLight() {
-        ConfigStore.Settings cfg = new ConfigStore.Settings();
-        cfg.laserCalibration = calibrationText(2.4, CAL_LEVELS, CAL_LIGHT);
-        JointLaserGammaEngine engine = new JointLaserGammaEngine();
-        long now = 1000L;
-        int laser = 0;
-        for (double peak : new double[] {55, 100}) {
-            for (int i = 0; i < 1000; i++, now += 40L) {
-                laser = engine.step(peakFrame(peak, peak / 2), now, false, 300, cfg).targetLaser;
-            }
-        }
-        check("A still white picture is not frozen below the ceiling, got " + laser, laser == 300);
-    }
-
-    private static void testReferenceDimming() {
-        LaserCalibration cal = LaserCalibration.parse(calibrationText(2.4, CAL_LEVELS, CAL_LIGHT));
-        ConfigStore.Settings cfg = new ConfigStore.Settings();
-        cfg.laserCalibration = calibrationText(2.4, CAL_LEVELS, CAL_LIGHT);
-
-        boolean exact = true;
-        for (double peak : new double[] {45, 60, 75, 89}) {
-            // Very different brightness around the same peak: only the peak decides
-            for (double apl : new double[] {0.5, 30.0}) {
-                JointLaserGammaEngine.StepResult r = new JointLaserGammaEngine()
-                        .step(peakFrame(peak, apl), 1000L, false, 300, cfg);
-                double need = Math.pow(peak / 100.0 / 0.90, 2.4);
-                double out = r.lutResult.rgb[1][(int) Math.round(peak * 2.55)] / 4095.0;
-                exact &= r.appliedOpticalRatio >= need - 1e-9 && cal.ratio(r.targetLaser - 1) < need
-                        && out <= 0.902
-                        && Arrays.equals(r.lutResult.rgb[0], cal.compensation(r.targetLaser).rgb[0]);
-            }
-        }
-        check("With a calibration the laser is the lowest that keeps the 99.5 % peak below the knee", exact);
-        check("A full-range peak stays at the ceiling",
-                new JointLaserGammaEngine().step(peakFrame(100, 1.0), 1000L, false, 300, cfg).targetLaser == 300);
-        cfg.sdrDimmingFloor = 3;
-        check("A black frame never goes below the lowest measurement",
-                new JointLaserGammaEngine().step(peakFrame(0, 0.0), 1000L, false, 300, cfg).targetLaser == 25);
-        cfg.sdrDimmingFloor = 60;
-        check("A black frame stops at a higher configured floor",
-                new JointLaserGammaEngine().step(peakFrame(0, 0.0), 1000L, false, 300, cfg).targetLaser == 60);
-        cfg.sdrDimmingFloor = 25;
-
-        JointLaserGammaEngine engine = new JointLaserGammaEngine();
-        engine.step(peakFrame(100, 40.0), 1000L, false, 300, cfg);
-        boolean matched = true;
-        int frames = 0, lowest = 300;
-        long now = 1000L;
-        for (int i = 0; i < 400; i++) {
-            now += 40L;
-            JointLaserGammaEngine.StepResult r = engine.step(peakFrame(30, 1.0), now, false, 300, cfg);
-            JointLaserGammaEngine.StepResult between = engine.advance(now + 20L);
-            for (JointLaserGammaEngine.StepResult f : new JointLaserGammaEngine.StepResult[] {r, between}) {
-                if (f == null) continue;
-                frames++;
-                lowest = Math.min(lowest, f.targetLaser);
-                char[][] want = cal.compensation(f.targetLaser).rgb;
-                for (int c = 0; c < 3; c++) matched &= Arrays.equals(want[c], f.lutResult.rgb[c]);
-            }
-        }
-        check("Every frame of a ramp carries the LUT of its own laser level",
-                matched && frames > 400 && lowest < 100);
-
-        JointLaserGammaEngine.StepResult hdr = new JointLaserGammaEngine()
-                .step(peakFrame(40, 1.0), 1000L, true, 300, cfg);
-        JointLaserGammaEngine.StepResult plain = new JointLaserGammaEngine()
-                .step(peakFrame(40, 1.0), 1000L, true, 300, new ConfigStore.Settings());
-        check("HDR ignores the calibration",
-                hdr.targetLaser == plain.targetLaser && Arrays.equals(hdr.lutResult.lut, plain.lutResult.lut));
-    }
-
     private static void testSignalState() {
         SignalState s = new SignalState(true);
         check("One wrong or failed HDR read does not switch profiles",
@@ -1338,81 +634,6 @@ public final class DynamicEngineUnitTests {
 
     }
 
-    /** Ticks (40 ms each) until the laser is within 5% of its target, without a detected cut. */
-    private static int settleTicks(FrameMetrics from, FrameMetrics to, int brighten, int dim) {
-        ConfigStore.Settings cfg = defaultCfg();
-        cfg.brightenSpeed = brighten;
-        cfg.dimSpeed = dim;
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        long t = 1000L;
-        eng.step(from, t, false, 1000, cfg);
-        for (int i = 1; i < 1000; i++) {
-            t += 40L;
-            JointLaserGammaEngine.StepResult r = eng.step(to, t, false, 1000, cfg);
-            if (Math.abs(r.appliedOpticalRatio / r.targetOpticalRatio - 1.0) < 0.05) return i;
-        }
-        return 1000;
-    }
-
-    private static void testSeparateSpeeds() {
-        FrameMetrics dark = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, false);
-        FrameMetrics bright = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, false);
-        dark.sceneDiffPct = bright.sceneDiffPct = 0.5;
-        int lo = ConfigStore.TRANSITION_LOW, hi = ConfigStore.TRANSITION_HIGH;
-        int upFast = settleTicks(dark, bright, hi, lo);
-        int downSlow = settleTicks(bright, dark, hi, lo);
-        check("Brighten speed only affects brightening",
-                upFast == settleTicks(dark, bright, hi, hi) && upFast < settleTicks(dark, bright, lo, lo));
-        check("Dim speed only affects dimming",
-                downSlow == settleTicks(bright, dark, lo, lo) && downSlow > settleTicks(bright, dark, hi, hi));
-    }
-
-    private static void testAdvanceBetweenFrames() {
-        ConfigStore.Settings cfg = defaultCfg();
-        FrameMetrics dark = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, false);
-        FrameMetrics bright = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, false);
-        dark.sceneDiffPct = bright.sceneDiffPct = 0.5;
-
-        // 80 ms frames with and without an in-between step must follow the same ramp
-        JointLaserGammaEngine plain = new JointLaserGammaEngine();
-        JointLaserGammaEngine filled = new JointLaserGammaEngine();
-        plain.step(dark, 1000L, false, 1000, cfg);
-        filled.step(dark, 1000L, false, 1000, cfg);
-        boolean close = true;
-        boolean monotonic = true;
-        int biggestPlain = 0, biggestFilled = 0, prevP = -1, prevF = -1;
-        for (long t = 1080L; t <= 5000L; t += 80L) {
-            int p = plain.step(bright, t, false, 1000, cfg).targetLaser;
-            int f = filled.step(bright, t, false, 1000, cfg).targetLaser;
-            JointLaserGammaEngine.StepResult mid = filled.advance(t + 40L);
-            int m = (mid != null) ? mid.targetLaser : f;
-            if (prevP >= 0) {
-                biggestPlain = Math.max(biggestPlain, p - prevP);
-                biggestFilled = Math.max(biggestFilled, Math.max(f - prevF, m - f));
-                if (f < prevF || m < f) monotonic = false;
-            }
-            if (Math.abs(f - p) > 0.05 * p + 2) close = false;
-            prevP = p;
-            prevF = m;
-        }
-        check("In-between steps follow the same ramp", close && monotonic);
-        check("In-between steps roughly halve the largest laser step", biggestFilled <= 0.65 * biggestPlain);
-        int extra = 0;
-        while (extra < 200 && filled.advance(5100L + extra * 40L) != null) extra++;
-        check("In-between work stops once settled", extra < 200 && filled.advance(60_000L) == null);
-
-        // A one-frame flash is still ignored: an unconfirmed cut never advances
-        JointLaserGammaEngine flash = new JointLaserGammaEngine();
-        flash.step(dark, 1000L, false, 1000, cfg);
-        FrameMetrics cut = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, true);
-        flash.step(cut, 1080L, false, 1000, cfg);
-        check("Unconfirmed cut waits for the next real frame", flash.advance(1120L) == null);
-        // Out-of-order timestamps must not add movement
-        int before = filled.step(bright, 70_000L, false, 1000, cfg).targetLaser;
-        check("Older timestamp causes no jump",
-                Math.abs(filled.step(dark, 69_990L, false, 1000, cfg).targetLaser - before) <= 1);
-    }
-
     private static void testOutputPump() {
         try {
             final List<Integer> written = java.util.Collections.synchronizedList(new java.util.ArrayList<Integer>());
@@ -1422,15 +643,15 @@ public final class DynamicEngineUnitTests {
                 started.release();
                 release.acquireUninterruptibly();
                 written.add(f.laser);
-            }, last -> null);
+            });
             pump.start();
-            pump.submit(new OutputPump.Frame(null, 1, null, false));
+            pump.submit(new OutputPump.Frame(null, 1));
             started.acquire();
-            for (int i = 2; i <= 5; i++) pump.submit(new OutputPump.Frame(null, i, null, false));
+            for (int i = 2; i <= 5; i++) pump.submit(new OutputPump.Frame(null, i));
             release.release();
             started.acquire();
             check("Output skips stale frames and writes the newest", written.equals(Arrays.asList(1)));
-            pump.submit(new OutputPump.Frame(null, 6, null, false)); // queued behind the write of 5
+            pump.submit(new OutputPump.Frame(null, 6)); // queued behind the write of 5
             Thread ex = new Thread(() -> pump.runExclusive(() -> written.add(100)));
             ex.start();
             while (ex.getState() != Thread.State.BLOCKED) Thread.sleep(1L);
@@ -1440,23 +661,14 @@ public final class DynamicEngineUnitTests {
                     written.equals(Arrays.asList(1, 5, 100)));
             release.release(100);
             pump.close();
-            pump.submit(new OutputPump.Frame(null, 7, null, false));
+            pump.submit(new OutputPump.Frame(null, 7));
             pump.runExclusive(() -> written.add(200));
             check("Nothing is written after close", written.equals(Arrays.asList(1, 5, 100)));
 
-            final java.util.concurrent.CountDownLatch steps = new java.util.concurrent.CountDownLatch(4);
-            final int[] left = { 3 };
-            OutputPump ramp = new OutputPump(f -> steps.countDown(),
-                    last -> left[0]-- > 0 ? new OutputPump.Frame(null, 1, null, true) : null);
-            ramp.start();
-            ramp.submit(new OutputPump.Frame(null, 1, null, true));
-            check("Ramp continues between frames", steps.await(3, java.util.concurrent.TimeUnit.SECONDS));
-            ramp.close();
-
             final java.util.concurrent.CountDownLatch hit = new java.util.concurrent.CountDownLatch(1);
-            OutputPump bad = new OutputPump(f -> { hit.countDown(); throw new IllegalStateException("boom"); }, last -> null);
+            OutputPump bad = new OutputPump(f -> { hit.countDown(); throw new IllegalStateException("boom"); });
             bad.start();
-            bad.submit(new OutputPump.Frame(null, 1, null, false));
+            bad.submit(new OutputPump.Frame(null, 1));
             hit.await();
             boolean surfaced = false;
             for (int i = 0; i < 3000 && !surfaced; i++) {
@@ -1730,7 +942,7 @@ public final class DynamicEngineUnitTests {
                                 && statusOk.body.contains("\"hdrKneeMode\":0"));
 
                 HttpResp teleOk = httpCall(baseUrl, "GET", "/api/telemetry", null, cookiePair);
-                check("Web UI /api/telemetry returns histograms, lutLow16, nativeDble, scatterNits & EOTF params",
+                check("Web UI /api/telemetry returns histograms, lutLow16, nativeDble & EOTF params",
                         teleOk.code == 200
                                 && teleOk.body.contains("\"lumaHist\":[0,0,420")
                                 && teleOk.body.contains("\"peakHist\":")
@@ -1748,8 +960,7 @@ public final class DynamicEngineUnitTests {
                                 && teleOk.body.contains("\"effKnee\":")
                                 && teleOk.body.contains("\"peakNits\":170")
                                 && teleOk.body.contains("\"nativeDble\":0")
-                                && teleOk.body.contains("\"dbleSuppressed\":2")
-                                && teleOk.body.contains("\"scatterNits\":"));
+                                && teleOk.body.contains("\"dbleSuppressed\":2"));
 
                 check("ConfigStore.snapKnee preserves continuous 55..90 values and clamps bounds",
                         ConfigStore.snapKnee(72) == 72
@@ -1950,47 +1161,8 @@ public final class DynamicEngineUnitTests {
                         && ProfilePresets.parse(pp.toJson(), s150).sdr.length == 3);
     }
 
-    private static void testReleaseStaticHoldAndScreenApi() {
-        // 1. releaseStaticHold() unfreezes a held dark frame and immediately responds to screen size/gain change
-        ConfigStore.Settings cfg = defaultCfg();
-        cfg.screenSizeInches = 120;
-        cfg.screenGainPct = 130;
-        cfg.irisMode = ConfigStore.IRIS_F40;
-        cfg.hdrLookMode = ConfigStore.LOOK_STANDARD;
-        ConfigStore.applyScreenBaselineBoth(cfg, true);
-
-        JointLaserGammaEngine eng = new JointLaserGammaEngine();
-        FrameMetrics dark = makeMetrics(0.18, 8.2, 9.4, 14.5, 0.25, false);
-        dark.sceneDiffPct = 0.0;
-        dark.maxRgb = 180;
-        JointLaserGammaEngine.StepResult r = null;
-        long t = 1000L;
-        for (int i = 0; i < 150; i++, t += 40L) {
-            r = eng.step(dark, t, true, 1000, cfg);
-        }
-        int heldLaser = r.targetLaser;
-        check("Still dark HDR frame enters staticUiHold", r.staticUiHold);
-
-        ConfigStore.Settings bigScreen = cfg.copy();
-        bigScreen.screenSizeInches = 200;
-        bigScreen.screenGainPct = 60;
-        ConfigStore.applyScreenBaselineBoth(bigScreen, true);
-        JointLaserGammaEngine.StepResult stillFrozen = eng.step(dark, t, true, 1000, bigScreen);
-        t += 40L;
-        int minAllowedFrozen = Math.max(heldLaser, bigScreen.hdrDimmingFloor);
-        check("Without releaseStaticHold(), laser stays frozen on still frame",
-                stillFrozen.staticUiHold && stillFrozen.targetLaser == minAllowedFrozen);
-
-        eng.releaseStaticHold();
-        JointLaserGammaEngine.StepResult unfrozen = eng.step(dark, t, true, 1000, bigScreen);
-        for (int i = 0; i < 10; i++) {
-            t += 40L;
-            unfrozen = eng.step(dark, t, true, 1000, bigScreen);
-        }
-        check("After releaseStaticHold(), staticUiHold clears and laser moves toward new screen baseline",
-                !unfrozen.staticUiHold && unfrozen.targetLaser > heldLaser);
-
-        // 2. WebControlServer POST /api/config updates screenSizeInches, screenGainPct, floors, and peak nits
+    private static void testScreenApi() {
+        // WebControlServer POST /api/config updates screenSizeInches, screenGainPct, floors, and peak nits
         //    plus HTML DOM/JS integrity checks (every $('id') exists, no falsy-zero iris/look bugs)
         try {
             ConfigStore.Settings initial = new ConfigStore.Settings();
@@ -2147,7 +1319,7 @@ public final class DynamicEngineUnitTests {
             }
         } catch (Exception e) {
             failed++;
-            System.out.println("FAIL: testReleaseStaticHoldAndScreenApi exception: " + e);
+            System.out.println("FAIL: testScreenApi exception: " + e);
             e.printStackTrace(System.out);
         }
     }
@@ -2155,12 +1327,8 @@ public final class DynamicEngineUnitTests {
     private static void testF70SensitivityAndPresetDefaults() {
         // 1. f/7.0 (811 lm) Screen Size 100" -> 150" -> 200" and Gain 0.60 -> 1.00 -> 1.30
         //    must vary monotonically with ZERO dead-clamping at low nits.
-        FrameMetrics darkHdr = makeMetrics(0.15, 4.3, 5.9, 22.4, 0.25, false);
-        darkHdr.p95PeakRgbPct = 11.4;
-        darkHdr.p995PeakRgbPct = 44.7;
-
         int[] sizes = { 100, 150, 200 };
-        int[] szPeak = new int[3], szFloor = new int[3], szLaser = new int[3];
+        int[] szPeak = new int[3], szFloor = new int[3];
         float[] szGain = new float[3];
         for (int i = 0; i < 3; i++) {
             ConfigStore.Settings s = new ConfigStore.Settings();
@@ -2172,16 +1340,14 @@ public final class DynamicEngineUnitTests {
             szPeak[i] = s.measuredPeakNits;
             szFloor[i] = s.hdrDimmingFloor;
             szGain[i] = s.hdrMaxLinearGain;
-            szLaser[i] = new JointLaserGammaEngine().step(darkHdr, 1000L, true, 1000, s).targetLaser;
         }
-        check("f/7.0 screen size 100->150->200 varies peak, floor, maxGain, and laser monotonically",
+        check("f/7.0 screen size 100->150->200 varies peak, floor and maxGain monotonically",
                 szPeak[0] > szPeak[1] && szPeak[1] > szPeak[2]
                         && szFloor[0] < szFloor[1] && szFloor[1] < szFloor[2]
-                        && szGain[0] > szGain[1] && szGain[1] > szGain[2]
-                        && szLaser[0] < szLaser[1] && szLaser[1] < szLaser[2]);
+                        && szGain[0] > szGain[1] && szGain[1] > szGain[2]);
 
         int[] gains = { 60, 100, 130 };
-        int[] gpPeak = new int[3], gpFloor = new int[3], gpLaser = new int[3];
+        int[] gpPeak = new int[3], gpFloor = new int[3];
         for (int i = 0; i < 3; i++) {
             ConfigStore.Settings s = new ConfigStore.Settings();
             s.irisMode = ConfigStore.IRIS_F70;
@@ -2191,15 +1357,13 @@ public final class DynamicEngineUnitTests {
             ConfigStore.applyScreenBaselineBoth(s, true);
             gpPeak[i] = s.measuredPeakNits;
             gpFloor[i] = s.hdrDimmingFloor;
-            gpLaser[i] = new JointLaserGammaEngine().step(darkHdr, 1000L, true, 1000, s).targetLaser;
         }
-        check("f/7.0 screen gain 0.60->1.00->1.30 varies peak, floor, and laser monotonically",
+        check("f/7.0 screen gain 0.60->1.00->1.30 varies peak and floor monotonically",
                 gpPeak[0] < gpPeak[1] && gpPeak[1] < gpPeak[2]
-                        && gpFloor[0] > gpFloor[1] && gpFloor[1] > gpFloor[2]
-                        && gpLaser[0] > gpLaser[1] && gpLaser[1] > gpLaser[2]);
+                        && gpFloor[0] > gpFloor[1] && gpFloor[1] > gpFloor[2]);
 
         // 2. f/7.0 (150" / 1.30G) Dark / Standard / Bright Look modes separate cleanly
-        int[] lkFloor = new int[3], lkStr = new int[3], lkLaser = new int[3];
+        int[] lkFloor = new int[3], lkStr = new int[3];
         for (int lk = 0; lk < 3; lk++) {
             ConfigStore.Settings s = new ConfigStore.Settings();
             s.irisMode = ConfigStore.IRIS_F70;
@@ -2209,14 +1373,12 @@ public final class DynamicEngineUnitTests {
             ConfigStore.applyScreenBaselineBoth(s, true);
             lkFloor[lk] = s.hdrDimmingFloor;
             lkStr[lk] = s.hdrDimmingStrength;
-            lkLaser[lk] = new JointLaserGammaEngine().step(darkHdr, 1000L, true, 1000, s).targetLaser;
         }
-        check("f/7.0 Look modes map to Deep/Cinema/Subtle with strictly rising floor and laser",
+        check("f/7.0 Look modes map to Deep/Cinema/Subtle with strictly rising floor",
                 lkStr[0] == ConfigStore.STRENGTH_DEEP
                         && lkStr[1] == ConfigStore.STRENGTH_CINEMA
                         && lkStr[2] == ConfigStore.STRENGTH_SUBTLE
-                        && lkFloor[0] < lkFloor[1] && lkFloor[1] < lkFloor[2]
-                        && lkLaser[0] < lkLaser[1] && lkLaser[1] < lkLaser[2]);
+                        && lkFloor[0] < lkFloor[1] && lkFloor[1] < lkFloor[2]);
 
         // 3. ProfilePresets defaults have distinct Toe -4 / 0 / +6 and safe starter upgrade
         ConfigStore.Settings base = new ConfigStore.Settings();
@@ -2333,41 +1495,6 @@ public final class DynamicEngineUnitTests {
                         && restored.settings.hdrToeMode == ConfigStore.TOE_MODE_DYNAMIC);
     }
 
-    private static void testSdrDarkFloorAndHdrAntiClip() {
-        // 1. Live dark SDR frame with small saturated color highlight must dim deep (< 100, previously 220)
-        ConfigStore.Settings sdrCfg = defaultCfg();
-        sdrCfg.sdrLookMode = ConfigStore.LOOK_DARK;
-        sdrCfg.sdrDimmingFloor = 13;
-        sdrCfg.sdrDimmingStrength = ConfigStore.STRENGTH_DEEP;
-        sdrCfg.sdrMaxLinearGain = 8.0f;
-        FrameMetrics darkSdr = makeMetrics(0.35, 7.1, 10.6, 22.7, 0.70, false);
-        darkSdr.p95PeakRgbPct = 47.5;
-        darkSdr.p995PeakRgbPct = 91.0;
-        JointLaserGammaEngine.StepResult sdrRes = new JointLaserGammaEngine().step(darkSdr, 1000L, false, 1000, sdrCfg);
-        check("Dark SDR frame with small saturated accent dims deeply (<100/1000)", sdrRes.targetLaser < 100);
-
-        // 2. HDR10 deep-dim Adaptive Knee eases earlier for extra 70%-100% highlight headroom
-        DynamicLutSolver.Result hdrDeep = DynamicLutSolver.solve(
-                0.15, true, 6.5, 0.75, ConfigStore.SHADOW_OFF, true, 0,
-                ConfigStore.SDR_LUT_KNEE_COMP, ConfigStore.KNEE_MODE_ADAPTIVE, 0.50, 202, ConfigStore.TOE_MODE_CONSTANT);
-        check("HDR10 deep-dim Adaptive Knee eases below 0.65 and preserves >=200 code steps in 70%-100%",
-                hdrDeep.effectiveKnee < 0.65 && (hdrDeep.lut[255] - hdrDeep.lut[178]) >= 200);
-
-        // 3. HDR10 specular highlight protection holds laser higher when P99.5 exceeds 30% linear
-        ConfigStore.Settings hdrCfg = defaultCfg();
-        hdrCfg.hdrLookMode = ConfigStore.LOOK_DARK;
-        hdrCfg.hdrDimmingFloor = 15;
-        hdrCfg.hdrDimmingStrength = ConfigStore.STRENGTH_DEEP;
-        hdrCfg.hdrMaxLinearGain = 7.67f;
-        hdrCfg.measuredPeakNits = 202;
-        FrameMetrics pureDarkHdr = makeMetrics(0.4, 8.0, 11.0, 20.0, 0.90, false);
-        FrameMetrics specHdr = makeMetrics(0.4, 8.0, 11.0, 62.0, 0.90, false);
-        int lDark = new JointLaserGammaEngine().step(pureDarkHdr, 1000L, true, 1000, hdrCfg).targetLaser;
-        int lSpec = new JointLaserGammaEngine().step(specHdr, 1000L, true, 1000, hdrCfg).targetLaser;
-        check("HDR10 pure dark dims deep (<120) while specular highlight raises headroom (lSpec > lDark + 80)",
-                lDark < 120 && lSpec > lDark + 80);
-    }
-
     private static void testTitanNoirCalibratedOpticalModel() {
         double o1000 = DynamicLutSolver.laserToOptical(1000, 1000, ConfigStore.LASER_CURVE_SOFT_DIODE);
         double o500 = DynamicLutSolver.laserToOptical(500, 1000, ConfigStore.LASER_CURVE_SOFT_DIODE);
@@ -2383,22 +1510,6 @@ public final class DynamicEngineUnitTests {
         double c3 = DynamicLutSolver.laserToOptical(3, 500, ConfigStore.LASER_CURVE_SOFT_DIODE);
         check("H0063 optical curve scales cleanly with reduced ceiling=500",
                 Math.abs(c500 - 1.0) < 1e-6 && Math.abs(c3 - 0.504) < 0.01);
-
-        ConfigStore.Settings sdrCfg = defaultCfg();
-        sdrCfg.sdrLookMode = ConfigStore.LOOK_DARK;
-        sdrCfg.sdrDimmingFloor = 13;
-        sdrCfg.sdrDimmingStrength = ConfigStore.STRENGTH_DEEP;
-        sdrCfg.sdrMaxLinearGain = 8.0f;
-        FrameMetrics pausedDarkSdr = makeMetrics(0.18, 5.5, 6.7, 24.7, 0.93, false);
-        pausedDarkSdr.p95PeakRgbPct = 10.6;
-        pausedDarkSdr.p995PeakRgbPct = 96.9;
-        JointLaserGammaEngine.StepResult res = new JointLaserGammaEngine().step(pausedDarkSdr, 1000L, false, 1000, sdrCfg);
-        double net = res.appliedOpticalRatio * res.lutResult.linearGain;
-        check("Paused dark SDR scene stays optically calibrated (L*G ~= 1.0, gain 2.7..2.95, codeScale < 1.66)",
-                res.targetLaser < 60
-                        && res.lutResult.linearGain >= 2.70 && res.lutResult.linearGain <= 2.95
-                        && res.lutResult.codeScale < 1.66
-                        && net >= 0.98 && net <= 1.02);
     }
 
     private static void testWebControlServerOptionalPin() {
@@ -2504,20 +1615,6 @@ public final class DynamicEngineUnitTests {
                         && ConfigStore.screenGainToDolbyGain(100) == 10
                         && ConfigStore.screenGainToDolbyGain(150) == 15);
 
-        ConfigStore.Settings cfg = defaultCfg();
-        cfg.hdrDimmingFloor = 15;
-        cfg.hdrDimmingStrength = ConfigStore.STRENGTH_DEEP;
-        cfg.hdrMaxLinearGain = 8.0f;
-        cfg.hdrHighlightKneePct = 75;
-        FrameMetrics dark = makeMetrics(0.35, 10.0, 14.0, 35.0, 0.90, false);
-        JointLaserGammaEngine.StepResult rHdr10 = new JointLaserGammaEngine().step(dark, 1000L, true, XgimiHardwareBridge.HDR_TYPE_HDR10, 1000, cfg);
-        JointLaserGammaEngine.StepResult rDv = new JointLaserGammaEngine().step(dark, 1000L, true, XgimiHardwareBridge.HDR_TYPE_DOLBY_VISION, 1000, cfg);
-        JointLaserGammaEngine.StepResult rPlus = new JointLaserGammaEngine().step(dark, 1000L, true, XgimiHardwareBridge.HDR_TYPE_HDR10_PLUS, 1000, cfg);
-        check("Dolby Vision & HDR10+ keep gentler adaptive knee than static HDR10 with L*G ~= 1.0",
-                rDv.lutResult.effectiveKnee > rHdr10.lutResult.effectiveKnee + 0.05
-                        && rPlus.lutResult.effectiveKnee > rHdr10.lutResult.effectiveKnee + 0.05
-                        && Math.abs(rDv.appliedOpticalRatio * rDv.lutResult.linearGain - 1.0) < 0.02);
-
         try {
             ConfigStore.Settings s0 = new ConfigStore.Settings();
             java.util.concurrent.atomic.AtomicInteger dvMode = new java.util.concurrent.atomic.AtomicInteger(0);
@@ -2569,18 +1666,6 @@ public final class DynamicEngineUnitTests {
                         && ConfigStore.profileForSignal(true, 5) == ConfigStore.PROFILE_HDR10_PLUS
                         && ConfigStore.profileForSignal(true, 6) == ConfigStore.PROFILE_HDR10_PLUS
                         && ConfigStore.profileForSignal(true, 2) == ConfigStore.PROFILE_DOLBY_VISION);
-
-        // Verify engine reads each profile's independent toe & look settings
-        ConfigStore.Settings cfg = defaultCfg();
-        cfg.hdrLowEndLutLiftPct = 0;
-        cfg.hdr10pLowEndLutLiftPct = -14;
-        cfg.dvLowEndLutLiftPct = 14;
-        FrameMetrics dark = makeMetrics(0.35, 10.0, 14.0, 35.0, 0.90, false);
-        JointLaserGammaEngine.StepResult rH = new JointLaserGammaEngine().step(dark, 1000L, true, 1, 1000, cfg);
-        JointLaserGammaEngine.StepResult rP = new JointLaserGammaEngine().step(dark, 1000L, true, 5, 1000, cfg);
-        JointLaserGammaEngine.StepResult rD = new JointLaserGammaEngine().step(dark, 1000L, true, 2, 1000, cfg);
-        check("Independent HDR10 / HDR10+ / DV toe settings produce distinct LUT outputs",
-                rP.lutResult.lut[12] < rH.lutResult.lut[12] && rD.lutResult.lut[12] > rH.lutResult.lut[12]);
 
         try {
             ConfigStore.Settings s0 = new ConfigStore.Settings();
@@ -2986,31 +2071,7 @@ public final class DynamicEngineUnitTests {
         check("Multi-frame flash return-to-scene sets flashReturnDetected and suppresses shotCutDetected",
                 m.flashReturnDetected && !m.shotCutDetected);
 
-        // Engine cancels pending/active cut on flashReturnDetected
-        ConfigStore.Settings cfg = defaultCfg();
-        JointLaserGammaEngine flashEng = new JointLaserGammaEngine();
-        FrameMetrics dark = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, false);
-        int baseFlashLaser = flashEng.step(dark, 1000L, false, 1000, cfg).targetLaser;
-        FrameMetrics whiteFlash = makeMetrics(80.0, 95.0, 98.0, 99.0, 0.0, true);
-        flashEng.step(whiteFlash, 1040L, false, 1000, cfg);
-        FrameMetrics retScene = dark.copy();
-        retScene.flashReturnDetected = true;
-        JointLaserGammaEngine.StepResult afterRet = flashEng.step(retScene, 1080L, false, 1000, cfg);
-        check("Engine cancels cut mode on flashReturnDetected and stays near Scene A",
-                !afterRet.fastCutActive && Math.abs(afterRet.targetLaser - baseFlashLaser) < 40);
-
-        // 5. Consecutive-cut strobe/whip-pan rejection in engine
-        JointLaserGammaEngine strobeEng = new JointLaserGammaEngine();
-        strobeEng.step(dark, 1000L, false, 1000, cfg);
-        FrameMetrics strobeBright = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, true);
-        boolean strobeLatched = false;
-        for (int f = 1; f <= 4; f++) {
-            JointLaserGammaEngine.StepResult sr = strobeEng.step(strobeBright, 1000L + f * 40L, false, 1000, cfg);
-            if (sr.fastCutActive) strobeLatched = true;
-        }
-        check("Consecutive shotCutDetected frames (strobe/whip-pan) never latch fastCutActive", !strobeLatched);
-
-        // 6. Slow 16-frame linear dissolve detection (Scene A -> Scene B + 6 steady frames)
+        // 5. Slow 16-frame linear dissolve detection (Scene A -> Scene B + 6 steady frames)
         VssLumaCapture vssDis = new VssLumaCapture();
         for (int f = 0; f < 6; f++) {
             vssDis.analyzeFrameForTest(sceneA, m, true, 14, false, 16, 2000, 26, 0, false, 170);
@@ -3040,66 +2101,6 @@ public final class DynamicEngineUnitTests {
         }
         check("Slow 16-frame dissolve triggers dissolveActive & dissolveEnded with zero false cuts",
                 sawDissolveActive && sawDissolveEnded && !dissolveFalseCut);
-
-        // 7. Smoothness envelope & dissolve-vs-steady-vs-cut pace ordering (Medium)
-        FrameMetrics brightHold = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, false);
-        FrameMetrics brightCut = brightHold.copy();
-        brightCut.shotCutDetected = true;
-        FrameMetrics brightDis = brightHold.copy();
-        brightDis.dissolveActive = true;
-
-        JointLaserGammaEngine eSteady = new JointLaserGammaEngine();
-        JointLaserGammaEngine eDis = new JointLaserGammaEngine();
-        JointLaserGammaEngine eCut = new JointLaserGammaEngine();
-        eSteady.step(dark, 1000L, false, 1000, cfg);
-        eDis.step(dark, 1000L, false, 1000, cfg);
-        eCut.step(dark, 1000L, false, 1000, cfg);
-
-        // Feed cut frame at 1040, then hold frames through 1440 (400ms later)
-        double cutPrevOpt = eCut.step(brightCut, 1040L, false, 1000, cfg).appliedOpticalRatio;
-        eSteady.step(brightHold, 1040L, false, 1000, cfg);
-        eDis.step(brightDis, 1040L, false, 1000, cfg);
-
-        double firstCutStep = 0.0;
-        double midCutStep = 0.0;
-        double peakCutRate = 0.0;
-        int lSteady = 0, lDis = 0, lCut = 0;
-        for (int k = 1; k <= 10; k++) {
-            long t = 1040L + k * 40L;
-            lSteady = eSteady.step(brightHold, t, false, 1000, cfg).targetLaser;
-            lDis = eDis.step(brightDis, t, false, 1000, cfg).targetLaser;
-            JointLaserGammaEngine.StepResult rc = eCut.step(brightHold, t, false, 1000, cfg);
-            double dLog = Math.log(Math.max(0.003, rc.appliedOpticalRatio) / Math.max(0.003, cutPrevOpt));
-            if (k == 1) firstCutStep = dLog;
-            if (k == 5) midCutStep = dLog;
-            peakCutRate = Math.max(peakCutRate, dLog / 0.040);
-            cutPrevOpt = rc.appliedOpticalRatio;
-            lCut = rc.targetLaser;
-        }
-        check("C1 cut ease-in: first 40ms step is gentler than mid-ramp step and stays <= 1.65/s (with quantization margin)",
-                firstCutStep < midCutStep && peakCutRate <= 1.65 + 0.15);
-        check("Transition pace ordering after 400ms: steady < dissolve < hard cut",
-                lSteady < lDis && lDis < lCut);
-
-        // 8. C1 ceiling shoulder preserves dark/mid calibration and stays strictly monotonic
-        ConfigStore.Settings shoulderCfg = defaultCfg();
-        shoulderCfg.sdrDimmingFloor = 25;
-        shoulderCfg.sdrDimmingStrength = ConfigStore.STRENGTH_CINEMA;
-        double prevOpt = -1.0;
-        boolean monoShoulder = true;
-        double yMid = 0.0, yNearTop = 0.0, yTop = 0.0;
-        for (int step = 0; step <= 20; step++) {
-            double p = 1.0 + step * 1.5; // spans norm 0..1+
-            FrameMetrics fm = makeMetrics(p, Math.min(95.0, p * 2.5), Math.min(97.0, p * 2.8), Math.min(99.0, p * 3.0), Math.max(0.0, 0.9 - p * 0.03), false);
-            JointLaserGammaEngine.StepResult sr = new JointLaserGammaEngine().step(fm, 1000L, false, 1000, shoulderCfg);
-            if (sr.targetOpticalRatio < prevOpt - 1e-6) monoShoulder = false;
-            prevOpt = sr.targetOpticalRatio;
-            if (step == 0) yMid = sr.targetOpticalRatio;
-            if (step == 12) yNearTop = sr.targetOpticalRatio;
-            if (step == 20) yTop = sr.targetOpticalRatio;
-        }
-        check("C1 ceiling shoulder is monotonic and smoothly approaches 1.0",
-                monoShoulder && yMid < yNearTop && yNearTop <= yTop && Math.abs(yTop - 1.0) < 0.005);
     }
 
     private static void testUsabilityUpgradesPwaCorsAutoIrisAndHdr10Presets() {
@@ -3264,13 +2265,12 @@ public final class DynamicEngineUnitTests {
                 String html = httpCall(baseUrl, "GET", "/expert", null, null).body;
                 int firstIris = html.indexOf("class=\"iris-grid\"");
                 int lastIris = html.lastIndexOf("class=\"iris-grid\"");
-                check("Web UI includes stickyBar, Auto-Iris, PWA manifest, single iris-grid, fixed DV hint, and [DIS] scope badge",
+                check("Web UI includes stickyBar, Auto-Iris, PWA manifest, single iris-grid, and fixed DV hint",
                         html.contains("id=\"stickyBar\"")
                                 && html.contains("id=\"btnAutoIris\"")
                                 && html.contains("/manifest.webmanifest")
                                 && firstIris > 0 && firstIris == lastIris
-                                && html.contains("auto-sync from <b>Advanced &amp; Diagnostics</b>")
-                                && html.contains("[DIS]"));
+                                && html.contains("auto-sync from <b>Advanced &amp; Diagnostics</b>"));
             } finally {
                 server.stop();
             }
@@ -3323,87 +2323,6 @@ public final class DynamicEngineUnitTests {
         for (int f = 0; f < 5; f++) vss.analyzeFrameForTest(base, fm, true, 14, false, 16, 2000, 26, 0, false, 170);
         vss.analyzeFrameForTest(shifted, fm, true, 14, false, 16, 2000, 26, 0, false, 170);
         check("Low-spatial uniform exposure shift is vetoed (no hard cut)", !fm.shotCutDetected);
-
-        // 3. Mid-scene darkening hold delay freezes laser during brief dip (<1800ms), then dims smoothly
-        ConfigStore.Settings cfg = defaultCfg();
-        cfg.brightenSpeed = cfg.dimSpeed = ConfigStore.TRANSITION_MEDIUM;
-        JointLaserGammaEngine holdEng = new JointLaserGammaEngine();
-        FrameMetrics bright = makeMetrics(35.0, 80.0, 90.0, 98.0, 0.05, false);
-        FrameMetrics dark = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, false);
-        int startL = holdEng.step(bright, 1000L, false, 1000, cfg).targetLaser;
-        int duringHold = startL;
-        for (long t = 1040L; t <= 2400L; t += 40L) {
-            duringHold = holdEng.step(dark, t, false, 1000, cfg).targetLaser;
-        }
-        int afterHold = duringHold;
-        for (long t = 2440L; t <= 3600L; t += 40L) {
-            afterHold = holdEng.step(dark, t, false, 1000, cfg).targetLaser;
-        }
-        check("Mid-scene darkening hold freezes laser for <1800ms and dims after hold elapses",
-                duringHold == startL && afterHold < startL - 10);
-
-        // 3b. Brief dip cancelled if brightness returns during hold window
-        JointLaserGammaEngine cancelEng = new JointLaserGammaEngine();
-        int c0 = cancelEng.step(bright, 1000L, false, 1000, cfg).targetLaser;
-        for (long t = 1040L; t <= 1800L; t += 40L) cancelEng.step(dark, t, false, 1000, cfg);
-        int cRet = cancelEng.step(bright, 1840L, false, 1000, cfg).targetLaser;
-        check("Brief mid-scene dip cancels hold with zero laser movement", cRet == c0);
-
-        // 3c. Confirmed dark cut bypasses darkening hold immediately
-        JointLaserGammaEngine cutEng = new JointLaserGammaEngine();
-        int k0 = cutEng.step(bright, 1000L, false, 1000, cfg).targetLaser;
-        FrameMetrics darkCut = makeMetrics(0.8, 14.0, 20.0, 30.0, 0.92, true);
-        cutEng.step(darkCut, 1040L, false, 1000, cfg);
-        int kAfter = cutEng.step(dark, 1080L, false, 1000, cfg).targetLaser;
-        for (long t = 1120L; t <= 1320L; t += 40L) {
-            kAfter = cutEng.step(dark, t, false, 1000, cfg).targetLaser;
-        }
-        check("Confirmed dark cut bypasses 1800ms hold delay immediately", kAfter < k0 - 20);
-
-        // 4. APL-similarity cut suppression avoids jitter on same-brightness shot-reverse-shot cuts
-        JointLaserGammaEngine simEng = new JointLaserGammaEngine();
-        FrameMetrics shotA = makeMetrics(6.0, 35.0, 44.0, 56.0, 0.45, false);
-        FrameMetrics shotBCut = makeMetrics(6.2, 42.0, 50.0, 62.0, 0.40, true);
-        FrameMetrics shotBHold = makeMetrics(6.2, 42.0, 50.0, 62.0, 0.40, false);
-        simEng.step(shotA, 1000L, false, 1000, cfg);
-        simEng.step(shotBCut, 1040L, false, 1000, cfg);
-        JointLaserGammaEngine.StepResult simRes = simEng.step(shotBHold, 1080L, false, 1000, cfg);
-        check("APL-similar cut suppresses fastCutActive for shot-reverse-shot dialogue", !simRes.fastCutActive);
-
-        // 5. Fade-in upward-only ratchet blocks downward dip while emerging from near-black
-        JointLaserGammaEngine fadeEng = new JointLaserGammaEngine();
-        FrameMetrics black = makeMetrics(0.01, 0.5, 1.0, 1.5, 1.0, false);
-        black.maxRgb = 8;
-        fadeEng.step(black, 1000L, false, 1000, cfg);
-        FrameMetrics fadeUp = makeMetrics(0.4, 8.0, 12.0, 18.0, 0.96, false);
-        fadeUp.maxRgb = 80;
-        int fUp = 0;
-        for (long t = 1040L; t <= 1200L; t += 40L) fUp = fadeEng.step(fadeUp, t, false, 1000, cfg).targetLaser;
-        FrameMetrics fadeDip = makeMetrics(0.2, 5.0, 8.0, 12.0, 0.98, false);
-        fadeDip.maxRgb = 50;
-        int fDip = fadeEng.step(fadeDip, 1240L, false, 1000, cfg).targetLaser;
-        check("Fade-in upward ratchet prevents downward dips emerging from black", fDip >= fUp);
-
-        // 6. Flicker-risk throttle slows mid-scene brightening jumps
-        JointLaserGammaEngine calmEng = new JointLaserGammaEngine();
-        JointLaserGammaEngine flickEng = new JointLaserGammaEngine();
-        FrameMetrics baseDark = makeMetrics(1.0, 16.0, 22.0, 32.0, 0.90, false);
-        FrameMetrics spikeMid = makeMetrics(28.0, 72.0, 84.0, 96.0, 0.10, false);
-        calmEng.step(baseDark, 1000L, false, 1000, cfg);
-        flickEng.step(baseDark, 1000L, false, 1000, cfg);
-        // Pump flickerEng with alternating flashes first
-        for (int i = 0; i < 6; i++) {
-            flickEng.step((i % 2 == 0) ? spikeMid : baseDark, 1040L + i * 40L, false, 1000, cfg);
-            calmEng.step(baseDark, 1040L + i * 40L, false, 1000, cfg);
-        }
-        int cStep = 0, fStep = 0;
-        for (int i = 0; i < 4; i++) {
-            long ts = 1300L + i * 40L;
-            cStep = calmEng.step(spikeMid, ts, false, 1000, cfg).targetLaser;
-            fStep = flickEng.step(spikeMid, ts, false, 1000, cfg).targetLaser;
-        }
-        int cBase = calmEng.step(baseDark, 1000L, false, 1000, cfg).targetLaser; // sanity unused
-        check("Flicker-risk throttle keeps brightening response bounded and smooth", fStep > 0 && cStep > 0);
     }
 
     private static void testDynamicContrastActiveAreaAndSpecularCap() {
@@ -3489,21 +2408,6 @@ public final class DynamicEngineUnitTests {
         vssSpec.analyzeFrameForTest(buf, fm, true, 0, false, 16, 2000, 26, 0, true, 170);
         check("VSS avgHighlightLinearPct stays much lower than p995 on tiny 1% specular",
                 fm.p995LumaPct > 90.0 && fm.avgHighlightLinearPct > 1.0 && fm.avgHighlightLinearPct < 25.0);
-
-        // 4. FALL-weighted avgHighlights specular cap in JointLaserGammaEngine
-        ConfigStore.Settings cfg = defaultCfg();
-        cfg.hdrDimmingStrength = ConfigStore.STRENGTH_SUBTLE;
-        FrameMetrics tinySpec = makeMetrics(0.3, 14.0, 20.0, 92.0, 0.92, false);
-        tinySpec.avgHighlightLinearPct = 8.0;
-        FrameMetrics broadHigh = makeMetrics(0.3, 14.0, 20.0, 92.0, 0.92, false);
-        broadHigh.avgHighlightLinearPct = 65.0;
-        int tinyLaser = new JointLaserGammaEngine().step(tinySpec, 1000L, true, 1000, cfg).targetLaser;
-        int broadLaser = new JointLaserGammaEngine().step(broadHigh, 1000L, true, 1000, cfg).targetLaser;
-        FrameMetrics brightDay = makeMetrics(35.0, 72.0, 84.0, 96.0, 0.05, false);
-        brightDay.avgHighlightLinearPct = 85.0;
-        int brightLaser = new JointLaserGammaEngine().step(brightDay, 1000L, true, 1000, cfg).targetLaser;
-        check("FALL-weighted specular cap dims deeper on tiny specular vs broad highlight and keeps bright at 1000",
-                tinyLaser < broadLaser - 40 && brightLaser == 1000);
     }
 
     private static void testAntiClipToggleAndElbowLogic() {
@@ -3530,53 +2434,7 @@ public final class DynamicEngineUnitTests {
         check("TN CDF elbow caps 10,000-nit outlier at <= 4,000 nits",
                 extremeElbow > 3900.0 && extremeElbow <= 4000.0);
 
-        // 2. Native DTM mode high-FALL, broad 2500-nit scene: Anti-Clip softens highlight roll-off
-        ConfigStore.Settings ndtmOff = defaultCfg();
-        ndtmOff.hdr10UseNativeDtm = true;
-        ndtmOff.hdrAntiClipEnabled = false;
-        ndtmOff.measuredPeakNits = 170;
-        ConfigStore.Settings ndtmOn = ndtmOff.copy();
-        ndtmOn.hdrAntiClipEnabled = true;
-
-        FrameMetrics broadHighHdr = makeMetrics(35.0, 72.0, 82.0, 88.0, 0.05, false);
-        broadHighHdr.elbowPeakNits = 2500.0;
-        broadHighHdr.broadHighFrac = 0.25;
-        JointLaserGammaEngine.StepResult rNdtmOff = new JointLaserGammaEngine().step(broadHighHdr, 1000L, true, 1000, ndtmOff);
-        JointLaserGammaEngine.StepResult rNdtmOn = new JointLaserGammaEngine().step(broadHighHdr, 1000L, true, 1000, ndtmOn);
-        boolean monoOn = (rNdtmOn.lutResult.lut[0] == 0 && rNdtmOn.lutResult.lut[255] == 4095);
-        for (int i = 1; i < 256; i++) {
-            if (rNdtmOn.lutResult.lut[i] < rNdtmOn.lutResult.lut[i - 1]) { monoOn = false; break; }
-        }
-        check("TN Anti-Clip softens Native DTM high-nit highlights monotonically",
-                monoOn && rNdtmOn.lutResult.lut[220] < rNdtmOff.lutResult.lut[220]);
-
-        // 3. Engine DTM mode: broad 2000-nit scene softens highlights vs OFF; dim <=150-nit stays neutral
-        ConfigStore.Settings engOff = defaultCfg();
-        engOff.hdr10UseNativeDtm = false;
-        engOff.hdrAntiClipEnabled = false;
-        engOff.measuredPeakNits = 170;
-        ConfigStore.Settings engOn = engOff.copy();
-        engOn.hdrAntiClipEnabled = true;
-
-        FrameMetrics engBroad = makeMetrics(28.0, 68.0, 78.0, 84.0, 0.10, false);
-        engBroad.elbowPeakNits = 2000.0;
-        engBroad.broadHighFrac = 0.20;
-        JointLaserGammaEngine.StepResult rEngOff = new JointLaserGammaEngine().step(engBroad, 1000L, true, 1000, engOff);
-        JointLaserGammaEngine.StepResult rEngOn = new JointLaserGammaEngine().step(engBroad, 1000L, true, 1000, engOn);
-        check("TN Anti-Clip rolls off broad 2000-nit Engine DTM scene vs OFF",
-                rEngOn.lutResult.lut[220] < rEngOff.lutResult.lut[220]
-                        && rEngOn.lutResult.lut[0] == 0 && rEngOn.lutResult.lut[255] == 4095);
-
-        FrameMetrics dimHdr = makeMetrics(1.0, 20.0, 35.0, 50.0, 0.70, false);
-        dimHdr.elbowPeakNits = 120.0;
-        dimHdr.broadHighFrac = 0.0;
-        JointLaserGammaEngine.StepResult rDimOff = new JointLaserGammaEngine().step(dimHdr, 1000L, true, 1000, engOff);
-        JointLaserGammaEngine.StepResult rDimOn = new JointLaserGammaEngine().step(dimHdr, 1000L, true, 1000, engOn);
-        check("TN Anti-Clip leaves dim <=150-nit HDR scene uncompressed (identical to OFF)",
-                rDimOn.lutResult.lut[200] == rDimOff.lutResult.lut[200]
-                        && Math.abs(rDimOn.lutResult.effectiveKnee - rDimOff.lutResult.effectiveKnee) < 1e-6);
-
-        // 4. ConfigStore default, SettingsCodec backup round-trip, and WebControlServer toggle + HTML
+        // 2. ConfigStore default, SettingsCodec backup round-trip, and WebControlServer toggle + HTML
         ConfigStore.Settings def = new ConfigStore.Settings();
         check("TN hdrAntiClipEnabled defaults to false", !def.hdrAntiClipEnabled);
         ConfigStore.Settings withAc = def.copy();
