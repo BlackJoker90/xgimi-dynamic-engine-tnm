@@ -24,7 +24,7 @@ public final class Desktop {
     Thread limit=new Thread(()->{ try{Thread.sleep(60000);}catch(InterruptedException e){return;} System.out.println("FAIL  not finished after 60 s, is port "+PORT+" free?"); Runtime.getRuntime().halt(1); }); limit.setDaemon(true); limit.start();
     FakeProjectorHal.dble.put("3S",1); FakeProjectorHal.dble.put("5S",1); FakeProjectorHal.tone.put("3S",1); Scenes.name="keller";
     start(); Thread.sleep(300);
-    switch(a.length>1?a[1]:"A"){case "B":partB();return;case "C":partC();return;case "D":partD();return;}
+    switch(a.length>1?a[1]:"A"){case "B":partB();return;case "C":partC();return;case "D":partD();return;case "E":partE();return;case "F":partF();return;}
     ok("fresh start: engine off, projector untouched",!t().serviceRunning&&writes()==0);
     http("POST","/api/dynamics","{\"on\":false}"); Thread.sleep(300); ok("switching off with the engine off does nothing",writes()==0&&!svcEnabled());
     long ms=sw(true); ok("on: confirmed after "+ms+" ms",ms>=0);
@@ -61,7 +61,7 @@ public final class Desktop {
     finish(); }
   static void partC() throws Exception { String r;
     Scenes.name="keller"; sw(true); FakeProjectorHal.pictureMode=5; until(4000,()->FakeProjectorHal.dble()==0); FakeProjectorHal.ignoreDble=true; r=remove(true); ok("a refused DBLE write stops the removal: "+r,r.contains("\"complete\":false")&&r.contains("\"dialog\":\"none\"")&&Context.started.isEmpty());
-    FakeProjectorHal.ignoreDble=false; r=remove(true); ok("the other picture mode is named: "+r,r.contains("other_mode")&&r.contains("3 SDR")&&FakeProjectorHal.dble()==1&&Context.started.isEmpty());
+    FakeProjectorHal.ignoreDble=false; r=remove(true); ok("the other picture mode is named: "+r,r.contains("\"state\":\"other_mode\",\"detail\":\"3 an\"")&&FakeProjectorHal.dble()==1&&Context.started.isEmpty());
     FakeProjectorHal.pictureMode=3; r=remove(true); ok("in that mode it completes and asks: "+Context.started,r.contains("\"dialog\":\"requested\"")&&FakeProjectorHal.dble()==1&&Context.started.toString().contains("DELETE package:com.xgimi.dynamicengine")); Context.started.clear();
 
     sw(true); until(8000,()->FakeProjectorHal.laser<120); FakeProjectorHal.dead=true; r=remove(true); ok("projector services gone: reported, not claimed: "+r,r.contains("\"complete\":false")&&Context.started.isEmpty());
@@ -74,6 +74,25 @@ public final class Desktop {
 
     Scenes.name="keller"; sw(true); until(8000,()->FakeProjectorHal.laser<120); Scenes.blocked=true; until(9000,()->!t().vssOpen&&FakeProjectorHal.laser==300); System.out.println("  vssOpen="+t().vssOpen+" laser="+FakeProjectorHal.laser+" identity="+FakeProjectorHal.lutIdentity()+" mid="+(int)FakeProjectorHal.lut[1][128]+" top="+(int)FakeProjectorHal.lut[1][255]); ok("no capture (HDCP): back to full laser",!t().vssOpen&&FakeProjectorHal.laser==300&&Math.abs(FakeProjectorHal.lut[1][128]-2056)<=8); Scenes.blocked=false; until(9000,()->t().vssOpen&&FakeProjectorHal.laser<120); ok("capture back: dims again to "+FakeProjectorHal.laser,FakeProjectorHal.laser<120);
     destroy(); ok("service destroyed: projector as before",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.dble()==1&&FakeProjectorHal.tone()==1&&FakeProjectorHal.gate);
+    finish(); }
+  /** What the page may call confirmed, and what must be written again. */
+  static void partE() throws Exception { char[][] foreign={new char[256],new char[256],new char[256]}; Scenes.name="weiss";
+    FakeProjectorHal.dead=true; http("POST","/api/dynamics","{\"on\":false}"); http("POST","/api/dynamics","{\"on\":true}"); Thread.sleep(900); ok("services not up yet: running, not confirmed",t().serviceRunning&&!t().outputWritten&&t().lightPct<0);
+    FakeProjectorHal.dead=false; ok("services up late: confirmed",until(4000,()->t().outputWritten)); Scenes.name="tag"; Thread.sleep(1500); ok("the laser never went above its ceiling: "+FakeProjectorHal.highestLaser,FakeProjectorHal.highestLaser<=300);
+    http("POST","/api/config","{\"blockNativeDble\":false}"); FakeProjectorHal.dble.put("3S",1); long ms=sw(false); ok("off switches native DBLE off even if the expert page lets it run",ms>=0&&FakeProjectorHal.dble()==0); http("POST","/api/config","{\"blockNativeDble\":true}");
+    FakeProjectorHal.ignoreDble=true; FakeProjectorHal.dble.put("3S",1); until(2000,()->!t().outputWritten); boolean claimed=false; for(int i=0;i<150;i++){Thread.sleep(10); claimed|=t().outputWritten;} ok("native DBLE that stays on is never confirmed as off",!claimed); FakeProjectorHal.ignoreDble=false; ok("once it is off, off is confirmed",until(4000,()->t().outputWritten)&&FakeProjectorHal.dble()==0);
+    FakeProjectorHal.life++; FakeProjectorHal.dead=true; ok("services gone: no longer confirmed",until(2000,()->!t().outputWritten)); FakeProjectorHal.laser=1000; FakeProjectorHal.lut=foreign; FakeProjectorHal.dead=false; ok("services back without our values: written again",until(4000,()->t().outputWritten)&&FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity());
+    FakeProjectorHal.pictureMode=5; FakeProjectorHal.lut=foreign; ok("another picture mode with its own curve: written again",until(4000,()->FakeProjectorHal.lutIdentity()&&t().outputWritten)); FakeProjectorHal.pictureMode=3;
+    Scenes.name="schwarz"; sw(true); until(6000,()->!FakeProjectorHal.gate); FakeProjectorHal.gateStuck=true; http("POST","/api/dynamics","{\"on\":false}"); until(2000,()->t().mode==EngineMode.REFERENCE); claimed=false; for(int i=0;i<100;i++){Thread.sleep(10); claimed|=t().outputWritten;} ok("a laser that does not open is never confirmed",!claimed&&!FakeProjectorHal.gate); FakeProjectorHal.gateStuck=false; ok("once it opens, off is confirmed",until(4000,()->t().outputWritten)&&FakeProjectorHal.gate);
+    finish(); }
+  /** Giving back when the projector answers late, not at all, or two clients talk at once. */
+  static void partF() throws Exception { String r;
+    FakeProjectorHal.tvDead=true; http("POST","/api/dynamics","{\"on\":true}"); Thread.sleep(1200); ok("picture mode unknown: DBLE is not touched",FakeProjectorHal.dbleWrites==0); FakeProjectorHal.tvDead=false; ok("known: DBLE off",until(4000,()->FakeProjectorHal.dble()==0));
+    FakeProjectorHal.tvDead=true; r=remove(true); ok("picture mode unknown while giving back: reported, not claimed: "+r,r.contains("\"complete\":false")&&r.contains("\"part\":\"dble\",\"state\":\"failed\"")); FakeProjectorHal.tvDead=false; r=remove(false); ok("and given back on the next try",r.contains("\"complete\":true")&&FakeProjectorHal.dble()==1&&FakeProjectorHal.tone()==1);
+    FakeProjectorHal.tone.put("3H",1); sw(true); FakeProjectorHal.hdrType=1; until(4000,()->FakeProjectorHal.tone()==0); FakeProjectorHal.hdrType=0; until(4000,()->!t().isHdr); r=remove(false); ok("tone mapping changed during HDR is named with its value: "+r,r.contains("\"detail\":\"HDR an\"")&&r.contains("\"complete\":false")); FakeProjectorHal.hdrType=1; r=remove(false); ok("and given back once HDR plays",r.contains("\"complete\":true")&&FakeProjectorHal.tone()==1); FakeProjectorHal.hdrType=0;
+    sw(true); FakeProjectorHal.crash=true; Thread.sleep(500); ok("a crash gives laser and LUT back",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()); ok("after five crashes DBLE and tone mapping are back too",until(14000,()->FakeProjectorHal.dble()==1&&FakeProjectorHal.tone()==1)); FakeProjectorHal.crash=false; ok("and it starts again",sw(true)>=0);
+    ExecutorService two=Executors.newFixedThreadPool(2); int lost=0,awake=0; for(int i=0;i<60;i++){ boolean on=i%2==0; int v=i%3; Future<?> x=two.submit(()->http("POST","/api/dynamics","{\"on\":"+on+"}")), y=two.submit(()->http("POST","/api/config","{\"dimSpeed\":"+v+"}")); x.get(); y.get(); if(prefs().getBoolean("dynamics_on",true)!=on)lost++; } ok("a setting saved at the same moment never undoes the switch: lost "+lost+" of 60",lost==0);
+    for(int i=0;i<8;i++){ sw(true); Future<?> x=two.submit(()->remove(false)); for(int k=0;!x.isDone();k++)http("POST","/api/config","{\"dimSpeed\":"+k%3+"}"); if(svcEnabled())awake++; } ok("nor does it wake the app after ending: "+awake+" of 8",awake==0);
     finish(); }
   static void finish(){ System.out.println(pass+" ok, "+fail+" failed"); Runtime.getRuntime().halt(fail>0?1:0); }
   static boolean svcEnabled(){return prefs().getBoolean("enabled",false);}

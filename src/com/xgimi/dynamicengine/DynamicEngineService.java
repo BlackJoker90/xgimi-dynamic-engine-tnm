@@ -955,6 +955,7 @@ public final class DynamicEngineService extends Service {
                 if (snap.timestampMs - startedMs >= LOOP_HEALTHY_MS) failures = 0;
                 if (++failures >= MAX_LOOP_FAILURES) {
                     Log.e(TAG, "Control loop failed " + failures + " times; leaving factory output until toggled");
+                    originals.giveBack(bridge, new RestoreReport());
                     return;
                 }
                 try { Thread.sleep(1000L * failures); } catch (InterruptedException ie) { return; }
@@ -965,6 +966,19 @@ public final class DynamicEngineService extends Service {
     private void runControlLoopBody() {
         bridge = new XgimiHardwareBridge();
         bridge.connect();
+        // Without the display service the ceiling would be a guess, and full laser could be far too bright
+        while (!bridge.isDisplayReady()) {
+            TelemetrySnapshot waiting = new TelemetrySnapshot();
+            waiting.serviceRunning = true;
+            waiting.mode = EngineMode.of(activeSettings, bypassActive, null);
+            waiting.revision = CONFIG_REVISION;
+            waiting.lastError = bridge.getLastError();
+            waiting.timestampMs = SystemClock.elapsedRealtime();
+            TELEMETRY.set(waiting);
+            try { Thread.sleep(500L); } catch (InterruptedException e) { return; }
+            if (!isCurrentWorker()) return;
+            bridge.connect();
+        }
 
         int trackedLumensMode = -1;
         int trackedSysLvl = -1;
@@ -1027,9 +1041,9 @@ public final class DynamicEngineService extends Service {
             nativeDbleType = bridge.isDisplayReady() ? bridge.getDynamicBlackType() : -1;
         } else {
             nativeDbleType = checkAndSuppressNativeDble(
-                    initCfg == null || initCfg.blockNativeDble,
+                    needsDbleOff(EngineMode.of(initCfg, false, null), initCfg),
                     SystemClock.elapsedRealtime());
-            boolean wantDtm = initCfg != null && initCfg.hdr10UseNativeDtm;
+            boolean wantDtm = initCfg.hdr10UseNativeDtm;
             if (bridge.isTvReady() && (hdrDyTone > 0) != wantDtm) {
                 originals.setTone(bridge, wantDtm);
                 hdrDyTone = bridge.getHdrDyToneStatus();
@@ -1076,6 +1090,7 @@ public final class DynamicEngineService extends Service {
         long lastSeenConfigRev = CONFIG_REVISION;
         long prevTickStartNs = 0L;
         boolean prevHolding = false;
+        EngineMode prevMode = null;
         while (isCurrentWorker()) {
             long tickStartNs = System.nanoTime();
             if (prevTickStartNs != 0L) stats.recordNs(LoopStats.TICK_PERIOD, prevTickStartNs, tickStartNs);
@@ -1096,9 +1111,12 @@ public final class DynamicEngineService extends Service {
 
             output.throwIfFailed();
 
-            if ((!bridge.isDisplayReady() || !bridge.isLutReady()) && nowMs - lastReconnectMs >= 500L) {
+            if ((!bridge.isDisplayReady() || !bridge.isLutReady() || !bridge.isTvReady())
+                    && nowMs - lastReconnectMs >= 500L) {
                 lastReconnectMs = nowMs;
+                boolean outputLost = !bridge.isDisplayReady() || !bridge.isLutReady();
                 bridge.connect();
+                if (outputLost) output.runExclusive(this::forgetApplied); // Restarted without our laser and LUT
             }
 
             // Results of the status thread (~500 ms, faster while a signal switch is being confirmed)
@@ -1165,7 +1183,16 @@ public final class DynamicEngineService extends Service {
                     }
                 }
                 hdrType = st.hdrType;
-                picMode = st.pictureMode;
+                if (st.pictureMode >= 0 && st.pictureMode != picMode) {
+                    // The firmware loads laser, curve and tone mapping of the new picture mode
+                    picMode = st.pictureMode;
+                    output.runExclusive(() -> {
+                        forgetApplied();
+                        if (!bypassNow && st.hdrDyTone >= 0 && (st.hdrDyTone > 0) != cfg.hdr10UseNativeDtm) {
+                            originals.setTone(bridge, cfg.hdr10UseNativeDtm);
+                        }
+                    });
+                }
                 hdrDyTone = st.hdrDyTone;
                 cachedHwRgb = st.hwRgb;
                 nativeDbleType = st.dbleType;
@@ -1205,7 +1232,7 @@ public final class DynamicEngineService extends Service {
                         }
                     }
                 }
-                if (!bypassNow && cfg.blockNativeDble && isNativeDbleActive(st.dbleType)) {
+                if (needsDbleOff(mode, cfg) && isNativeDbleActive(st.dbleType)) {
                     final int[] dble = { st.dbleType };
                     final long dbleNowMs = nowMs;
                     output.runExclusive(() -> dble[0] = checkAndSuppressNativeDble(true, dbleNowMs));
@@ -1361,6 +1388,18 @@ public final class DynamicEngineService extends Service {
                 prevBypass = false;
             }
 
+            if (mode != prevMode) {
+                prevMode = mode;
+                if (needsDbleOff(mode, cfg)) {
+                    // Ask now: the last status round may be older than this switch
+                    final int[] dble = new int[1];
+                    lastDbleSuppressAttemptMs = -1L;
+                    final long dbleNowMs = nowMs;
+                    output.runExclusive(() -> dble[0] = checkAndSuppressNativeDble(true, dbleNowMs));
+                    nativeDbleType = dble[0];
+                }
+            }
+
             boolean heldCompensated = false;
             if (hold != null) {
                 outLaser = Math.max(HW_MIN_LASER, Math.min(baselineCeilingLaser, hold.laser));
@@ -1458,11 +1497,13 @@ public final class DynamicEngineService extends Service {
             snap.mode = mode;
             snap.revision = curConfigRev;
             snap.measure = (mode == EngineMode.MEASURE) ? new MeasureHold(outLaser, heldCompensated) : null;
-            snap.outputWritten = bypassNow || lastAppliedLaser > 0 && hasAppliedLut
-                    && (hold == null || lastAppliedLaser == outLaser && Arrays.equals(lastAppliedLut[1], outLut));
             snap.halDisplayReady = bridge.isDisplayReady();
             snap.halTvReady = bridge.isTvReady();
             snap.halLutReady = bridge.isLutReady();
+            snap.outputWritten = bypassNow || snap.halDisplayReady && snap.halLutReady && !laserGateNeedsOpenRetry
+                    && !(needsDbleOff(mode, cfg) && isNativeDbleActive(nativeDbleType))
+                    && lastAppliedLaser > 0 && hasAppliedLut
+                    && (hold == null || lastAppliedLaser == outLaser && Arrays.equals(lastAppliedLut[1], outLut));
             snap.vssOpen = (vssCapture != null && vssCapture.isOpen());
             snap.vssBackend = (vssCapture != null) ? vssCapture.getBackendLabel() : "none";
             snap.lastError = (vssCapture != null && !snap.vssOpen)
@@ -1599,6 +1640,17 @@ public final class DynamicEngineService extends Service {
 
     private static boolean isNativeDbleActive(int type) {
         return type == XgimiHardwareBridge.DBLE_TYPE_ON || type == XgimiHardwareBridge.DBLE_TYPE_PAUSE;
+    }
+
+    /** The reference picture and a measurement need native DBLE off, whatever the expert page says. */
+    private static boolean needsDbleOff(EngineMode mode, ConfigStore.Settings cfg) {
+        return mode.holdsLaser() || mode == EngineMode.DYNAMICS && cfg.blockNativeDble;
+    }
+
+    /** Has the next frame written in full, because the projector may no longer hold the last one. */
+    private void forgetApplied() {
+        lastAppliedLaser = -1;
+        hasAppliedLut = false;
     }
 
     private int checkAndSuppressNativeDble(boolean shouldBlock, long nowMs) {

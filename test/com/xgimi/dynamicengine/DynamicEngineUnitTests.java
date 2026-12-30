@@ -3201,9 +3201,7 @@ public final class DynamicEngineUnitTests {
                                 && disc.body.contains("\"version\":\"" + WebControlServer.VERSION + "\"")
                                 && !disc.body.contains("2468"));
 
-                int optCode = 0;
                 String acao = null;
-                String acah = null;
                 try (java.net.Socket optSock = new java.net.Socket("127.0.0.1", server.getPort())) {
                     optSock.setSoTimeout(3000);
                     OutputStream os = optSock.getOutputStream();
@@ -3213,18 +3211,13 @@ public final class DynamicEngineUnitTests {
                     java.io.BufferedReader br = new java.io.BufferedReader(
                             new java.io.InputStreamReader(optSock.getInputStream(), StandardCharsets.US_ASCII));
                     String line = br.readLine();
-                    if (line != null && line.contains(" 204 ")) optCode = 204;
                     while ((line = br.readLine()) != null && !line.isEmpty()) {
                         if (line.toLowerCase(Locale.US).startsWith("access-control-allow-origin:")) {
                             acao = line.substring(line.indexOf(':') + 1).trim();
-                        } else if (line.toLowerCase(Locale.US).startsWith("access-control-allow-headers:")) {
-                            acah = line.substring(line.indexOf(':') + 1).trim();
                         }
                     }
                 }
-                check("CORS OPTIONS preflight returns 204 with Origin echo and Authorization header",
-                        optCode == 204 && "http://localhost:3000".equals(acao)
-                                && acah != null && acah.contains("Authorization"));
+                check("Another website's preflight gets no permission", acao == null);
 
                 HttpResp loginResp = httpCall(baseUrl, "POST", "/api/login", "{\"pin\":\"2468\"}", null);
                 Object tokObj = WebControlServer.parseFlatJsonObject(loginResp.body).get("token");

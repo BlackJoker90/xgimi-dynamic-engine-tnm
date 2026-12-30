@@ -159,6 +159,8 @@ let wechselFehler = '';
 let fehlerBei = '';    // Zustand, in dem der Fehler auftrat. Ändert er sich, ist die Meldung überholt.
 
 const laeuft = () => tele.mode === 'dynamics' || tele.mode === 'reference';
+/** Die App läuft und erreicht den Laser. Vorher kennt sie weder Stufe noch Obergrenze. */
+const bereit = () => tele.running && tele.halDisplayReady;
 
 async function schalte(an) {
   ziel = { an, stand: null, seit: performance.now() };
@@ -222,8 +224,8 @@ function zeichneSteuern() {
   $('schalter').toggleAttribute('data-weder', jetzt === 'stock' || jetzt === 'measure');
   const zeile = $('bestaetigt');
   const stand = wechselFehler ? 'fehler' : ziel || jetzt === 'start' ? 'wartet' : !laeuft() ? '' : tele.written ? 'ok' : 'offen';
-  if (zeile.dataset.stand !== stand || stand === 'fehler') {
-    zeile.dataset.stand = stand;
+  if (zeile.dataset.stand !== stand + wechselFehler) {
+    zeile.dataset.stand = stand + wechselFehler;
     zeile.replaceChildren(...{
       fehler: [zeichen('i-kreuz', 'kreuz'), el('span', { class: 'fehler' }, wechselFehler)],
       wartet: [el('span', { class: 'warte' }), sag('Wechsel läuft')],
@@ -234,10 +236,15 @@ function zeichneSteuern() {
   }
   $('tipp').hidden = !tele.remoteKey;
   zeichneHinweise();
-  zeichneWirkung(jetzt, tele.running && tele.lightPct >= 0 ? tele.lightPct : null);
+  zeichneWirkung(jetzt, bereit() && tele.lightPct >= 0 ? tele.lightPct : null);
 }
 
 const greiftNicht = () => sag('Deine Kalibrierung greift gerade nicht: {0}.', sagMeldung(tele.calibrationState.replace(/^inaktiv: /, '')));
+
+/** Für Knöpfe in den Hinweisen: Klappt es nicht, steht der Grund unter dem Schalter. */
+async function versuche(tun) {
+  try { await tun(); } catch (e) { wechselFehler = e.message; zeichneSteuern(); }
+}
 
 /* Hinweise: nur was den Vergleich gerade verfälscht, das Wichtigste zuerst, höchstens zwei. */
 const HINWEISE = [
@@ -246,11 +253,13 @@ const HINWEISE = [
     knopf: sag('Neu starten'), tun: () => schalte(true) },
   { id: 'messung', wann: () => tele.mode === 'measure',
     titel: sag('Der Laser ist zum Messen festgehalten'), text: () => sag('Er steht auf Stufe {0}.', tele.measure ? tele.measure.laser : tele.laser),
-    knopf: sag('Messung beenden'), tun: () => senden('/api/measure', { off: true }) },
+    knopf: sag('Messung beenden'), tun: () => versuche(async () => { await api('/api/measure', { off: true }); abfragen(); }) },
+  { id: 'dienste', wann: () => laeuft() && !(tele.halDisplayReady && tele.halLutReady),
+    titel: sag('Laser und Bildkurve antworten nicht'), text: () => sag('Die App versucht es laufend weiter. Bleibt das so, starte den Projektor neu.') },
   { id: 'xgimi', wann: () => tele.mode === 'stock',
     titel: sag('So lässt sich nicht neutral vergleichen'), text: () => sag('XGIMIs DBLE verschiebt bei diesem Projektor die Farbe.'),
     knopf: sag('XGIMI-Modus beenden'), tun: () => schalte(true) },
-  { id: 'aufnahme', wann: () => laeuft() && !tele.vssOpen,
+  { id: 'aufnahme', wann: () => laeuft() && bereit() && !tele.vssOpen,
     titel: sag('Kein Zugriff auf das Bild'), text: () => sag('Oft ist es der Kopierschutz der Quelle. Der Laser bleibt so lange auf voller Stärke, An und Aus sehen gleich aus.') },
   { id: 'dble', wann: () => laeuft() && (tele.nativeDble === 1 || tele.nativeDble === 3),
     titel: sag('XGIMIs DBLE ist noch an'), text: () => sag('Schalte es im Bildmenü des Projektors aus. Sonst arbeiten zwei Dynamiken gegeneinander.') },
@@ -258,8 +267,8 @@ const HINWEISE = [
     titel: sag('Es liegt HDR an'), text: () => sag('Deine Kalibrierung gilt für SDR. Die Farbe kann sich hier mit dem Laser verschieben.') },
   { id: 'status', wann: () => laeuft() && werte.hudEnabled,
     titel: sag('Die Statuszeile steht im Bild'), text: () => sag('Beim Vergleichen stört sie.'),
-    knopf: sag('Ausblenden'), tun: () => stelle({ hudEnabled: false }) },
-  { id: 'kalibrierung', wann: () => laeuft() && !tele.hdr && tele.calibrationState !== 'aktiv',
+    knopf: sag('Ausblenden'), tun: () => versuche(() => stelle({ hudEnabled: false })) },
+  { id: 'kalibrierung', wann: () => laeuft() && bereit() && !tele.hdr && tele.calibrationState !== 'aktiv',
     titel: sag('Farbe noch nicht kalibriert'), text: () => werte.laserCalibration.trim()
       ? greiftNicht()
       : sag('Mit weniger Laser kann sich die Farbe verschieben. Miss den Laser einmal ein, dann gleicht die App das aus.'),
@@ -327,12 +336,12 @@ function zeichneWirkung(jetzt, licht) {
     if (licht !== null) document.querySelector('.skala').style.setProperty('--x', licht / 100);
   }
   text($('licht-art'), licht === null
-    ? (jetzt === 'stock' ? sag('Unbekannt, solange DBLE den Laser steuert') : sag('Wird angezeigt, sobald die App läuft'))
+    ? (jetzt === 'stock' ? sag('Unbekannt, solange DBLE den Laser steuert') : tele.running ? sag('Unbekannt, solange der Laser nicht antwortet') : sag('Wird angezeigt, sobald die App läuft'))
     : tele.blanked ? sag('Laser aus, das ganze Bild ist schwarz')
     : tele.lightMeasured ? sag('aus deiner Kalibrierung') : sag('geschätzt aus der Laserstufe'));
-  text($('w-laser'), tele.running ? (tele.blanked ? sag('aus') : sag('{0} von {1}', tele.laser, tele.ceil)) : '–');
+  text($('w-laser'), bereit() ? (tele.blanked ? sag('aus') : sag('{0} von {1}', tele.laser, tele.ceil)) : '–');
   text($('w-spitze'), tele.running && tele.vssOpen ? prozent(tele.maxRgb / 2.55, 0) : '–');
-  text($('w-kal'), !tele.running ? '–' : tele.calibrationState !== 'aktiv' ? sag('fehlt') : tele.mode === 'dynamics' ? sag('aktiv') : sag('bereit'));
+  text($('w-kal'), !bereit() ? '–' : tele.calibrationState !== 'aktiv' ? (werte.laserCalibration.trim() ? sag('inaktiv') : sag('fehlt')) : tele.mode === 'dynamics' ? sag('aktiv') : sag('bereit'));
 
   const nun = performance.now();
   verlauf.push({ zeit: nun, licht, aus: tele.mode !== 'dynamics' });
@@ -360,6 +369,7 @@ function zeichneWirkung(jetzt, licht) {
 const tabelle = () => werte.laserCalibrationTable;   // [Stufe, R %, G %, B %, Licht %]
 /** Restlicht in Prozent bei dieser untersten Laserstufe, oder null, solange die App es nicht meldet. */
 const restlicht = stufe => tele.floorLight[stufe] ?? null;
+const nurSdr = () => tele.hdr ? ' ' + sag('Das gilt für SDR. Gerade liegt HDR an, dafür zählen die Werte der Expertenseite.') : '';
 
 const FRAME = { viewBox: '0 0 160 90', 'aria-hidden': 'true' };
 const flaeche = (x, y, breite, hoehe, fill) => svg('rect', { x, y, width: breite, height: hoehe, style: 'fill:' + fill });
@@ -388,7 +398,8 @@ const REGLER = [
       50: sag('Der Laser darf in dunklen Szenen deutlich herunter.'),
       25: sag('Der Laser darf in dunklen Szenen ganz weit herunter. Das gibt das dunkelste Schwarz.'),
     }[v] || sag('Auf der Expertenseite auf Stufe {0} gestellt.', v))
-      + (restlicht(v) !== null && !tele.lightMeasured ? ' ' + sag('Die Prozente sind geschätzt, bis du kalibriert hast.') : ''),
+      + (restlicht(v) !== null && !tele.lightMeasured ? ' ' + sag('Die Prozente sind geschätzt, bis du kalibriert hast.') : '')
+      + (tele.calibrationState === 'aktiv' && tabelle()[0][0] > v ? ' ' + sag('Deine Kalibrierung reicht nur bis Stufe {0}, tiefer geht der Laser nicht.', tabelle()[0][0]) : '') + nurSdr(),
     bild: { bauen() { const b = svg('svg', FRAME); baueTreppe(b, 160, 90, 14, 8); return b; },
       zeigen(b, v) { const r = restlicht(v); faerbeTreppe(b, (r ?? v / 3) / 100); } } },
   { feld: 'brightenSpeed', titel: sag('Heller werden'), wahl: [[0, sag('Ruhig')], [1, sag('Normal')], [2, sag('Schnell')]], empfohlen: 1,
@@ -423,7 +434,7 @@ const REGLER = [
         svg('g', { class: 'zeile' }, flaeche(8, 5, 26, 3, '#f7f7f6'), flaeche(38, 5, 40, 3, '#b4b5b6'), flaeche(82, 5, 22, 3, '#b4b5b6'))); },
       zeigen(b, v) { b.querySelector('.zeile').style.opacity = v ? 1 : 0; } } },
   { feld: 'sdrDimmingStrength', titel: sag('Wie stark dimmen'), wahl: [[0, sag('Wenig')], [1, sag('Normal')], [2, sag('Viel')]], empfohlen: 1, wann: () => tele.calibrationState !== 'aktiv',
-    unter: () => '', text: () => sag('Wie weit der Laser schon in halbdunklen Szenen heruntergeht. Mit aktiver Kalibrierung entscheidet die Messung, dann entfällt dieser Regler.'),
+    unter: () => '', text: () => sag('Wie weit der Laser schon in halbdunklen Szenen heruntergeht. Mit aktiver Kalibrierung entscheidet die Messung, dann entfällt dieser Regler.') + nurSdr(),
     bild: { bauen() { const b = svg('svg', FRAME); baueTreppe(b, 160, 90, 14, 8); return b; },
       zeigen(b, v) { faerbeTreppe(b, [.55, .35, .2][v]); } } },
 ];
@@ -543,6 +554,8 @@ async function setzePin(inhalt) {
 /* ---------- Beenden und Entfernen ---------- */
 
 const dialog = $('dialog');
+let stelltZurueck = false;
+dialog.addEventListener('cancel', e => { if (stelltZurueck) e.preventDefault(); });
 function oeffne(titel, inhalt, knoepfe) {
   text($('d-titel'), titel);
   $('d-text').replaceChildren(...inhalt);
@@ -562,12 +575,19 @@ const TEILE = {
   tone: [sag('Tone Mapping von XGIMI'), wert => sag('Stelle Dynamic Tone Mapping im Bildmenü des Projektors selbst auf „{0}“.', sag(wert))],
   engine: [sag('App'), sagMeldung],
 };
+/** Was nur zurückgeht, während dieses Signal oder dieser Bildmodus läuft. */
+function anderswo(detail) {
+  const [wo, wert] = detail.split(' ');
+  return wo === 'HDR' ? sag('Für HDR war „{0}“ eingestellt. Spiel kurz einen HDR-Film ab und tippe dabei hier auf „Noch einmal versuchen“.', sag(wert))
+    : wo === 'SDR' ? sag('Für SDR war „{0}“ eingestellt. Gib kurz ein SDR-Bild aus und tippe dabei hier auf „Noch einmal versuchen“.', sag(wert))
+    : sag('In einem anderen Bildmodus (intern {0}) war „{1}“ eingestellt. Wähle ihn am Projektor und tippe hier auf „Noch einmal versuchen“.', wo, sag(wert));
+}
 function punkt(schritt) {
   const [name, hilfe] = TEILE[schritt.part] || [schritt.part, ''];
   const symbol = { wartet: () => el('span', { class: 'offen' }), laeuft: () => el('span', { class: 'warte' }),
     ok: () => zeichen('i-haken', 'haken'), unchanged: () => zeichen('i-haken', 'haken') }[schritt.state] || (() => zeichen('i-kreuz', 'kreuz'));
-  const zusatz = schritt.state === 'failed' ? (typeof hilfe === 'function' ? hilfe(schritt.detail) : hilfe)
-    : schritt.state === 'other_mode' ? sag('War auch in einem anderen Bildmodus an (intern {0}). Wähle ihn am Projektor und tippe hier auf „Noch einmal versuchen“.', schritt.detail)
+  const zusatz = schritt.state === 'failed' ? (typeof hilfe !== 'function' ? hilfe : schritt.detail ? hilfe(schritt.detail) : sag('Der Projektor sagt gerade nicht, welcher Bildmodus läuft. Versuch es gleich noch einmal.'))
+    : schritt.state === 'other_mode' ? anderswo(schritt.detail)
     : schritt.state === 'unchanged' ? sag('War nicht verändert.') : schritt.part === 'dble' || schritt.part === 'tone' ? (schritt.detail ? sag('Steht wieder auf „{0}“.', sag(schritt.detail)) : '') : '';
   return el('li', {}, symbol(), el('span', {}, name), zusatz ? el('small', {}, zusatz) : null);
 }
@@ -590,11 +610,13 @@ function sichereKalibrierung() {
 async function fahreHerunter(entfernen) {
   const liste = el('ul', { class: 'punkte' }, ...['gate', 'laser', 'lut', 'dble', 'tone'].map((part, i) => punkt({ part, state: i ? 'wartet' : 'laeuft' })));
   oeffne(sag('Projektor wird zurückgestellt'), [liste], []);
+  stelltZurueck = true;
   ziel = null;
   let bericht;
   try {
     bericht = await api('/api/remove', { uninstall: entfernen }, 15000);
   } catch (e) {
+    stelltZurueck = false;
     oeffne(sag('Das hat nicht geklappt'), [absatz(e.message, ' ', sag('Der Projektor ist vielleicht noch nicht zurückgestellt.'))],
       [knopf(sag('Noch einmal versuchen'), () => fahreHerunter(entfernen)), schliessen(sag('Schließen'))]);
     return;
@@ -605,6 +627,8 @@ async function fahreHerunter(entfernen) {
     await warte(150);
   }
   while (liste.children.length > bericht.steps.length) liste.lastChild.remove();
+  stelltZurueck = false;
+  if (!dialog.open) dialog.showModal(); // Zweimal Esc schließt ihn trotzdem, das Ergebnis soll man sehen
   if (!bericht.complete) {
     text($('d-titel'), sag('Noch nicht alles zurückgestellt'));
     liste.after(absatz(sag('Die App ist noch da, damit nichts verändert zurückbleibt.')));
@@ -626,11 +650,18 @@ async function fahreHerunter(entfernen) {
 async function wartetAufWeg() {
   for (let still = 0; dialog.open && still < 3;) {
     await new Promise(r => setTimeout(r, 1500));
-    try { await api('/api/auth', undefined, 2000); still = 0; } catch { still++; }
+    try {
+      if ((await api('/api/telemetry', undefined, 2000)).running) {
+        if (dialog.open) oeffne(sag('Die App läuft wieder'), [absatz(sag('Sie wurde gerade wieder eingeschaltet, vielleicht an einem anderen Gerät. Bestätige am Projektor noch nicht. Stelle ihn erst noch einmal zurück.'))],
+          [knopf(sag('Zurückstellen'), () => fahreHerunter(true)), schliessen(sag('Doch behalten'))]);
+        return;
+      }
+      still = 0;
+    } catch { still++; }
   }
   if (!dialog.open) return;
   oeffne(sag('Die App antwortet nicht mehr'), [
-    absatz(sag('Hast du am Projektor bestätigt, ist sie entfernt. Der Projektor steht wieder wie vor der App.')),
+    absatz(sag('Hast du am Projektor bestätigt, ist sie entfernt. Laser, Bildkurve, DBLE und Tone Mapping stehen wieder wie vor der App.')),
     absatz(el('strong', {}, sag('Noch eins:')), ' ', sag('Schalte Netzwerk-ADB am Projektor wieder aus, falls es vom Installieren noch an ist.')),
   ], [schliessen(sag('Fertig'))]);
 }
@@ -648,7 +679,7 @@ let korrigiert = false;
 let kalGeladen = false;
 let kalObergrenze = 0;    // Obergrenze, für die die Zeilen gebaut sind
 /** Stufe bei vollem Laser. Ruht die App, kennt sie die Helligkeit am Projektor nicht: dann die der Kalibrierung, sonst die übliche. */
-const obergrenze = () => tele.running ? tele.ceil : tabelle().at(-1)?.[0] ?? 300;
+const obergrenze = () => bereit() ? tele.ceil : tabelle().at(-1)?.[0] ?? 300;
 
 function felderAusText(inhalt) {
   const f = { gamma: '', rot: ['', ''], gruen: ['', ''], blau: ['', ''], stufen: {} };
@@ -661,17 +692,21 @@ function felderAusText(inhalt) {
   }
   return f;
 }
+/** Angefangene Eingaben je Feld, damit Neuladen nichts verschiebt oder verliert: { gamma, rot0, …, '100 x', … } */
+function liesEntwurf() {
+  try { return JSON.parse(localStorage.getItem(ENTWURF)) || {}; } catch { return {}; }
+}
+const feldname = e => (e.closest('.stufe') ? e.closest('.stufe').dataset.stufe + ' ' : '') + e.name;
 const feld = (name, wert, beschriftung, beispiel) => el('label', {}, el('span', {}, beschriftung),
   el('input', { class: 'feld', name, value: wert || null, placeholder: beispiel, inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'next' }));
 
 function baueKalibrieren() {
-  const gespeichert = werte.laserCalibration.trim();
-  const entwurf = localStorage.getItem(ENTWURF);
-  const f = felderAusText(entwurf || gespeichert);
+  const f = felderAusText(werte.laserCalibration), entwurf = liesEntwurf();
   kalObergrenze = obergrenze();
   const oben = String(kalObergrenze);
   const stufen = [oben, ...MESSSTUFEN.filter(s => s < oben).map(String)];
-  for (const s of Object.keys(f.stufen)) if (!stufen.includes(s) && +s < oben) stufen.push(s);
+  const begonnen = Object.keys(entwurf).filter(k => k.includes(' ') && entwurf[k]).map(k => k.split(' ')[0]);
+  for (const s of [...Object.keys(f.stufen), ...begonnen]) if (!stufen.includes(s) && +s < oben) stufen.push(s);
   stufen.sort((a, b) => b - a);
   $('stufen').replaceChildren(...stufen.map(s => {
     const [x, y, Y] = f.stufen[s] || [];
@@ -686,6 +721,7 @@ function baueKalibrieren() {
     const name = { rot: sag('Rot'), gruen: sag('Grün'), blau: sag('Blau') }[k];
     return [feld(k + '0', g(k)[0], name + ' x'), feld(k + '1', g(k)[1], name + ' y')];
   }), gamma, el('p', { class: 'fehler', role: 'alert' }));
+  document.querySelectorAll('#stufen input, #grund input').forEach(e => { if (feldname(e) in entwurf) e.value = komma(entwurf[feldname(e)]); });
 }
 
 /** Zwei Reihen desselben grauen Testbilds: nur gedimmt und mit Kalibrierung. Der Farbstich ist verdoppelt, sonst sieht man ihn hier kaum. */
@@ -719,7 +755,8 @@ function alsText() {
 $('v-kalibrieren').addEventListener('input', e => {
   if (e.target.name) {
     e.target.removeAttribute('aria-invalid');
-    localStorage.setItem(ENTWURF, alsText().map(z => z.inhalt).join('\n'));
+    const felder = [...document.querySelectorAll('#stufen input, #grund input')];
+    localStorage.setItem(ENTWURF, JSON.stringify(Object.fromEntries(felder.map(e => [feldname(e), e.value]))));
   }
 });
 $('v-kalibrieren').addEventListener('paste', e => {
@@ -733,6 +770,7 @@ $('v-kalibrieren').addEventListener('paste', e => {
 });
 
 async function halte(stufe) {
+  if (korrigiert) stufe = Math.max(stufe, tabelle()[0][0]); // Darunter ist nichts gemessen, was sich korrigieren ließe
   messung = { stufe, seit: performance.now() };
   text($('kal-fehler'), '');
   zeichneKalibrieren();
@@ -756,10 +794,10 @@ document.querySelectorAll('[data-komp]').forEach(k => k.addEventListener('click'
 pfeiltasten(document.querySelector('.schritt .umschalter'));
 
 const PRUEFUNGEN = [
-  { gut: sag('Die App läuft'), schlecht: sag('Die App ruht'), ok: () => tele.running, knopf: sag('Einschalten'), tun: () => schalte(true) },
+  { gut: sag('Die App läuft'), schlecht: sag('Die App ruht'), ok: () => tele.running, knopf: sag('Einschalten'), tun: async () => { await schalte(true); text($('kal-fehler'), wechselFehler); } },
   { gut: sag('SDR-Signal liegt an'), schlecht: sag('Es liegt HDR an. Gib vom Zuspieler SDR aus'), ok: () => tele.running && !tele.hdr },
   { gut: sag('XGIMIs DBLE ist aus'), schlecht: sag('XGIMIs DBLE ist an. Schalte es im Bildmenü des Projektors aus'), ok: () => tele.running && [0, 2].includes(tele.nativeDble) },
-  { gut: sag('Keine Statuszeile im Bild'), schlecht: sag('Die Statuszeile steht im Bild'), ok: () => !werte.hudEnabled, knopf: sag('Ausblenden'), tun: () => stelle({ hudEnabled: false }).catch(() => {}) },
+  { gut: sag('Keine Statuszeile im Bild'), schlecht: sag('Die Statuszeile steht im Bild'), ok: () => !werte.hudEnabled, knopf: sag('Ausblenden'), tun: () => stelle({ hudEnabled: false }).catch(e => text($('kal-fehler'), e.message)) },
 ];
 
 /** Hellstes Grau, das die Korrektur bis zur untersten Stufe ohne Abschneiden halten kann. */
@@ -776,7 +814,7 @@ function zeichneKalibrieren() {
   }
   const aktiv = tele.calibrationState === 'aktiv', gespeichert = tabelle().length > 0;
   text($('kal-lage'), aktiv ? sag('Deine Kalibrierung ist aktiv. Sie gilt, solange am Projektor die Helligkeit für Stufe {0} eingestellt ist.', tele.ceil)
-    : gespeichert && tele.running ? greiftNicht()
+    : gespeichert && bereit() ? greiftNicht()
     : gespeichert ? sag('Eine Kalibrierung ist gespeichert. Sie greift, sobald die App läuft.')
     : sag('Hier bringst du der App bei, wie sich dein Weiß beim Dimmen verfärbt. Danach gleicht sie das aus.'));
 
@@ -798,8 +836,9 @@ function zeichneKalibrieren() {
   markiere(umschalter, korrigiert ? 1 : 0);
   $('ablauf').hidden = korrigiert;
   $('stufen').toggleAttribute('data-pruefen', korrigiert);
+  const tiefste = korrigiert ? tabelle()[0][0] : 0, ohneMessung = [...$('stufen').children].some(s => +s.dataset.stufe < tiefste);
   text($('komp-text'), korrigiert
-    ? sag('Die App korrigiert jetzt. Halte jede Stufe und miss noch einmal: x, y und Y sollen bleiben wie bei Stufe {0}. Zeig dafür höchstens {1} Grau, sonst fehlt auf der kleinsten Stufe Reserve. Ist Y auf den kleinen Stufen zu hoch, erhöhe unten das Gamma. Ist es zu niedrig, verringere es.', tele.ceil, prozent(graugrenze()))
+    ? (ohneMessung ? sag('Unter Stufe {0} hast du nichts gemessen, dort gibt es nichts zu prüfen.', tiefste) + ' ' : '') + sag('Die App korrigiert jetzt. Halte jede Stufe und miss noch einmal: x, y und Y sollen bleiben wie bei Stufe {0}. Zeig dafür höchstens {1} Grau, sonst fehlt auf der kleinsten Stufe Reserve. Ist Y auf den kleinen Stufen zu hoch, erhöhe unten das Gamma. Ist es zu niedrig, verringere es.', tele.ceil, prozent(graugrenze()))
     : aktiv ? sag('Beim Messen korrigiert die App nicht. Ist alles gespeichert, kannst du oben auf „Prüfen“ wechseln.') : sag('Beim Messen korrigiert die App nicht. „Prüfen“ geht, sobald eine Kalibrierung aktiv ist.'));
   text($('kal-oben'), String(obergrenze()));
 
@@ -812,7 +851,7 @@ function zeichneKalibrieren() {
     const da = gewollt && liegtAn === stufe && tele.measure.compensated === korrigiert;
     const stand = !gewollt ? '' : da ? 'da' : 'wartet';
     s.toggleAttribute('data-an', gewollt);
-    s.querySelector('.knopf').disabled = !tele.running;
+    s.querySelector('.knopf').disabled = !bereit() || stufe < tiefste;
     const anzeige = s.querySelector('.stand');
     if (anzeige.dataset.stand !== stand) {
       anzeige.dataset.stand = stand;

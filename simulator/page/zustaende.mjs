@@ -90,6 +90,35 @@ lauf('haengt', async h => {
     h.ok(v + ': Kopfzeile ohne Überlappung', await g.js(`document.querySelector('.name span').getBoundingClientRect().right + 8 <= Math.min(...['.sprache', ...(innerWidth > 899 ? ['nav'] : [])].map(q => document.querySelector(q).getBoundingClientRect().left))`));
   }
 }))),
+lauf('zurueck', async h => {
+  await h.rig('dble=1&scene=keller&slow=1'); await h.post('/api/dynamics', { on: true }); await warte(1500); await h.rig('ignoreDble=1'); const g = await h.seite('/#einstellungen');
+  await g.js(klick('weg')); await warte(300); await g.js(`document.querySelector('#d-knoepfe .voll').click()`); for (let i = 0; i < 3; i++) await g.taste('Escape', 'Escape', 27);
+  h.ok('Esc versteckt kein schlechtes Ergebnis', await h.bis(g, `dialog.open && ${t('d-titel')}==='Noch nicht alles zurückgestellt'`, 15000) >= 0, await g.js(`dialog.open + ${t('d-titel')}`));
+  await h.rig('ignoreDble=0'); await g.js(`document.querySelector('#d-knoepfe button').click()`); await h.bis(g, `${t('d-titel')}==='Jetzt am Projektor bestätigen'`, 15000); await h.post('/api/dynamics', { on: true });
+  h.ok('merkt, dass jemand sie wieder einschaltet', await h.bis(g, `${t('d-titel')}==='Die App läuft wieder'`) >= 0, await g.js(t('d-titel'))); await h.bild(g, '1-wieder-an', false);
+  h.ok('Knöpfe im Dialog brechen nicht um', await g.js(`[...document.querySelectorAll('#d-knoepfe .knopf')].every(e => e.offsetHeight <= 50)`));
+  await g.js(`document.querySelector('#d-knoepfe button').click()`); h.ok('und stellt noch einmal zurück', await h.bis(g, `${t('d-titel')}==='Jetzt am Projektor bestätigen'`, 15000) >= 0 && !(await h.tele()).running);
+}),
+lauf('hdr', async h => {
+  await h.rig('scene=keller&hdr=1&dble=1'); await h.post('/api/dynamics', { on: true }); const g = await h.seite('/#einstellungen'); await warte(1500);
+  h.ok('Regler sagen, dass sie für SDR gelten', (await g.js(t('satz-sdrDimmingFloor'))).includes('Das gilt für SDR'), await g.js(t('satz-sdrDimmingFloor')));
+  await h.rig('hdr=0'); await h.bis(g, `!tele.hdr`); await g.js(klick('beenden')); await h.bis(g, `${t('d-titel')}==='Noch nicht alles zurückgestellt'`, 15000);
+  h.ok('nennt HDR statt eines Bildmodus', (await g.js(t('d-text'))).includes('Für HDR war „an“ eingestellt'), await g.js(t('d-text'))); await h.bild(g, '1-hdr-fehlt', false);
+  await h.rig('hdr=1'); await g.js(`document.querySelector('#d-knoepfe button').click()`); h.ok('mit HDR klappt es', await h.bis(g, `${t('d-titel')}==='Alles zurückgestellt'`, 15000) >= 0, await g.js(t('d-text')));
+}),
+lauf('entwurf', async h => {
+  const alle = `[...document.querySelectorAll('#stufen input, #grund input')].map(e => e.value).join('|')`, g = await h.seite('/messen');
+  await g.js(`(()=>{const s=(q,v)=>{const e=document.querySelector(q);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};s('[data-stufe="300"] [name="x"]','0,3127');s('[data-stufe="100"] [name="Y"]','8,2');s('#grund [name="rot0"]','');s('#grund [name="gamma"]','2,3')})()`);
+  const vor = await g.js(alle); await g.js(`location.reload()`); await warte(1200); const nach = await g.js(alle); h.ok('Neuladen verschiebt nichts', vor === nach && vor.startsWith('0,3127||'), vor + ' / ' + nach);
+  await g.js(`document.querySelector('.sprache [lang="en"]').click()`); await warte(1200); h.ok('auch nicht der Sprachwechsel', await g.js(alle) === vor.replaceAll(',', '.'), await g.js(alle));
+}),
+lauf('grenze', async h => {
+  await h.post('/api/dynamics', { on: true }); await h.post('/api/config', { laserCalibration: h.KAL.replace(/^25 .*\n/m, '') }); await h.rig('scene=grau50'); await warte(600); const g = await h.seite('/messen');
+  const stand = s => `document.querySelector('[data-stufe="${s}"] .stand').textContent`; await g.js(`document.querySelector('[data-stufe="25"] .knopf').click()`); await h.bis(g, `${stand(25)}==='liegt an'`);
+  await g.js(`document.querySelector('[data-komp="1"]').click()`); h.ok('Prüfen geht zur tiefsten gemessenen Stufe', await h.bis(g, `${stand(50)}==='liegt an'`) >= 0, await g.js(stand(50)));
+  h.ok('Stufe ohne Messung ist gesperrt und erklärt', await g.js(`document.querySelector('[data-stufe="25"] .knopf').disabled`) && (await g.js(t('komp-text'))).startsWith('Unter Stufe 50 hast du nichts gemessen'), await g.js(t('komp-text'))); await h.bild(g, '1-pruefen');
+  await g.js(klick('messende')); await g.js(`location.hash='einstellungen'`); await warte(700); h.ok('Regler nennt die Grenze', (await g.js(t('satz-sdrDimmingFloor'))).includes('reicht nur bis Stufe 50'), await g.js(t('satz-sdrDimmingFloor')));
+}),
 lauf('beenden', async h => {
   await h.rig('scene=film'); await h.post('/api/dynamics', { on: true }); await warte(900); const g = await h.seite('/#einstellungen'); await g.js(klick('beenden'));
   h.ok('beendet', await h.bis(g, `${t('d-titel')}==='Alles zurückgestellt'`, 9000) >= 0); await h.bild(g, '1-fertig', false); h.ok('Motor aus', (await h.tele()).mode === 'off');
@@ -103,7 +132,9 @@ lauf('stoerung', async h => {
   await m.js(klick('schalter')); h.ok('Schalter beendet ihn', await h.bis(m, `${t('lage')}==='Dynamik ist an' && ${t('bestaetigt')}==='Vom Projektor bestätigt'`) >= 0);
   await h.post('/api/measure', { laser: 100, compensated: false }); await warte(900); await h.bild(m, '3-messung-390');
   await m.js(klick('schalter')); await warte(900); console.log('     Messung + Schalter:', (await h.tele()).mode, await m.js(t('lage')), await m.js(t('bestaetigt')));
-  await h.post('/api/measure', { off: true }); await h.rig('dead=1'); await m.js(klick('schalter')); await warte(9500); await h.bild(m, '4-tot-390'); console.log('     HAL tot:', JSON.stringify(await h.tele()).slice(0, 60), await m.js(t('lage')), '|', await m.js(t('bestaetigt')), '|', await m.js(`$('hinweise').dataset.stand`));
+  await h.post('/api/measure', { off: true }); await h.post('/api/config', { hudEnabled: true }); await warte(700);
+  await m.js(`window.echt = fetch; window.fetch = () => Promise.reject(new Error('weg')); document.querySelector('#hinweise .knopf').click()`); await warte(100); h.ok('ein Hinweisknopf, der nicht greift, sagt es', (await m.js(t('bestaetigt'))).includes('antwortet nicht'), await m.js(t('bestaetigt'))); await m.js(`window.fetch = echt; abfragen()`); await h.post('/api/config', { hudEnabled: false });
+  await h.rig('dead=1'); await m.js(klick('schalter')); await warte(9000); h.ok('fehlende Dienste gemeldet, nicht als Kopierschutz', await m.js(`$('hinweise').dataset.stand`) === 'dienste', await m.js(`$('hinweise').dataset.stand`)); h.ok('ohne Laser kein Wert', await m.js(`${t('w-laser')} + ${t('licht')}`) === '––', await m.js(`${t('w-laser')} + ${t('licht')}`)); await h.bild(m, '4-tot-390'); console.log('     HAL tot:', JSON.stringify(await h.tele()).slice(0, 60), await m.js(t('lage')), '|', await m.js(t('bestaetigt')), '|', await m.js(`$('hinweise').dataset.stand`));
   h.server.kill('SIGKILL'); await warte(2500); await h.bild(m, '5-offline-390', false); h.ok('Offline gemeldet', (await m.js(`$('leitung').hidden ? '' : $('leitung').textContent`)).includes('antwortet nicht') && await m.js(`$('schalter').disabled`));
 }),
 lauf('sprache', async h => {

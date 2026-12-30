@@ -9,7 +9,7 @@ final class RestoreReport {
         OK,          // written and, where the projector can be asked, read back
         UNCHANGED,   // the engine has nothing to give back here
         FAILED,
-        OTHER_MODE   // remembered for a picture mode that is not active, so it cannot be written now
+        OTHER_MODE   // remembered for a signal or picture mode that is not active; detail: "HDR an" or "3 an"
     }
 
     static final class Step {

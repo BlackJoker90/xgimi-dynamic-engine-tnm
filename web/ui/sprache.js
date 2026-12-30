@@ -62,6 +62,8 @@ const EN = {
   'So lässt sich nicht neutral vergleichen': 'This is not a neutral comparison',
   'XGIMIs DBLE verschiebt bei diesem Projektor die Farbe.': 'XGIMI’s DBLE shifts the colour on this projector.',
   'XGIMI-Modus beenden': 'Leave XGIMI mode',
+  'Laser und Bildkurve antworten nicht': 'Laser and picture curve do not answer',
+  'Die App versucht es laufend weiter. Bleibt das so, starte den Projektor neu.': 'The app keeps trying. If this goes on, restart the projector.',
   'Kein Zugriff auf das Bild': 'No access to the picture',
   'Oft ist es der Kopierschutz der Quelle. Der Laser bleibt so lange auf voller Stärke, An und Aus sehen gleich aus.':
     'Often it is the copy protection of the source. Until then the laser stays at full power, and On and Off look the same.',
@@ -95,6 +97,7 @@ const EN = {
   'vor 60 s': '60 s ago',
   'Dynamik aus': 'dimming off',
   'jetzt': 'now',
+  'Unbekannt, solange der Laser nicht antwortet': 'Unknown while the laser does not answer',
   'Unbekannt, solange DBLE den Laser steuert': 'Unknown while DBLE controls the laser',
   'Wird angezeigt, sobald die App läuft': 'Shown as soon as the app is running',
   'Laser aus, das ganze Bild ist schwarz': 'Laser off, the whole picture is black',
@@ -104,6 +107,7 @@ const EN = {
   'aus': 'off',
   'an': 'on',
   'fehlt': 'missing',
+  'inaktiv': 'not active',
   'aktiv': 'active',
   'bereit': 'ready',
 
@@ -121,6 +125,8 @@ const EN = {
   'Der Laser darf in dunklen Szenen ganz weit herunter. Das gibt das dunkelste Schwarz.': 'The laser may dim all the way in dark scenes. This gives the darkest black.',
   'Auf der Expertenseite auf Stufe {0} gestellt.': 'Set to level {0} on the expert page.',
   'Die Prozente sind geschätzt, bis du kalibriert hast.': 'The percentages are estimates until you have calibrated.',
+  'Deine Kalibrierung reicht nur bis Stufe {0}, tiefer geht der Laser nicht.': 'Your calibration only goes down to level {0}, so the laser goes no lower.',
+  'Das gilt für SDR. Gerade liegt HDR an, dafür zählen die Werte der Expertenseite.': 'This applies to SDR. The signal is HDR right now, which uses the values on the expert page.',
   'Heller werden': 'Getting brighter',
   'Dunkler werden': 'Getting darker',
   'Ruhig': 'Calm',
@@ -163,8 +169,8 @@ const EN = {
 
   /* Beenden und Entfernen */
   'App beenden oder entfernen': 'Stop or remove the app',
-  'Beides stellt zuerst den Projektor zurück: Laser, Bildkurve, DBLE und Tone Mapping stehen danach wie vor der App. Du siehst für jeden Punkt, ob es geklappt hat.':
-    'Both put the projector back first: laser, picture curve, DBLE and tone mapping are then as they were before the app. You see for each part whether it worked.',
+  'Beides stellt zuerst den Projektor zurück: Laser, Bildkurve, DBLE und Tone Mapping stehen danach wie vor der App. Du siehst für jeden Punkt, ob es geklappt hat. Nur Iris und Dolby Vision bleiben so, wie du sie auf der Expertenseite gestellt hast.':
+    'Both put the projector back first: laser, picture curve, DBLE and tone mapping are then as they were before the app. You see for each part whether it worked. Only the iris and Dolby Vision stay as you set them on the expert page.',
   'App beenden': 'Stop the app',
   'App entfernen': 'Remove the app',
   'Wichtig: Entferne die App hier und nicht direkt in den Android-Einstellungen. Dort bekommt sie keine Gelegenheit, DBLE und Tone Mapping zurückzustellen.':
@@ -180,8 +186,14 @@ const EN = {
   'Tone Mapping von XGIMI': 'XGIMI’s tone mapping',
   'Stelle Dynamic Tone Mapping im Bildmenü des Projektors selbst auf „{0}“.': 'Set Dynamic Tone Mapping to “{0}” yourself in the projector’s picture menu.',
   'App': 'App',
-  'War auch in einem anderen Bildmodus an (intern {0}). Wähle ihn am Projektor und tippe hier auf „Noch einmal versuchen“.':
-    'It was also on in another picture mode (internal {0}). Select that mode on the projector and tap “Try again” here.',
+  'In einem anderen Bildmodus (intern {0}) war „{1}“ eingestellt. Wähle ihn am Projektor und tippe hier auf „Noch einmal versuchen“.':
+    'In another picture mode (internal {0}) it was set to “{1}”. Select that mode on the projector and tap “Try again” here.',
+  'Für HDR war „{0}“ eingestellt. Spiel kurz einen HDR-Film ab und tippe dabei hier auf „Noch einmal versuchen“.':
+    'For HDR it was set to “{0}”. Play an HDR film for a moment and tap “Try again” here while it runs.',
+  'Für SDR war „{0}“ eingestellt. Gib kurz ein SDR-Bild aus und tippe dabei hier auf „Noch einmal versuchen“.':
+    'For SDR it was set to “{0}”. Show an SDR picture for a moment and tap “Try again” here while it runs.',
+  'Der Projektor sagt gerade nicht, welcher Bildmodus läuft. Versuch es gleich noch einmal.':
+    'The projector does not say which picture mode is active right now. Try again in a moment.',
   'War nicht verändert.': 'It was not changed.',
   'Steht wieder auf „{0}“.': 'Back to “{0}”.',
   'Kalibrierung sichern': 'Save a copy of the calibration',
@@ -212,7 +224,12 @@ const EN = {
   'Frage noch einmal zeigen': 'Show the question again',
   'Doch behalten': 'Keep it after all',
   'Die App antwortet nicht mehr': 'The app no longer answers',
-  'Hast du am Projektor bestätigt, ist sie entfernt. Der Projektor steht wieder wie vor der App.': 'If you confirmed on the projector, it is removed. The projector is as it was before the app.',
+  'Hast du am Projektor bestätigt, ist sie entfernt. Laser, Bildkurve, DBLE und Tone Mapping stehen wieder wie vor der App.':
+    'If you confirmed on the projector, it is removed. Laser, picture curve, DBLE and tone mapping are as they were before the app.',
+  'Die App läuft wieder': 'The app is running again',
+  'Sie wurde gerade wieder eingeschaltet, vielleicht an einem anderen Gerät. Bestätige am Projektor noch nicht. Stelle ihn erst noch einmal zurück.':
+    'It was just switched on again, maybe on another device. Do not confirm on the projector yet. Put it back once more first.',
+  'Zurückstellen': 'Put it back',
   'Noch eins:': 'One more thing:',
   'Schalte Netzwerk-ADB am Projektor wieder aus, falls es vom Installieren noch an ist.': 'Turn network ADB off again on the projector if it is still on from installing.',
 
@@ -258,6 +275,7 @@ const EN = {
   'Hier bringst du der App bei, wie sich dein Weiß beim Dimmen verfärbt. Danach gleicht sie das aus.': 'Here you teach the app how your white changes colour when the laser dims. After that it corrects it.',
   'Die App korrigiert jetzt. Halte jede Stufe und miss noch einmal: x, y und Y sollen bleiben wie bei Stufe {0}. Zeig dafür höchstens {1} Grau, sonst fehlt auf der kleinsten Stufe Reserve. Ist Y auf den kleinen Stufen zu hoch, erhöhe unten das Gamma. Ist es zu niedrig, verringere es.':
     'The app is correcting now. Hold each level and measure again: x, y and Y should stay as they are at level {0}. Show no more than {1} grey for this, otherwise the lowest level runs out of headroom. If Y is too high at the low levels, raise the gamma below. If it is too low, reduce it.',
+  'Unter Stufe {0} hast du nichts gemessen, dort gibt es nichts zu prüfen.': 'You measured nothing below level {0}, so there is nothing to check there.',
   'Beim Messen korrigiert die App nicht. Ist alles gespeichert, kannst du oben auf „Prüfen“ wechseln.': 'The app does not correct while you measure. Once everything is saved, you can switch to “Check” above.',
   'Beim Messen korrigiert die App nicht. „Prüfen“ geht, sobald eine Kalibrierung aktiv ist.': 'The app does not correct while you measure. “Check” is available once a calibration is active.',
   'Gamma und Grundfarben': 'Gamma and primaries',

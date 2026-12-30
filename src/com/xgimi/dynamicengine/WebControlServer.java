@@ -59,7 +59,6 @@ public final class WebControlServer {
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
-    private static final ThreadLocal<String> CURRENT_ORIGIN = new ThreadLocal<>();
     private static final int MAX_BAD_ATTEMPTS = 5;
     private static final long LOCKOUT_MS = 60_000L;
     private static final int MAX_REQUEST_BYTES = 16 * 1024;
@@ -84,6 +83,8 @@ public final class WebControlServer {
     private final ConcurrentHashMap<String, SessionInfo> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AttemptInfo> attempts = new ConcurrentHashMap<>();
 
+    /** One change at a time: each reads the settings, edits them and saves them back. */
+    private final Object changes = new Object();
     private volatile boolean running;
     private volatile int boundPort;
     private ServerSocket serverSocket;
@@ -222,10 +223,18 @@ public final class WebControlServer {
                     hostHeader = val;
                 }
             }
-            CURRENT_ORIGIN.set(originHeader);
 
-            if ("OPTIONS".equals(method)) {
-                sendResponse(out, 204, "text/plain; charset=utf-8", new byte[0], null);
+            // Another website must not reach the projector through the browser: neither by its own name
+            // resolving to this address, nor by posting from its page.
+            if (!isLocalHost(hostHeader)) {
+                sendResponse(out, 403, "text/plain; charset=utf-8",
+                        ("Öffne diese Seite über die IP-Adresse des Projektors.\n"
+                                + "Open this page by the projector's IP address.\n").getBytes(StandardCharsets.UTF_8), null);
+                return;
+            }
+            boolean post = "POST".equals(method);
+            if (post && originHeader != null && !originHeader.equals("http://" + hostHeader)) {
+                sendJson(out, 403, "{\"error\":\"Only this page may do that\"}", null);
                 return;
             }
 
@@ -251,133 +260,145 @@ public final class WebControlServer {
                 body = new String(buf, 0, read, StandardCharsets.UTF_8);
             }
 
-            if ("GET".equals(method) && "/experte".equals(path)) {
-                sendHtml(out, 200, HTML_PAGE);
-                return;
-            }
-            WebAssets asset = "GET".equals(method) ? WebAssets.find(path) : null;
-            if (asset != null) {
-                sendResponse(out, 200, asset.contentType, asset.body, null);
-                return;
-            }
-            if ("GET".equals(method) && "/api/discover".equals(path)) {
-                sendJson(out, 200,
-                        "{\"app\":\"XgimiDynamicEngine\",\"device\":\"XGIMI Titan Noir\",\"version\":\"" + VERSION + "\",\"port\":"
-                                + getPort() + ",\"pinRequired\":" + isPinRequired() + "}",
-                        null);
-                return;
-            }
-            if ("GET".equals(method) && "/api/auth".equals(path)) {
-                boolean pinOn = isPinRequired();
-                boolean authed = !pinOn || isSessionValid(sid);
-                sendJson(out, 200, "{\"authenticated\":" + authed + ",\"pinEnabled\":" + pinOn + ",\"version\":\"" + VERSION + "\"}", null);
-                return;
-            }
-            if ("POST".equals(method) && "/api/login".equals(path)) {
-                handleLogin(out, remoteIp, body);
-                return;
-            }
-            if ("POST".equals(method) && "/api/logout".equals(path)) {
-                if (sid != null) sessions.remove(sid);
-                String clearCookie = COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0";
-                sendJson(out, 200, "{\"authenticated\":" + (!isPinRequired()) + ",\"pinEnabled\":" + isPinRequired() + "}", clearCookie);
-                return;
-            }
-            if ("GET".equals(method) && "/api/status".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
+            if (post) {
+                synchronized (changes) {
+                    answer(out, method, path, sid, remoteIp, body);
                 }
-                sendJson(out, 200, buildStatusJson(backend.getSettings(), backend.getTelemetry(),
-                        backend.isBypassActive()), null);
-                return;
+            } else {
+                answer(out, method, path, sid, remoteIp, body);
             }
-            if ("GET".equals(method) && "/api/telemetry".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                sendJson(out, 200, buildTelemetryJson(backend.getTelemetry()), null);
-                return;
-            }
-            if ("POST".equals(method) && "/api/config".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                handleUpdateConfig(out, body);
-                return;
-            }
-            if ("POST".equals(method) && "/api/pin".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                handleUpdatePin(out, body);
-                return;
-            }
-            if ("POST".equals(method) && "/api/dolby-mode".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                handleDolbyMode(out, body);
-                return;
-            }
-            if ("POST".equals(method) && "/api/measure".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                handleMeasure(out, body);
-                return;
-            }
-            if ("POST".equals(method) && ("/api/dynamics".equals(path) || "/api/remove".equals(path))) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                if (originHeader != null && !originHeader.endsWith("://" + hostHeader)) {
-                    sendJson(out, 403, "{\"error\":\"Only this page may do that\"}", null);
-                    return;
-                }
-                if ("/api/dynamics".equals(path)) handleDynamics(out, body);
-                else handleRemove(out, body);
-                return;
-            }
-            if ("POST".equals(method) && "/api/reset".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                handleResetDefaults(out);
-                return;
-            }
-
-            if ("/api/presets".equals(path) || "/api/profile-presets".equals(path) || "/api/backup".equals(path)) {
-                if (!isAuthorized(sid)) {
-                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
-                    return;
-                }
-                boolean post = "POST".equals(method);
-                if (post || "GET".equals(method)) {
-                    try {
-                        if ("/api/backup".equals(path)) handleBackup(out, post, body);
-                        else if ("/api/profile-presets".equals(path)) handleProfilePresets(out, post, body);
-                        else handlePresets(out, post, body);
-                    } catch (IllegalArgumentException e) {
-                        sendJson(out, 400, "{\"error\":\"" + jsonEscape(e.getMessage()) + "\"}", null);
-                    }
-                    return;
-                }
-            }
-
-            sendJson(out, 404, "{\"error\":\"Not found\"}", null);
         } catch (Exception ignored) {
             // Client dropped or timed out cleanly
-        } finally {
-            CURRENT_ORIGIN.remove();
         }
+    }
+
+    private void answer(OutputStream out, String method, String path, String sid, String remoteIp, String body)
+            throws IOException {
+        if ("GET".equals(method) && "/experte".equals(path)) {
+            sendHtml(out, 200, HTML_PAGE);
+            return;
+        }
+        WebAssets asset = "GET".equals(method) ? WebAssets.find(path) : null;
+        if (asset != null) {
+            sendResponse(out, 200, asset.contentType, asset.body, null);
+            return;
+        }
+        if ("GET".equals(method) && "/api/discover".equals(path)) {
+            sendJson(out, 200,
+                    "{\"app\":\"XgimiDynamicEngine\",\"device\":\"XGIMI Titan Noir\",\"version\":\"" + VERSION + "\",\"port\":"
+                            + getPort() + ",\"pinRequired\":" + isPinRequired() + "}",
+                    null);
+            return;
+        }
+        if ("GET".equals(method) && "/api/auth".equals(path)) {
+            boolean pinOn = isPinRequired();
+            boolean authed = !pinOn || isSessionValid(sid);
+            sendJson(out, 200, "{\"authenticated\":" + authed + ",\"pinEnabled\":" + pinOn + ",\"version\":\"" + VERSION + "\"}", null);
+            return;
+        }
+        if ("POST".equals(method) && "/api/login".equals(path)) {
+            handleLogin(out, remoteIp, body);
+            return;
+        }
+        if ("POST".equals(method) && "/api/logout".equals(path)) {
+            if (sid != null) sessions.remove(sid);
+            String clearCookie = COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0";
+            sendJson(out, 200, "{\"authenticated\":" + (!isPinRequired()) + ",\"pinEnabled\":" + isPinRequired() + "}", clearCookie);
+            return;
+        }
+        if ("GET".equals(method) && "/api/status".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            sendJson(out, 200, buildStatusJson(backend.getSettings(), backend.getTelemetry(),
+                    backend.isBypassActive()), null);
+            return;
+        }
+        if ("GET".equals(method) && "/api/telemetry".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            sendJson(out, 200, buildTelemetryJson(backend.getTelemetry()), null);
+            return;
+        }
+        if ("POST".equals(method) && "/api/config".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            handleUpdateConfig(out, body);
+            return;
+        }
+        if ("POST".equals(method) && "/api/pin".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            handleUpdatePin(out, body);
+            return;
+        }
+        if ("POST".equals(method) && "/api/dolby-mode".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            handleDolbyMode(out, body);
+            return;
+        }
+        if ("POST".equals(method) && "/api/measure".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            handleMeasure(out, body);
+            return;
+        }
+        if ("POST".equals(method) && ("/api/dynamics".equals(path) || "/api/remove".equals(path))) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            if ("/api/dynamics".equals(path)) handleDynamics(out, body);
+            else handleRemove(out, body);
+            return;
+        }
+        if ("POST".equals(method) && "/api/reset".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            handleResetDefaults(out);
+            return;
+        }
+
+        if ("/api/presets".equals(path) || "/api/profile-presets".equals(path) || "/api/backup".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            boolean post = "POST".equals(method);
+            if (post || "GET".equals(method)) {
+                try {
+                    if ("/api/backup".equals(path)) handleBackup(out, post, body);
+                    else if ("/api/profile-presets".equals(path)) handleProfilePresets(out, post, body);
+                    else handlePresets(out, post, body);
+                } catch (IllegalArgumentException e) {
+                    sendJson(out, 400, "{\"error\":\"" + jsonEscape(e.getMessage()) + "\"}", null);
+                }
+                return;
+            }
+        }
+
+        sendJson(out, 404, "{\"error\":\"Not found\"}", null);
+    }
+
+    /** An IP address, localhost, or no Host header at all, which no browser sends. */
+    static boolean isLocalHost(String host) {
+        String name = host.replaceFirst(":\\d+$", "");
+        return name.isEmpty() || name.equalsIgnoreCase("localhost") || name.matches("[0-9.]+")
+                || name.matches("\\[[0-9a-fA-F:.%a-z]+\\]");
     }
 
     private void handleLogin(OutputStream out, String remoteIp, String body) throws IOException {
@@ -832,7 +853,6 @@ public final class WebControlServer {
             case 429: reason = "Too Many Requests"; break;
             default: reason = "Internal Server Error"; break;
         }
-        String origin = CURRENT_ORIGIN.get();
         StringBuilder hdr = new StringBuilder();
         hdr.append("HTTP/1.1 ").append(code).append(' ').append(reason).append("\r\n");
         if (code != 204) {
@@ -844,16 +864,6 @@ public final class WebControlServer {
         hdr.append("Referrer-Policy: no-referrer\r\n");
         hdr.append("Cache-Control: ")
                 .append(contentType.startsWith("font/") ? "max-age=31536000, immutable" : "no-store").append("\r\n");
-        if (origin != null && !origin.isEmpty()) {
-            hdr.append("Access-Control-Allow-Origin: ").append(origin.replaceAll("[\\r\\n]", "")).append("\r\n");
-            hdr.append("Access-Control-Allow-Credentials: true\r\n");
-            hdr.append("Vary: Origin\r\n");
-        } else {
-            hdr.append("Access-Control-Allow-Origin: *\r\n");
-        }
-        hdr.append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
-        hdr.append("Access-Control-Allow-Headers: Content-Type, Authorization\r\n");
-        hdr.append("Access-Control-Max-Age: 86400\r\n");
         if (setCookie != null && !setCookie.isEmpty()) {
             hdr.append("Set-Cookie: ").append(setCookie).append("\r\n");
         }

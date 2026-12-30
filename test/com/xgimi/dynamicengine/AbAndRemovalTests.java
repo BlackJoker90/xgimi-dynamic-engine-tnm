@@ -15,6 +15,7 @@ final class AbAndRemovalTests {
             testEngineMode();
             testOriginalsAreGivenBack();
             testOriginalsPerPictureMode();
+            testOriginalsPerSignal();
             testOriginalsRefuseWhatCannotBeUndone();
             testEndpoints();
             testSwitchSurvivesOtherWrites();
@@ -133,11 +134,27 @@ final class AbAndRemovalTests {
         check("A picture mode that is not active is named, not forgotten: " + states(r),
                 tv.dble.get("5S") == 1 && tv.dble.get("3S") == 0 && !r.complete()
                         && "dble=OK dble=OTHER_MODE tone=UNCHANGED".equals(states(r))
-                        && "3 SDR".equals(r.steps.get(1).detail));
+                        && "3 an".equals(r.steps.get(1).detail));
         tv.pictureMode = 3;
         r = giveBack(o, tv);
         check("Switching to that picture mode and trying again completes it: " + states(r),
                 tv.dble.get("3S") == 1 && r.complete() && store.text.isEmpty());
+    }
+
+    private static void testOriginalsPerSignal() {
+        FakeProjector tv = new FakeProjector();
+        MemoryStore store = new MemoryStore();
+        tv.tone.put("3H", 1);
+        tv.hdr = true;
+        ProjectorOriginals o = new ProjectorOriginals(store);
+        o.allowEngine();
+        o.setTone(tv, false);
+        tv.hdr = false;
+        RestoreReport r = giveBack(o, tv);
+        check("What belongs to HDR asks for HDR, not for a picture mode: " + states(r),
+                "dble=UNCHANGED tone=OTHER_MODE".equals(states(r)) && "HDR an".equals(r.steps.get(1).detail));
+        tv.hdr = true;
+        check("While HDR plays it is given back", giveBack(o, tv).complete() && tv.tone.get("3H") == 1);
     }
 
     private static void testOriginalsRefuseWhatCannotBeUndone() {
@@ -150,7 +167,16 @@ final class AbAndRemovalTests {
         check("A setting that cannot be read is not changed",
                 !o.setDble(tv, 0) && !o.setTone(tv, true) && tv.writes == 0);
         tv.unreadable = false;
+        tv.pictureMode = -1;
+        check("With the picture mode unknown nothing is changed",
+                !o.setDble(tv, 0) && tv.writes == 0 && store.text.isEmpty());
+        tv.pictureMode = 3;
         o.setDble(tv, 0);
+        tv.pictureMode = -1;
+        RestoreReport unknown = giveBack(o, tv);
+        check("With the picture mode unknown giving back is reported as failed: " + states(unknown),
+                "dble=FAILED tone=UNCHANGED".equals(states(unknown)) && !store.text.isEmpty());
+        tv.pictureMode = 3;
         tv.ignoresWrites = true;
         RestoreReport r = giveBack(o, tv);
         check("A write the projector ignores is reported and kept for the next try: " + states(r),
@@ -190,9 +216,13 @@ final class AbAndRemovalTests {
 
     /** HttpURLConnection drops an Origin header, so this speaks HTTP itself. Returns the status code. */
     private static int postFrom(int port, String path, String origin) throws Exception {
+        return post(port, path, "127.0.0.1:" + port, origin);
+    }
+
+    private static int post(int port, String path, String host, String origin) throws Exception {
         String body = "{\"on\":true,\"uninstall\":true}";
         try (Socket s = new Socket("127.0.0.1", port)) {
-            s.getOutputStream().write(("POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nOrigin: " + origin
+            s.getOutputStream().write(("POST " + path + " HTTP/1.1\r\nHost: " + host + "\r\nOrigin: " + origin
                     + "\r\nContent-Length: " + body.length() + "\r\n\r\n" + body).getBytes(StandardCharsets.US_ASCII));
             byte[] status = new byte[12]; // "HTTP/1.1 200"
             new DataInputStream(s.getInputStream()).readFully(status);
@@ -242,6 +272,17 @@ final class AbAndRemovalTests {
                     postFrom(server.getPort(), "/api/dynamics", "http://example.com") == 403
                             && postFrom(server.getPort(), "/api/remove", "http://example.com") == 403
                             && b.calls.isEmpty() && postFrom(server.getPort(), "/api/dynamics", url) == 200);
+
+            int port = server.getPort();
+            boolean refused = true;
+            for (String path : new String[] {"/api/config", "/api/measure", "/api/pin", "/api/reset", "/api/backup"}) {
+                refused &= postFrom(port, path, "http://example.com") == 403 && postFrom(port, path, "null") == 403;
+            }
+            check("Nor change a setting, the PIN or a measurement", refused);
+            check("A foreign name that resolves to the projector is refused",
+                    post(port, "/api/dynamics", "example.com:" + port, "http://example.com:" + port) == 403
+                            && post(port, "/api/dynamics", "localhost:" + port, "http://localhost:" + port) == 200
+                            && WebControlServer.isLocalHost("[fe80::1]:8787") && !WebControlServer.isLocalHost("1.2.3.4.example"));
 
             check("The page and its files are served, and nothing else",
                     DynamicEngineUnitTests.httpCall(url, "GET", "/", null, null).body.contains("Dynamic Engine")

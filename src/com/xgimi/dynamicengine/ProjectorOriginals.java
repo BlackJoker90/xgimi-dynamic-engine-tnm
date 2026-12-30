@@ -71,7 +71,8 @@ final class ProjectorOriginals {
     private synchronized boolean change(Part part, Hardware hw, int value) {
         if (!engineMayWrite) return false;
         int current = part.read(hw);
-        if (current < 0) return false; // Never change what could not be given back
+        // Never change what could not be given back: the value and the picture mode it belongs to must be known
+        if (current < 0 || hw.getPictureMode() < 0) return false;
         String key = key(part, hw);
         if (current != value && !originals.containsKey(key)) {
             originals.put(key, current);
@@ -83,7 +84,12 @@ final class ProjectorOriginals {
     /** Writes the originals of the active picture mode back and reports every part. Safe to repeat. */
     synchronized void giveBack(Hardware hw, RestoreReport report) {
         engineMayWrite = false;
+        boolean modeKnown = hw.getPictureMode() >= 0;
         for (Part part : Part.values()) {
+            if (!modeKnown && originals.keySet().stream().anyMatch(k -> k.startsWith(part.id + " "))) {
+                report.add(part.id, RestoreReport.State.FAILED, "");
+                continue;
+            }
             String key = key(part, hw);
             Integer original = originals.get(key);
             if (original != null) {
@@ -103,10 +109,13 @@ final class ProjectorOriginals {
                         original > 0 ? "an" : "aus");
             }
             boolean elsewhere = false;
-            for (String other : originals.keySet()) {
-                if (!other.startsWith(part.id + " ") || other.equals(key)) continue;
+            String signal = hw.isPlayingHdr() ? "HDR" : "SDR";
+            for (Map.Entry<String, Integer> other : originals.entrySet()) {
+                String[] where = other.getKey().split(" "); // part, picture mode, signal
+                if (!where[0].equals(part.id) || other.getKey().equals(key)) continue;
                 elsewhere = true;
-                report.add(part.id, RestoreReport.State.OTHER_MODE, other.substring(part.id.length() + 1));
+                report.add(part.id, RestoreReport.State.OTHER_MODE,
+                        (where[2].equals(signal) ? where[1] : where[2]) + (other.getValue() > 0 ? " an" : " aus"));
             }
             if (original == null && !elsewhere) report.add(part.id, RestoreReport.State.UNCHANGED, "");
         }

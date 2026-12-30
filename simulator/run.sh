@@ -28,7 +28,7 @@ PY
 "$J/javac" -nowarn -Xlint:-deprecation -encoding UTF-8 -cp "$SDK_JAR" -sourcepath "" -d $B/out $(find simulator/fake simulator/run $B/src $B/gen -name '*.java') 2>&1 | grep -v '^Note\|^Hinweis\|^Picked\|warning' || true
 case ${1:-check} in
   check) typeset -a pids; rc=0; i=0
-    for p in A B C D; do i=$((i + 1)); "$J/java" -Dport=$((18800 + i * 10)) -cp $CP $P.Desktop scenario $p > $B/$p.txt 2>&1 & pids+=$!; done
+    for p in A B C D E F; do i=$((i + 1)); "$J/java" -Dport=$((18800 + i * 10)) -cp $CP $P.Desktop scenario $p > $B/$p.txt 2>&1 & pids+=$!; done
     for q in $pids; do wait $q || rc=1; done
     cat $B/?.txt | grep '^ok  \|^FAIL\| failed$'; exit $rc;;
   page) mkdir -p build/page; export SIM_JAVA=$J/java SIM_CP=$CP
