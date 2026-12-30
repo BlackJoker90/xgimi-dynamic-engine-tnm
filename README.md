@@ -134,7 +134,7 @@ documented for this model.
 
 ## Update
 
-Versions after `1.11.0-tnm.8` update over the page. To get to the first of them, install it from the stick over the old one.
+From `2.0.0` on, the app updates over the page. If yours is older, install the new version from the stick over it, once.
 
 1. Download the file of the newer version from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases)
    to your phone or computer. `.apk` and `.apk1` both work.
@@ -222,6 +222,21 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
 - **The star key** keeps its own function on the first press. The original swallows it.
 - **Removed:** the updater that loads from GitHub ([here you choose the file yourself](#update)), the low-laser RGB trim, the Windows scripts, and the write of the Dolby
   Vision Tmax setting at start. The status line in the picture is off by default.
+
+</details>
+
+<details>
+<summary><b>Version numbers</b></summary>
+
+<br>
+
+The numbers are `MAJOR.MINOR.PATCH`. PATCH repairs something. MINOR adds something or changes the picture. MAJOR changes so
+much that you should read the notes first. A version that still has to prove itself on the projector ends in `-beta.1`,
+`-beta.2` and so on.
+
+Since `2.0.0` this project counts on its own. Before, as in `1.11.0-tnm.8`, the first part was the version of the original.
+Set `versionName` and `versionCode` in `AndroidManifest.xml` and `VERSION` in `WebControlServer.java`. `build.sh` stops if
+they do not fit together and names the right `versionCode`.
 
 </details>
 

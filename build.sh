@@ -9,6 +9,9 @@ J=$JAVA_HOME/bin; B=build; rm -rf $B; mkdir -p $B/{gen,classes,test,dex}
 "$SDK_BT/aapt2" link -I "$SDK_JAR" --manifest AndroidManifest.xml -o $B/app.apk --java $B/gen $B/res.zip
 V=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
 grep -qF "VERSION = \"$V\"" src/com/xgimi/dynamicengine/WebControlServer.java || { echo "WebControlServer.VERSION is not $V, the version in the manifest"; exit 1; }
+# Android compares only this number: 2.0.0-beta.1 is 2000001, 2.0.0 is 2000099, 2.0.1 is 2000199
+C=$(echo "$V" | awk -F'[.-]' '{print $1 * 1000000 + $2 * 10000 + $3 * 100 + ($4 == "beta" ? $5 : 99)}')
+grep -qF "versionCode=\"$C\"" AndroidManifest.xml || { echo "versionCode has to be $C for version $V"; exit 1; }
 "$J/javac" -nowarn -source 11 -target 11 -encoding UTF-8 -cp "$SDK_JAR" -d $B/classes $(find $B/gen src -name '*.java') 2>&1 | grep -vE 'warning|^Note|^Picked' || true
 "$J/javac" -nowarn -encoding UTF-8 -cp "$B/classes:$SDK_JAR" -d $B/test $(find test -name '*.java') 2>&1 | grep -vE 'warning|^Note|^Picked' || true
 "$J/java" -Djava.io.tmpdir="${TMPDIR:-/tmp}" -cp "$B/test:$B/classes:web:$SDK_JAR" com.xgimi.dynamicengine.DynamicEngineUnitTests

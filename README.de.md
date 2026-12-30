@@ -140,7 +140,7 @@ für dieses Modell nirgends beschrieben.
 
 ## Update
 
-Versionen nach `1.11.0-tnm.8` aktualisierst du über die Seite. Die erste davon installierst du noch vom Stick über die alte.
+Ab `2.0.0` aktualisierst du die App über die Seite. Ist deine älter, installiere die neue Version einmal vom Stick darüber.
 
 1. Lade die Datei der neueren Version aus den [Releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases)
    auf dein Handy oder deinen Computer. `.apk` und `.apk1` gehen beide.
@@ -234,6 +234,21 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
 - **Die Sterntaste** behält beim ersten Druck ihre eigene Funktion. Das Original verschluckt ihn.
 - **Entfernt:** der Updater, der von GitHub lädt ([hier wählst du die Datei selbst](#update)), der Low-Laser RGB Trim, die Windows-Skripte und das Schreiben des
   Dolby-Vision-Werts Tmax beim Start. Die Statuszeile im Bild ist ab Werk aus.
+
+</details>
+
+<details>
+<summary><b>Versionsnummern</b></summary>
+
+<br>
+
+Die Nummern sind `MAJOR.MINOR.PATCH`. PATCH behebt einen Fehler. MINOR bringt etwas Neues oder ändert das Bild. MAJOR ändert
+so viel, dass du vorher die Hinweise lesen solltest. Eine Version, die sich am Projektor erst noch bewähren muss, endet auf
+`-beta.1`, `-beta.2` und so weiter.
+
+Seit `2.0.0` zählt dieses Projekt selbst. Vorher, wie in `1.11.0-tnm.8`, war der erste Teil die Version des Originals.
+Setze `versionName` und `versionCode` in `AndroidManifest.xml` und `VERSION` in `WebControlServer.java`. `build.sh` bricht ab,
+wenn sie nicht zusammenpassen, und nennt den richtigen `versionCode`.
 
 </details>
 

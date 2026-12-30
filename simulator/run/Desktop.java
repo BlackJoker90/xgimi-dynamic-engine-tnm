@@ -158,13 +158,13 @@ public final class Desktop {
   /** Updates over the page: the projector is put back first, and the engine goes on as it was, whatever comes of it. */
   static void partJ() throws Exception { dimmed(); prefs().edit().putInt("sdr_dimming_floor",50).commit();
     ok("a damaged file is refused and dimming goes on",update("abc").contains("damaged")&&t().serviceRunning&&FakeProjectorHal.laser<120);
-    ok("a good file only arrives, nothing happens yet",update("version 1.11.0-tnm.99").contains("{\"version\":\"1.11.0-tnm.99\"}")&&t().serviceRunning&&FakeProjectorHal.laser<120);
+    ok("a good file only arrives, nothing happens yet",update("version 9.9.8").contains("{\"version\":\"9.9.8\"}")&&t().serviceRunning&&FakeProjectorHal.laser<120);
     Updater.how="refuses"; http("POST","/api/install","{}"); ok("install: the projector is back before Android gets the file",Updater.backBefore&&FakeProjectorHal.dble()==1&&!t().serviceRunning&&svcEnabled());
     ok("refused: dimming goes on by itself",until(6000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser()&&FakeProjectorHal.dble()==0)); ok("and the reason is there",http("GET","/api/status",null).contains("\"update\":{\"state\":\"failed\",\"reason\":\"The file is signed with another key"));
-    for(String how:new String[]{"asks","saves"}){ Updater.how=how; update("version 1.11.0-tnm.99"); http("POST","/api/install","{}"); Thread.sleep(500); ok("the projector "+how+": dimming goes on meanwhile",t().serviceRunning&&FakeProjectorHal.laser<120&&!Updater.backBefore); }
-    Updater.how="installs"; update("version 1.11.0-tnm.99"); http("POST","/api/install","{}"); ok("installed: the new version answers",until(6000,()->answers("tnm.99")));
+    for(String how:new String[]{"asks","saves"}){ Updater.how=how; update("version 9.9.8"); http("POST","/api/install","{}"); Thread.sleep(500); ok("the projector "+how+": dimming goes on meanwhile",t().serviceRunning&&FakeProjectorHal.laser<120&&!Updater.backBefore); }
+    Updater.how="installs"; update("version 9.9.8"); http("POST","/api/install","{}"); ok("installed: the new version answers",until(6000,()->answers("9.9.8")));
     ok("and dims with the same calibration",until(6000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser()&&FakeProjectorHal.dble()==0)); String s=http("GET","/api/status",null); ok("no end of the app is reported for it",s.contains("\"end\":null")&&s.contains("\"state\":\"none\""));
-    sw(false); Updater.how="installs"; update("version 1.11.0-tnm.100"); http("POST","/api/install","{}"); until(6000,()->answers("tnm.100")); Thread.sleep(700); ok("dimming that was off stays off",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&t().mode==EngineMode.REFERENCE);
+    sw(false); Updater.how="installs"; update("version 9.9.9"); http("POST","/api/install","{}"); until(6000,()->answers("9.9.9")); Thread.sleep(700); ok("dimming that was off stays off",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&t().mode==EngineMode.REFERENCE);
     finish(); }
   static void finish(){ System.out.println(pass+" ok, "+fail+" failed"); Runtime.getRuntime().halt(fail>0?1:0); }
   static boolean svcEnabled(){return prefs().getBoolean("enabled",false);}
