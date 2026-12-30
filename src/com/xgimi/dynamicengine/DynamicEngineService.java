@@ -1281,7 +1281,6 @@ public final class DynamicEngineService extends Service {
             }
 
             boolean captured = false;
-            if (blackPicture.isActive()) lightControl.reset(); // What comes after black starts anew
             final int hudSkipPx = (overlay != null) ? overlay.getHudExcludePx() : 0;
             boolean laserMayGoOff = cfg.fftbEnabled && !bypassNow && hold == null && hudSkipPx == 0
                     && (overlay == null || !overlay.isPanelVisible());
@@ -1332,6 +1331,10 @@ public final class DynamicEngineService extends Service {
             if (!bypassNow && hold == null) {
                 boolean blind = consecutiveCaptureFailures >= MAX_TRANSIENT_CAPTURE_FAILS; // e.g. DRM: it may need everything
                 if (captured || blind) {
+                    boolean wasOff = blackPicture.isOff();
+                    blackPicture.next(laserMayGoOff && captured && metrics.maxRgb <= BlackPicture.BLACK, nowMs);
+                    // While the laser is off nobody sees the light change, so the first picture after it starts anew
+                    if (wasOff || blackPicture.isOff()) lightControl.reset();
                     light = lightControl.next(dimming, captured ? metrics : null, nowMs,
                             Math.max(cfg.dimmingFloor(ConfigStore.PROFILE_SDR), lowestKnown), baselineCeilingLaser);
                 }
@@ -1412,23 +1415,17 @@ public final class DynamicEngineService extends Service {
                 outGain = 1.0;
                 outRatio = 1.0;
             } else if (light != null) {
-                boolean black = laserMayGoOff && captured && metrics.maxRgb <= BlackPicture.BLACK;
-                // Never below the lowest known level: until the laser is off, a picture may come back at any moment
-                int lowest = dimming == null ? light.laser : lowestKnown;
-                int level = blackPicture.next(black, Math.min(outLaser, light.laser), lowest, nowMs);
-                if (level == BlackPicture.PICTURE_DECIDES) {
+                if (!blackPicture.isOff()) {
                     outLaser = light.laser;
                     outLut = light.curve.lut;
                     show(output, light.curve.rgb, light.laser);
-                } else if (level > 0) {
-                    char[][] rgb = dimming == null ? idRgb : dimming.compensation(level).rgb;
-                    outLaser = level;
-                    outLut = rgb[1];
-                    show(output, rgb, level);
                 } else {
                     if (gate != Gate.CLOSED) {
-                        output.runExclusive(() ->
-                                gate = bridge.setLaserOutputEnabled(false) ? Gate.CLOSED : Gate.UNKNOWN);
+                        final LightControl.Light lowest = light;
+                        output.runExclusive(() -> {
+                            writer.write(lowest.curve.rgb, lowest.laser); // What comes out of black is mostly dark
+                            gate = bridge.setLaserOutputEnabled(false) ? Gate.CLOSED : Gate.UNKNOWN;
+                        });
                     }
                     outLaser = HW_MIN_LASER;
                     outGain = 1.0;
@@ -1484,13 +1481,13 @@ public final class DynamicEngineService extends Service {
             int activeProf = ConfigStore.profileForSignal(prevHdr, hdrType);
             snap.lutCompActive = !bypassNow && !blackPicture.isOff() && !Arrays.equals(outLut, idLutRef);
             snap.linearGain = outGain;
-            snap.codeScale = (!bypassNow && !blackPicture.isActive()
+            snap.codeScale = (!bypassNow && !blackPicture.isOff()
                     && light != null) ? light.curve.codeScale : 1.0;
             snap.sdrLutMode = cfg.sdrLutMode;
             snap.highlightKneePct = cfg.highlightKneePct(activeProf);
             snap.kneeMode = cfg.kneeMode(activeProf);
             snap.manualKneeInputPct = cfg.manualKneeInputPct(activeProf);
-            snap.effectiveKneeNorm = (!bypassNow && !blackPicture.isActive()
+            snap.effectiveKneeNorm = (!bypassNow && !blackPicture.isOff()
                     && light != null) ? light.curve.effectiveKnee : (cfg.highlightKneePct(activeProf) / 100.0);
             snap.measuredPeakNits = cfg.measuredPeakNits(activeProf);
             snap.lowEndLutLiftPct = bypassNow ? 0 : cfg.lowEndLutLiftPct(activeProf);
@@ -1506,7 +1503,7 @@ public final class DynamicEngineService extends Service {
             char[] baseLut = activeLutForSnap;
             boolean hasDtmShape = (activeProf == ConfigStore.PROFILE_HDR10 && cfg.hdr10UseNativeDtm
                     && (cfg.hdr10NativeDtmMidtonePct != 0 || cfg.hdr10NativeDtmHighlightPct != 0));
-            if (!bypassNow && !blackPicture.isActive()
+            if (!bypassNow && !blackPicture.isOff()
                     && cfg.lutCompEnabled(activeProf) && inactive != null
                     && (cfg.lowEndLutLiftPct(activeProf) != 0 || hasDtmShape)) {
                 boolean effDynHdr = XgimiHardwareBridge.isDynamicHdrFormat(hdrType)

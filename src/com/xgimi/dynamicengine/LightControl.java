@@ -5,7 +5,8 @@ package com.xgimi.dynamicengine;
  * black changes with the light. But the light of a level is never known exactly, nor the moment at which it changes, and
  * both errors grow with the size of the step. So the light only glides: up as soon as a picture needs more, down after a
  * second in which none did. It rises as fast as light is missing in the picture: a lamp that is a little too dark can
- * wait, a bright scene can not. Cuts are no exception, a jump right after a cut is seen as well.
+ * wait, a bright scene can not. It also starts and turns gently, because grey shows every sudden change of the speed.
+ * Cuts are no exception, a jump right after a cut is seen as well.
  * Without the light of each level (HDR) the laser stays full and the curve straight.
  */
 final class LightControl {
@@ -13,8 +14,9 @@ final class LightControl {
     private static final double RISE_PER_S = 0.05;
     private static final double SINK_PER_S = 0.08;
     // ... unless much of the picture is missing, which anybody sees: then the light comes back faster
-    private static final double RISE_PER_S_AND_LOSS = 1.5;
+    private static final double RISE_PER_S_AND_LOSS = 2.0;
     private static final double FASTEST_PER_S = 0.4;
+    private static final double FASTER_PER_S = 0.6; // how much the speed itself may change within a second
     private static final long HOLD_MS = 1000L;
     private static final long LONGEST_MS = 100L;    // a picture that comes late does not make the step larger
 
@@ -36,6 +38,7 @@ final class LightControl {
     private final long[] times = new long[128];
     private int count;
     private double light;
+    private double speed; // log light per second, below 0 while it sinks
     private long beforeMs;
     private boolean started;
 
@@ -70,12 +73,20 @@ final class LightControl {
             if (nowMs - times[i % times.length] < HOLD_MS) most = Math.max(most, needs[i % needs.length]);
         }
         double seconds = Math.min(LONGEST_MS, nowMs - beforeMs) / 1000.0;
-        if (!started) light = most;
-        else if (most > light) {
-            double rise = Math.min(FASTEST_PER_S, RISE_PER_S + RISE_PER_S_AND_LOSS * missing);
-            light = Math.min(most, light * Math.exp(rise * seconds));
+        if (!started) {
+            light = most;
+            speed = 0.0;
+        } else {
+            boolean up = most > light;
+            double wanted = up ? Math.min(FASTEST_PER_S, RISE_PER_S + RISE_PER_S_AND_LOSS * missing) : -SINK_PER_S;
+            double change = FASTER_PER_S * seconds;
+            speed = Math.max(speed - change, Math.min(speed + change, wanted));
+            light = Math.min(1.0, light * Math.exp(speed * seconds));
+            if (up ? light >= most : light <= most) {
+                light = most;
+                speed = 0.0;
+            }
         }
-        else light = Math.max(most, light * Math.exp(-SINK_PER_S * seconds));
         started = true;
         beforeMs = nowMs;
         return light;

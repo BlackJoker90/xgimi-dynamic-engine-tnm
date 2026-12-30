@@ -203,13 +203,14 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
   within 3%. No colour is corrected. The original works with a fixed table.
 - **The light glides.** It rises as soon as the picture needs more and sinks slowly after a second in which it did not. A
   cut is no exception: the light of a level and the moment it changes are never known exactly, so a large step flashes in
-  grey. The more light is missing in the picture, the faster it rises. The price: after a cut from very dark to very
-  bright the picture needs up to three seconds to reach its full light, and a small lamp in a dark picture longer, up to
-  about 20 seconds. There are no speed settings.
+  grey. The more light is missing in the picture, the faster it rises, and it starts and turns gently. The price: after a
+  cut from very dark to very bright the picture needs about three seconds to reach its full light, and a small lamp in a
+  dark picture longer, up to about 20 seconds. There are no speed settings.
 - **Laser and curves change together.** They are written at the same time. One after the other, as in the original, grey
   flashes or dips for a moment whenever the light changes.
-- **The bottom 14%** of the picture does not count, so that subtitles do not move the laser. The laser switches off on
-  true black only, and the first picture with anything in it has its full light at once.
+- **The bottom 14%** of the picture does not count, so that subtitles do not move the laser. The laser switches off after
+  a second of true black only, and the first picture after it has its full light at once. A shorter black does not change
+  the light.
 - **A new page** on port 8787. The original page with every setting, HDR included, is at `/expert`.
 - **The projector gets its own settings back.** Before the app changes DBLE or HDR tone mapping, it stores the original
   value for that picture mode and signal. A value stored during HDR can only go back while HDR plays; the page says so.

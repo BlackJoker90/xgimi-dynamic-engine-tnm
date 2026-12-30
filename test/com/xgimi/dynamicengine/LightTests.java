@@ -134,10 +134,12 @@ final class LightTests {
         LaserCalibration cal = LaserCalibration.estimated(CEILING, currents);
         LightControl c = new LightControl();
         double before = cal.ratio(hold(c, cal, 40, 1000L, 3000L).laser);
-        double fastest = 0.0;
+        double fastest = 0.0, gentle = before;
         long t = 3080L, bright = t;
         for (int laser = 0; laser < CEILING && t < 20_000L; t += TICK) {
             laser = c.next(cal, picture(100), t, FLOOR, CEILING).laser;
+            if (t < bright + 200L) gentle = cal.ratio(laser);
+            else if (t < bright + 200L + TICK) check("A bright scene starts gently: " + gentle / before, gentle / before < 1.03);
             fastest = Math.max(fastest, Math.log(cal.ratio(laser) / before));
             before = cal.ratio(laser);
         }
@@ -167,7 +169,7 @@ final class LightTests {
                 Math.log(cal.ratio(c.next(cal, picture(100), t + 17_000L, FLOOR, CEILING).laser) / before) < 0.045);
 
         c.reset();
-        check("After black the next picture has its light at once", c.next(cal, picture(100), t + 17_080L, FLOOR, CEILING).laser == CEILING);
+        check("After the laser was off the next picture has its light at once", c.next(cal, picture(100), t + 17_080L, FLOOR, CEILING).laser == CEILING);
 
         LightControl lamp = new LightControl();
         FrameMetrics small = picture(40);
@@ -333,7 +335,7 @@ final class LightTests {
                         == new LightControl().next(calibration(), picture(40), 0L, FLOOR, CEILING).laser);
     }
 
-    /** Whether the laser ever leaves the level of the picture, for one pixel of this code on black. */
+    /** Whether the laser ever goes off, for one pixel of this code on black. */
     private static boolean touchesTheLaser(int code, int x, int y) {
         byte[] buf = new byte[1920 * 1080 * 4];
         buf[(y * 1920 + x) * 4 + 2] = (byte) code;
@@ -343,7 +345,8 @@ final class LightTests {
         boolean touched = false;
         for (long t = 0; t < 2000L; t += TICK) {
             capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
-            touched |= black.next(m.maxRgb <= BlackPicture.BLACK, 25, 3, t) != BlackPicture.PICTURE_DECIDES;
+            black.next(m.maxRgb <= BlackPicture.BLACK, t);
+            touched |= black.isOff();
         }
         return touched;
     }
@@ -357,22 +360,22 @@ final class LightTests {
 
     private static void blackGoesOutAndComesBack() {
         BlackPicture b = new BlackPicture();
-        check("One black picture changes nothing",
-                b.next(true, 200, 3, 0L) == BlackPicture.PICTURE_DECIDES
-                        && b.next(false, 200, 3, 80L) == BlackPicture.PICTURE_DECIDES && !b.isActive());
-        int before = 200;
-        boolean sinks = true;
-        long t = 160L;
-        b.next(true, 200, 3, t);
-        for (t += TICK; !b.isOff() && t < 5000L; t += TICK) {
-            int level = b.next(true, before, 3, t);
-            sinks &= level <= before && (level * 1.6 > before || b.isOff());
-            before = level;
+        long t = 0L;
+        boolean early = false;
+        for (; t < 900L; t += TICK) {
+            b.next(true, t);
+            early |= b.isOff();
         }
-        check("Lasting black sinks in small steps and is off after a second",
-                sinks && b.isOff() && before == 0 && t < 1500L);
-        check("The first picture with anything in it ends it at once",
-                b.next(false, 3, 3, t) == BlackPicture.PICTURE_DECIDES && !b.isOff() && !b.isActive());
+        b.next(false, t);
+        for (long from = t + TICK; (t += TICK) < from + 900L; ) {
+            b.next(true, t);
+            early |= b.isOff();
+        }
+        check("A short black between two scenes leaves the laser on", !early);
+        b.next(true, t + 200L);
+        check("Lasting black switches it off after a second", b.isOff());
+        b.next(false, t + 200L + TICK);
+        check("The first picture with anything in it ends it at once", !b.isOff());
     }
 
     /** A projector that takes 49 ms for a level and 8 ms for curves, like the real one. */
