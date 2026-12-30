@@ -13,6 +13,7 @@ final class LightTests {
 
     static void run() {
         lightFitsThePicture();
+        growingHighlightNeverJumps();
         newSceneSetsTheLightAtOnce();
         lightHoldsWithinAScene();
         withoutCalibrationNothingMoves();
@@ -20,6 +21,7 @@ final class LightTests {
         blackGoesOutAndComesBack();
         laserAndCurvesTogether();
         refusedLevelNeverLeavesNewCurves();
+        refusedAtTheStartLeavesTheProjectorAsItCame();
     }
 
     private static void check(String name, boolean ok) { DynamicEngineUnitTests.check(name, ok); }
@@ -32,7 +34,7 @@ final class LightTests {
     private static FrameMetrics picture(double peakPct) {
         FrameMetrics m = new FrameMetrics();
         m.valid = true;
-        m.p995PeakRgbPct = peakPct;
+        m.exactUpToPct = peakPct;
         return m;
     }
 
@@ -67,6 +69,29 @@ final class LightTests {
                 new LightControl().next(cal, picture(0), 1000L, 3, CEILING).laser == 25);
         check("A black picture stops at a higher floor of the owner",
                 new LightControl().next(cal, picture(0), 1000L, 60, CEILING).laser == 60);
+    }
+
+    /** A white patch that grows on dark grey, seen through the picture analysis. */
+    private static void growingHighlightNeverJumps() {
+        LaserCalibration cal = calibration();
+        byte[] buf = new byte[1920 * 1080 * 4];
+        Arrays.fill(buf, (byte) 40);
+        VssLumaCapture capture = new VssLumaCapture();
+        FrameMetrics m = new FrameMetrics();
+        double last = 0.0, largest = 0.0, first = 0.0;
+        for (int samples = 0; samples <= 200; samples++) {
+            if (samples > 0) {
+                int at = ((300 + (samples - 1) / 20 * 15 + 7) * 1920 + 600 + (samples - 1) % 20 * 15 + 7) * 4;
+                for (int c = 0; c < 3; c++) buf[at + c] = (byte) 255;
+            }
+            capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
+            double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
+            if (samples == 0) first = light;
+            else largest = Math.max(largest, light - last);
+            last = light;
+        }
+        check("A small bright spot leaves the laser at its lowest", first == cal.ratio(FLOOR));
+        check("A growing one raises it bit by bit up to full: at most by " + largest, last > 0.95 && largest < 0.15);
     }
 
     private static void newSceneSetsTheLightAtOnce() {
@@ -136,24 +161,27 @@ final class LightTests {
                         == new LightControl().next(calibration(), picture(40), 0L, FLOOR, CEILING).laser);
     }
 
-    private static boolean goesOff(int code, int x, int y) {
+    /** Whether the laser ever leaves the level of the picture, for one pixel of this code on black. */
+    private static boolean touchesTheLaser(int code, int x, int y) {
         byte[] buf = new byte[1920 * 1080 * 4];
-        for (int i = 0; i < 3; i++) buf[(y * 1920 + x) * 4 + i] = (byte) code;
+        buf[(y * 1920 + x) * 4 + 2] = (byte) code;
         VssLumaCapture capture = new VssLumaCapture();
         FrameMetrics m = new FrameMetrics();
         BlackPicture black = new BlackPicture();
-        for (long t = 0; t < 4000L; t += TICK) {
-            capture.analyzeFrameForTest(buf, m, true, 14, true, BlackPicture.BLACK, 0, BlackPicture.BLACK, 0, false, 170);
-            black.next(m.maxRgb <= BlackPicture.BLACK, 25, 3, t);
+        boolean touched = false;
+        for (long t = 0; t < 2000L; t += TICK) {
+            capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
+            touched |= black.next(m.maxRgb <= BlackPicture.BLACK, 25, 3, t) != BlackPicture.PICTURE_DECIDES;
         }
-        return black.isOff();
+        return touched;
     }
 
     private static void onlyBlackSwitchesOff() {
-        check("Code 4 counts as black", goesOff(BlackPicture.BLACK, 700, 500));
-        check("One single pixel above it keeps the laser on, in the picture and in the subtitle band",
-                !goesOff(BlackPicture.BLACK + 1, 701, 501) && !goesOff(BlackPicture.BLACK + 1, 960, 1060));
+        check("Noise on black counts as black", touchesTheLaser(BlackPicture.BLACK, 700, 500));
+        check("One single pixel above it keeps the laser as it is, in the picture and in the subtitle band",
+                !touchesTheLaser(BlackPicture.BLACK + 1, 701, 501) && !touchesTheLaser(BlackPicture.BLACK + 1, 960, 1060));
     }
+
 
     private static void blackGoesOutAndComesBack() {
         BlackPicture b = new BlackPicture();
@@ -267,6 +295,24 @@ final class LightTests {
         } finally {
             w.close();
         }
+    }
+
+    /** After a restart of its services nobody knows what the projector holds. */
+    private static void refusedAtTheStartLeavesTheProjectorAsItCame() {
+        SlowProjector p = new SlowProjector();
+        LightWriter w = new LightWriter(p);
+        p.takesLaser = false;
+        w.write(curves(25), 25);
+        check("A first level it refuses: straight curves", p.log.get(p.log.size() - 1).equals(
+                "curves " + (int) DynamicLutSolver.sharedIdentityLut()[128]) && w.laser() == -1 && !w.isComplete());
+        w.close();
+        p = new SlowProjector();
+        w = new LightWriter(p);
+        p.takesCurves = false;
+        w.write(curves(25), 25);
+        check("First curves it refuses: full laser",
+                p.log.get(p.log.size() - 1).equals("laser 300") && w.laser() == 300 && !w.isComplete());
+        w.close();
     }
 
     /** The refusal may come at any time while the curves are on their way. */

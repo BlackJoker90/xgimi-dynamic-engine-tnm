@@ -10,7 +10,7 @@ final class LightControl {
     private static final double UNUSUAL = 4.0;      // ... and how many times more than in the pictures before
     private static final long HOLD_MS = 1500L;      // the scene must need less light for this long
     private static final double LESS = 0.12;        // and at least this much less, in log light
-    private static final double SINK_PER_S = 0.24;  // then the light sinks this fast, in log light
+    private static final double SINK_PER_S = 0.12;  // then the light sinks this fast, in log light
 
     /** A laser level and the curves that belong to it. */
     static final class Light {
@@ -50,8 +50,8 @@ final class LightControl {
             return full(ceiling);
         }
         int lowest = Math.min(ceiling, Math.max(floor, cal.floorLaser()));
-        // The brightest half percent may run into the shoulder, everything else stays exact
-        double need = Math.pow(m.p995PeakRgbPct / 100.0 / LaserCalibration.KNEE, cal.gamma());
+        // Only small highlights may run into the shoulder, everything else stays exact
+        double need = Math.pow(m.exactUpToPct / 100.0 / LaserCalibration.KNEE, cal.gamma());
         boolean newScene = m.cutCombinedScore >= NEW_SCENE && m.cutAdaptiveRatio >= UNUSUAL;
         int laser = cal.laserFor(follow(Math.max(cal.ratio(lowest), Math.min(1.0, need)), newScene, nowMs), lowest);
         return new Light(laser, cal.compensation(laser), newScene);

@@ -13,7 +13,6 @@ public final class FrameMetrics {
 
     public boolean valid;
     public boolean pixelExact;
-    public boolean preLutCapture = true;
     public String backendName = "none";
 
     // Core scene statistics (0..100%)
@@ -32,6 +31,7 @@ public final class FrameMetrics {
     public double p995LumaPct;          // Specular peak (99.5th percentile)
     public double p95PeakRgbPct;        // 95th percentile of max(R,G,B)
     public double p995PeakRgbPct;       // 99.5th percentile of max(R,G,B)
+    public double exactUpToPct;         // Up to here a picture must stay exact, see VssLumaCapture.exactUpTo
     public final int[] lumaHist64 = new int[HIST_BINS];     // Per-mille 0..1000
     public final int[] peakRgbHist64 = new int[HIST_BINS];  // Per-mille 0..1000
     public final byte[] wfDensity = new byte[WF_COLS * WF_BINS]; // Column-major [col*32+bin], 0..15
@@ -56,8 +56,6 @@ public final class FrameMetrics {
 
     // Unmasked full-frame FFTB metrics
     public int maxRgb;
-    public int pixelsAboveThreshold;
-    public boolean fastVetoTriggered;
 
     // Detected letterbox bars (rows in 72-row grid) and pillarbox bars (cols in 128-col grid)
     public int letterboxTopRows;
@@ -88,6 +86,7 @@ public final class FrameMetrics {
         p995LumaPct = 0.0;
         p95PeakRgbPct = 0.0;
         p995PeakRgbPct = 0.0;
+        exactUpToPct = 0.0;
         Arrays.fill(lumaHist64, 0);
         Arrays.fill(peakRgbHist64, 0);
         Arrays.fill(wfDensity, (byte) 0);
@@ -108,8 +107,6 @@ public final class FrameMetrics {
         dissolveEnded = false;
         flashReturnDetected = false;
         maxRgb = 0;
-        pixelsAboveThreshold = 0;
-        fastVetoTriggered = false;
         letterboxTopRows = 0;
         letterboxBottomRows = 0;
         pillarboxLeftCols = 0;
@@ -122,7 +119,6 @@ public final class FrameMetrics {
         FrameMetrics c = new FrameMetrics();
         c.valid = valid;
         c.pixelExact = pixelExact;
-        c.preLutCapture = preLutCapture;
         c.backendName = backendName;
         c.meanLumaPct = meanLumaPct;
         c.linearAplPct = linearAplPct;
@@ -139,6 +135,7 @@ public final class FrameMetrics {
         c.p995LumaPct = p995LumaPct;
         c.p95PeakRgbPct = p95PeakRgbPct;
         c.p995PeakRgbPct = p995PeakRgbPct;
+        c.exactUpToPct = exactUpToPct;
         System.arraycopy(lumaHist64, 0, c.lumaHist64, 0, HIST_BINS);
         System.arraycopy(peakRgbHist64, 0, c.peakRgbHist64, 0, HIST_BINS);
         System.arraycopy(wfDensity, 0, c.wfDensity, 0, WF_COLS * WF_BINS);
@@ -159,8 +156,6 @@ public final class FrameMetrics {
         c.dissolveEnded = dissolveEnded;
         c.flashReturnDetected = flashReturnDetected;
         c.maxRgb = maxRgb;
-        c.pixelsAboveThreshold = pixelsAboveThreshold;
-        c.fastVetoTriggered = fastVetoTriggered;
         c.letterboxTopRows = letterboxTopRows;
         c.letterboxBottomRows = letterboxBottomRows;
         c.pillarboxLeftCols = pillarboxLeftCols;

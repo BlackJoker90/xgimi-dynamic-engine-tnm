@@ -206,8 +206,8 @@ public final class DynamicEngineService extends Service {
     private int baselineGammaLevel = -1;
     private boolean baselineGammaWasHdr = false;
     private volatile int lastEngineLaser = -1; // Last level this engine really wrote; survives writer.forget()
-    private boolean laserGateNeedsOpenRetry = false;
-    private boolean laserGateClosed = false; // Confirmed by the projector
+    private enum Gate { OPEN, CLOSED, UNKNOWN }
+    private Gate gate = Gate.UNKNOWN; // Laser output on or off, as the projector confirmed it
     private int dbleSuppressCount = 0;
     private long lastDbleSuppressAttemptMs = -1L;
     private volatile long irisWriteGraceUntilMs = 0L;
@@ -844,13 +844,6 @@ public final class DynamicEngineService extends Service {
         if (op != null) op.close();
     }
 
-    /** For capture points behind the curves only; green carries most of the luma. */
-    private static int[] inverse(char[][] curves) {
-        int[] inv = new int[256];
-        DynamicLutSolver.buildInverseLut256(curves == null ? null : curves[1], inv);
-        return inv;
-    }
-
     /** One round of slow status reads. */
     private static final class Status {
         int hdrState;
@@ -982,14 +975,9 @@ public final class DynamicEngineService extends Service {
 
         int trackedLumensMode = -1;
         int trackedSysLvl = -1;
-        laserGateNeedsOpenRetry = false;
-        laserGateClosed = false;
+        gate = Gate.UNKNOWN; // The first light opens it
 
         if (bridge.isDisplayReady()) {
-            // Ensure laser output is awake if recovered from blanked state
-            if (bridge.getScreenOnOffState() == 0) {
-                ensureLaserGateOpen();
-            }
             int[] initInfo = bridge.refreshDisplayBounds();
             trackedLumensMode = bridge.getRawDlpLumensMode();
             trackedSysLvl = (initInfo != null) ? initInfo[2] : -1;
@@ -1105,10 +1093,8 @@ public final class DynamicEngineService extends Service {
                 status.setFast(signal.isPending());
                 if (nowHdr != prevHdr) {
                     // Signal mode changed (SDR <-> HDR10): pure RAM-only identity LUT reset (never touch NVRAM gamma)
-                    final boolean openGate = blackPicture.isOff() || laserGateNeedsOpenRetry;
                     blackPicture.reset();
                     output.runExclusive(() -> {
-                        if (openGate) ensureLaserGateOpen();
                         lightControl.reset();
                         if (bypassNow) {
                             if (bridge.isDisplayReady()) {
@@ -1119,6 +1105,7 @@ public final class DynamicEngineService extends Service {
                             }
                         } else {
                             writer.write(DynamicLutSolver.gray(DynamicLutSolver.sharedIdentityLut()), baselineCeilingLaser);
+                            if (gate != Gate.OPEN) openGate();
                             boolean wantDtm = cfg.hdr10UseNativeDtm;
                             if (bridge.isTvReady() && (bridge.getHdrDyToneStatus() > 0) != wantDtm) {
                                 originals.setTone(bridge, wantDtm);
@@ -1223,7 +1210,7 @@ public final class DynamicEngineService extends Service {
             } else if ((vssCapture == null || !vssCapture.isOpen()) && captureRetry.due(nowMs)) {
                 captureRetry.attempt(nowMs);
                 RunLog.state(RunLog.OPENING, true);
-                if (openVssWithFallback()) {
+                if (openCapture()) {
                     consecutiveCaptureFailures = 0;
                     RunLog.state("On, reading the picture", false);
                 } else {
@@ -1232,15 +1219,12 @@ public final class DynamicEngineService extends Service {
                 }
             }
 
-            if (laserGateNeedsOpenRetry && !blackPicture.isOff()) {
-                ensureLaserGateOpen();
-            }
-
             boolean captured = false;
             if (blackPicture.isActive()) lightControl.reset(); // What comes after black starts anew
-            boolean laserMayGoOff = cfg.fftbEnabled && !bypassNow && hold == null && (overlay == null || !overlay.isPanelVisible());
+            final int hudSkipPx = (overlay != null) ? overlay.getHudExcludePx() : 0;
+            boolean laserMayGoOff = cfg.fftbEnabled && !bypassNow && hold == null && hudSkipPx == 0
+                    && (overlay == null || !overlay.isPanelVisible());
             if (vssCapture != null && vssCapture.isOpen()) {
-                int hudSkipPx = (overlay != null) ? overlay.getHudExcludePx() : 0;
                 int activeProfileForCapture = ConfigStore.profileForSignal(prevHdr, hdrType);
                 int effPeakNits = Math.max(ConfigStore.PEAK_NITS_MIN, Math.round(cfg.measuredPeakNits(activeProfileForCapture) * (baselineCeilingLaser / 1000.0f)));
                 captured = vssCapture.capture(
@@ -1248,13 +1232,9 @@ public final class DynamicEngineService extends Service {
                         true,
                         cfg.subtitleMaskPct,
                         laserMayGoOff,
-                        BlackPicture.BLACK,
-                        0,
-                        BlackPicture.BLACK,
                         hudSkipPx,
                         prevHdr,
-                        effPeakNits,
-                        vssCapture.isPreLutPoint() ? null : inverse(writer.curves())
+                        effPeakNits
                 );
                 if (captured) {
                     stats.record(LoopStats.CAPTURE, metrics.captureMs);
@@ -1281,7 +1261,6 @@ public final class DynamicEngineService extends Service {
             // Entering or leaving a held laser starts from scratch
             if (mode.holdsLaser() != prevHolding) {
                 prevHolding = mode.holdsLaser();
-                if (blackPicture.isOff() || laserGateNeedsOpenRetry) ensureLaserGateOpen();
                 blackPicture.reset();
                 output.runExclusive(() -> {
                     lightControl.reset();
@@ -1314,7 +1293,7 @@ public final class DynamicEngineService extends Service {
                 final boolean[] done = new boolean[1];
                 output.runExclusive(() -> {
                     writer.write(idRgb, baselineCeilingLaser);
-                    done[0] = ensureLaserGateOpen() && writer.holds(idRgb, baselineCeilingLaser);
+                    done[0] = openGate() && writer.holds(idRgb, baselineCeilingLaser);
                     if (!done[0]) return; // Refused: again with the next round
                     if (bridge.isDisplayReady()) {
                         originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_ON);
@@ -1368,7 +1347,7 @@ public final class DynamicEngineService extends Service {
                 heldRgb = (held != null) ? held.rgb : idRgb;
                 outGain = (held != null) ? held.linearGain : 1.0;
                 outRatio = (held != null) ? held.opticalLevel : 1.0;
-                output.submit(new OutputPump.Frame(heldRgb, outLaser));
+                show(output, heldRgb, outLaser);
             } else if (bypassNow) {
                 // Leave laser and LUT untouched so native DBLE + Dynamic Tone Mapping run freely.
                 outLaser = baselineCeilingLaser;
@@ -1376,26 +1355,20 @@ public final class DynamicEngineService extends Service {
                 outGain = 1.0;
                 outRatio = 1.0;
             } else if (light != null) {
-                final boolean wasOff = blackPicture.isOff();
                 boolean black = laserMayGoOff && captured && metrics.maxRgb <= BlackPicture.BLACK;
-                int level = blackPicture.next(black, outLaser, HW_MIN_LASER, nowMs);
+                int level = blackPicture.next(black, Math.min(outLaser, light.laser), HW_MIN_LASER, nowMs);
                 if (level == BlackPicture.PICTURE_DECIDES) {
                     outLaser = light.laser;
                     outLut = light.curve.lut;
-                    final OutputPump.Frame frame = new OutputPump.Frame(light.curve.rgb, light.laser);
-                    if (wasOff) {
-                        output.runExclusive(() -> { // First everything in place, then the light
-                            writer.write(frame.lut, frame.laser);
-                            ensureLaserGateOpen();
-                        });
-                    } else {
-                        output.submit(frame);
-                    }
+                    show(output, light.curve.rgb, light.laser);
                 } else if (level > 0) {
                     outLaser = level;
-                    output.submit(new OutputPump.Frame(light.curve.rgb, level)); // Only black is on screen
+                    show(output, light.curve.rgb, level); // Only black is on screen
                 } else {
-                    if (!laserGateClosed) output.runExclusive(() -> laserGateClosed = bridge.setLaserOutputEnabled(false));
+                    if (gate != Gate.CLOSED) {
+                        output.runExclusive(() ->
+                                gate = bridge.setLaserOutputEnabled(false) ? Gate.CLOSED : Gate.UNKNOWN);
+                    }
                     outLaser = HW_MIN_LASER;
                     outGain = 1.0;
                 }
@@ -1415,7 +1388,7 @@ public final class DynamicEngineService extends Service {
             snap.halDisplayReady = bridge.isDisplayReady();
             snap.halTvReady = bridge.isTvReady();
             snap.halLutReady = bridge.isLutReady();
-            snap.outputWritten = bypassNow ? prevBypass : snap.halDisplayReady && snap.halLutReady && !laserGateNeedsOpenRetry
+            snap.outputWritten = bypassNow ? prevBypass : snap.halDisplayReady && snap.halLutReady && gate == (blackPicture.isOff() ? Gate.CLOSED : Gate.OPEN)
                     && !(needsDbleOff(mode, cfg) && isNativeDbleActive(nativeDbleType))
                     && (hold == null ? writer.isComplete() : writer.holds(heldRgb, outLaser));
             snap.vssOpen = (vssCapture != null && vssCapture.isOpen());
@@ -1587,20 +1560,26 @@ public final class DynamicEngineService extends Service {
         return sent;
     }
 
-    private boolean ensureLaserGateOpen() {
-        laserGateClosed = false;
-        if (bridge.setLaserOutputEnabled(true)) {
-            laserGateNeedsOpenRetry = false;
-            return true;
-        }
+    private boolean openGate() {
+        gate = Gate.OPEN;
+        if (bridge.setLaserOutputEnabled(true)) return true;
         Log.w(TAG, "setLaserOutputEnabled(true) failed; reconnecting HAL and retrying");
         bridge.connect();
-        if (bridge.setLaserOutputEnabled(true)) {
-            laserGateNeedsOpenRetry = false;
-            return true;
-        }
-        laserGateNeedsOpenRetry = true;
+        if (bridge.setLaserOutputEnabled(true)) return true;
+        gate = Gate.UNKNOWN;
         return false;
+    }
+
+    /** With the laser off, first everything is put in place and then it goes on. */
+    private void show(OutputPump output, char[][] rgb, int level) {
+        if (gate == Gate.OPEN) {
+            output.submit(new OutputPump.Frame(rgb, level));
+            return;
+        }
+        output.runExclusive(() -> {
+            writer.write(rgb, level);
+            openGate();
+        });
     }
 
     /** Gives laser and LUT back. Native DBLE and tone mapping are left alone: the loop also calls this to retry. */
@@ -1611,7 +1590,7 @@ public final class DynamicEngineService extends Service {
                 bridge = new XgimiHardwareBridge();
                 bridge.connect();
             }
-            boolean gateOpen = ensureLaserGateOpen() && bridge.getScreenOnOffState() != 0;
+            boolean gateOpen = openGate() && bridge.getScreenOnOffState() != 0;
             report.add("gate", gateOpen ? RestoreReport.State.OK : RestoreReport.State.FAILED, "");
             if (configStore.isHardwareSessionDirty()) {
                 // The brightness slider may have moved since the engine last ran, so ask for it again
@@ -1638,22 +1617,16 @@ public final class DynamicEngineService extends Service {
         return report;
     }
 
-    /** Prefers the point before the LUT. If both refuse, the last one stays in vssCapture for its error. */
-    private boolean openVssWithFallback() {
+    private boolean openCapture() {
         closeCaptureQuietly();
-        int[] points = { ConfigStore.CAPTURE_POINT_MON_OUT, ConfigStore.CAPTURE_POINT_MAIN };
-        for (int pt : points) {
-            VssLumaCapture cap = new VssLumaCapture(this, pt);
-            try {
-                cap.open();
-                vssCapture = cap;
-                return true;
-            } catch (Throwable t) {
-                Log.w(TAG, "VSS open point " + pt + " failed: " + t.getMessage());
-                vssCapture = cap;
-            }
+        vssCapture = new VssLumaCapture(this); // Stays when it refuses, for its error
+        try {
+            vssCapture.open();
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "VSS open failed: " + t.getMessage());
+            return false;
         }
-        return false;
     }
 
     private void closeCaptureQuietly() {

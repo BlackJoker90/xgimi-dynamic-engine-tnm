@@ -66,8 +66,6 @@ public final class ConfigStore {
     public static final int ANSI_CR_MAX = 1500;
 
     // VSSCapture points on MT5877
-    public static final int CAPTURE_POINT_MAIN = 0;
-    public static final int CAPTURE_POINT_MON_OUT = 1;
 
     // Laser diode roll-off curve compensation modes
     public static final int LASER_CURVE_LINEAR = 0;

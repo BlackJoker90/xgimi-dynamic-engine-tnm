@@ -26,12 +26,10 @@ public final class DynamicEngineUnitTests {
         testLutEndpointsAndMonotonicity();
         testLutLuminanceInvarianceAndShoulder();
         testLutShadowExpansion();
-        testLutBlendWithIdentity();
         testLutDiodeCurvesAndPqNits();
         testLutLowEndLiftSlider();
         testLutSdrDynamicGammaMode();
         testLutManualInputKneeMode();
-        testLutInverse();
 
         testScreenCalibrationAndLookModes();
         testVssElfNeededParser();
@@ -156,14 +154,6 @@ public final class DynamicEngineUnitTests {
         DynamicLutSolver.Result hdrMed = DynamicLutSolver.solve(L, true, 6.0, 0.75, ConfigStore.SHADOW_MED, true);
         check("HDR shadow boost stays tight at lut[0]==0", hdrMed.lut[0] == 0);
         check("HDR shadow boost gentler at code 2 than SDR", hdrMed.lut[2] <= med.lut[2]);
-    }
-
-    private static void testLutBlendWithIdentity() {
-        DynamicLutSolver.Result res = DynamicLutSolver.solve(0.20, true, 6.0, 0.75, ConfigStore.SHADOW_OFF, false);
-        char[] mid = DynamicLutSolver.blendWithIdentity(res.lut, 0.5);
-        char[] id = DynamicLutSolver.buildIdentityLut();
-        check("blend(0.5) stays between identity and active", mid[64] > id[64] && mid[64] < res.lut[64]);
-        check("blend(0.0) returns identity", DynamicLutSolver.blendWithIdentity(res.lut, 0.0)[64] == id[64]);
     }
 
     private static void testLutDiodeCurvesAndPqNits() {
@@ -296,16 +286,6 @@ public final class DynamicEngineUnitTests {
                         && hdrMono && hdr.lut[0] == 0 && hdr.lut[255] == 4095);
     }
 
-    private static void testLutInverse() {
-        // Inverse LUT round-trip on active 4x LUT
-        DynamicLutSolver.Result res = DynamicLutSolver.solve(0.25, true, 6.0, 0.75, ConfigStore.SHADOW_OFF, false);
-        int[] inv = new int[256];
-        DynamicLutSolver.buildInverseLut256(res.lut, inv);
-        int roundTrip = inv[Math.round(res.lut[64] * 255f / 4095f)];
-        check("buildInverseLut256 accurate round-trip and pinned endpoints",
-                inv[0] == 0 && inv[255] == 255 && Math.abs(roundTrip - 64) <= 1);
-    }
-
     private static void testVssCaptureInterleavedAndSubtitleUnmask() {
         byte[] buf = new byte[1920 * 1080 * 4];
         VssLumaCapture vss = new VssLumaCapture();
@@ -320,33 +300,11 @@ public final class DynamicEngineUnitTests {
                 buf[rowBase + x * 4 + 2] = 120;
             }
         }
-        vss.analyzeFrameForTest(buf, m, true, 14, true, 16, 2000, 26, 0, false, 170);
+        vss.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
         check("VSS auto-unmasks bright 16:9 bottom imagery (meanLumaPct > 5%)",
                 m.meanLumaPct > 5.0 && m.maxRgb >= 120);
 
-        // Clear frame & place a small bright pixel outside the grid (1, 1) -> caught by 4-phase scan on phase 3
-        Arrays.fill(buf, (byte) 0);
-        int off = (1 * 1920 + 1) * 4;
-        buf[off] = (byte) 210;
-        buf[off + 1] = (byte) 210;
-        buf[off + 2] = (byte) 210;
-        boolean caught = false;
         VssLumaCapture vss2 = new VssLumaCapture();
-        for (int p = 0; p < 4; p++) {
-            vss2.analyzeFrameForTest(buf, m, true, 14, true, 16, 2000, 26, 0, false, 170);
-            if (m.fastVetoTriggered && m.maxRgb >= 210) caught = true;
-        }
-        check("VSS 4-phase interleaved 2x2 scan catches off-grid bright pixel across 4 ticks", caught);
-
-        // Post-LUT inverse de-comp reduces boosted midtone back down toward pre-LUT luma
-        Arrays.fill(buf, (byte) 180);
-        DynamicLutSolver.Result lut4x = DynamicLutSolver.solve(0.25, true, 6.0, 0.75, ConfigStore.SHADOW_OFF, false);
-        int[] inv = new int[256];
-        DynamicLutSolver.buildInverseLut256(lut4x.lut, inv);
-        vss2.analyzePostLutFrameForTest(buf, m, inv, false, 170);
-        check("VSS post-LUT inverse de-comp lowers boosted luma cleanly",
-                !m.preLutCapture && m.meanLumaPct < 60.0);
-
         // Split-screen waveform check: left half black (0), right half bright (220)
         Arrays.fill(buf, (byte) 0);
         for (int y = 0; y < 1080; y++) {
@@ -357,7 +315,7 @@ public final class DynamicEngineUnitTests {
                 buf[rowBase + x * 4 + 2] = (byte) 220;
             }
         }
-        vss2.analyzeFrameForTest(buf, m, true, 14, true, 16, 2000, 26, 0, false, 170);
+        vss2.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
         check("VSS 64x32 waveform maps left black & right bright columns accurately",
                 m.wfPeakRgb64[8] == 0
                         && m.wfPeakRgb64[56] >= 200
@@ -2023,7 +1981,7 @@ public final class DynamicEngineUnitTests {
         boolean panFalseDissolve = false;
         for (int f = 0; f < 10; f++) {
             fillPanningStripes(buf, f * 120);
-            vssPan.analyzeFrameForTest(buf, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+            vssPan.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
             if (m.shotCutDetected) panFalseCut = true;
             if (m.dissolveActive || m.dissolveEnded) panFalseDissolve = true;
         }
@@ -2034,7 +1992,7 @@ public final class DynamicEngineUnitTests {
         VssLumaCapture vssFg = new VssLumaCapture();
         System.arraycopy(sceneA, 0, buf, 0, buf.length);
         for (int f = 0; f < 5; f++) {
-            vssFg.analyzeFrameForTest(buf, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+            vssFg.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
         }
         for (int y = 300; y < 700; y++) {
             int rowBase = y * 1920 * 4;
@@ -2045,36 +2003,36 @@ public final class DynamicEngineUnitTests {
                 buf[i + 2] = (byte) 180;
             }
         }
-        vssFg.analyzeFrameForTest(buf, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+        vssFg.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
         check("Partial foreground motion (~15% blocks) does not trigger hard cut", !m.shotCutDetected);
 
         // 3. Real hard cut detection (Scene A -> unrelated Scene B)
         VssLumaCapture vssCut = new VssLumaCapture();
         for (int f = 0; f < 6; f++) {
-            vssCut.analyzeFrameForTest(sceneA, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+            vssCut.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
         }
-        vssCut.analyzeFrameForTest(sceneB, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+        vssCut.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
         boolean cutFired = m.shotCutDetected;
-        vssCut.analyzeFrameForTest(sceneB, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+        vssCut.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
         boolean cutHoldQuiet = !m.shotCutDetected;
         check("Real hard cut fires on cut frame and settles on hold frame", cutFired && cutHoldQuiet);
 
         // 4. Multi-frame flash return-to-scene rejection (Scene A -> 2 white frames -> Scene A)
         VssLumaCapture vssFlash = new VssLumaCapture();
         for (int f = 0; f < 6; f++) {
-            vssFlash.analyzeFrameForTest(sceneA, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+            vssFlash.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
         }
         Arrays.fill(buf, (byte) 245);
-        vssFlash.analyzeFrameForTest(buf, m, true, 14, false, 16, 2000, 26, 0, false, 170);
-        vssFlash.analyzeFrameForTest(buf, m, true, 14, false, 16, 2000, 26, 0, false, 170);
-        vssFlash.analyzeFrameForTest(sceneA, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+        vssFlash.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
+        vssFlash.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
+        vssFlash.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
         check("Multi-frame flash return-to-scene sets flashReturnDetected and suppresses shotCutDetected",
                 m.flashReturnDetected && !m.shotCutDetected);
 
         // 5. Slow 16-frame linear dissolve detection (Scene A -> Scene B + 6 steady frames)
         VssLumaCapture vssDis = new VssLumaCapture();
         for (int f = 0; f < 6; f++) {
-            vssDis.analyzeFrameForTest(sceneA, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+            vssDis.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
         }
         boolean sawDissolveActive = false;
         boolean sawDissolveEnded = false;
@@ -2088,13 +2046,13 @@ public final class DynamicEngineUnitTests {
                 buf[i + 2] = (byte) Math.round((sceneA[i + 2] & 0xFF) * inv + (sceneB[i + 2] & 0xFF) * alpha);
                 buf[i + 3] = (byte) 255;
             }
-            vssDis.analyzeFrameForTest(buf, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+            vssDis.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
             if (m.dissolveActive) sawDissolveActive = true;
             if (m.dissolveEnded) sawDissolveEnded = true;
             if (m.shotCutDetected) dissolveFalseCut = true;
         }
         for (int f = 0; f < 6; f++) {
-            vssDis.analyzeFrameForTest(sceneB, m, true, 14, false, 16, 2000, 26, 0, false, 170);
+            vssDis.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
             if (m.dissolveActive) sawDissolveActive = true;
             if (m.dissolveEnded) sawDissolveEnded = true;
             if (m.shotCutDetected) dissolveFalseCut = true;
@@ -2320,8 +2278,8 @@ public final class DynamicEngineUnitTests {
         }
         VssLumaCapture vss = new VssLumaCapture();
         FrameMetrics fm = new FrameMetrics();
-        for (int f = 0; f < 5; f++) vss.analyzeFrameForTest(base, fm, true, 14, false, 16, 2000, 26, 0, false, 170);
-        vss.analyzeFrameForTest(shifted, fm, true, 14, false, 16, 2000, 26, 0, false, 170);
+        for (int f = 0; f < 5; f++) vss.analyzeFrameForTest(base, fm, true, 14, false, 0, false, 170);
+        vss.analyzeFrameForTest(shifted, fm, true, 14, false, 0, false, 170);
         check("Low-spatial uniform exposure shift is vetoed (no hard cut)", !fm.shotCutDetected);
     }
 
@@ -2341,7 +2299,7 @@ public final class DynamicEngineUnitTests {
             }
         }
         for (int f = 0; f < 5; f++) {
-            vssLb.analyzeFrameForTest(buf, fm, true, 0, false, 16, 2000, 26, 0, false, 170);
+            vssLb.analyzeFrameForTest(buf, fm, true, 0, false, 0, false, 170);
         }
         check("2.39:1 letterbox latches 10 top & bottom rows after 5 frames",
                 fm.letterboxTopRows == 10 && fm.letterboxBottomRows == 10);
@@ -2356,7 +2314,7 @@ public final class DynamicEngineUnitTests {
             }
         }
         for (int f = 0; f < 6; f++) {
-            vssLb.analyzeFrameForTest(buf, fm, true, 0, false, 16, 2000, 26, 0, false, 170);
+            vssLb.analyzeFrameForTest(buf, fm, true, 0, false, 0, false, 170);
         }
         check("Centered subtitles inside bottom letterbox bar keep crop latched at 10 rows",
                 fm.letterboxBottomRows == 10);
@@ -2371,7 +2329,7 @@ public final class DynamicEngineUnitTests {
             }
         }
         for (int f = 0; f < 3; f++) {
-            vssLb.analyzeFrameForTest(buf, fm, true, 0, false, 16, 2000, 26, 0, false, 170);
+            vssLb.analyzeFrameForTest(buf, fm, true, 0, false, 0, false, 170);
         }
         check("Switching letterbox to full 16:9 releases bars without false shot cut",
                 fm.letterboxTopRows == 0 && fm.letterboxBottomRows == 0 && !fm.shotCutDetected);
@@ -2389,7 +2347,7 @@ public final class DynamicEngineUnitTests {
         }
         VssLumaCapture vssPb = new VssLumaCapture();
         for (int f = 0; f < 5; f++) {
-            vssPb.analyzeFrameForTest(buf, fm, true, 0, false, 16, 2000, 26, 0, false, 170);
+            vssPb.analyzeFrameForTest(buf, fm, true, 0, false, 0, false, 170);
         }
         check("Symmetric pillarbox latches 16 cols and excludes black sidebars from APL/mean",
                 fm.pillarboxLeftCols == 16 && fm.pillarboxRightCols == 16 && fm.meanLumaPct > 50.0);
@@ -2405,7 +2363,7 @@ public final class DynamicEngineUnitTests {
             }
         }
         VssLumaCapture vssSpec = new VssLumaCapture();
-        vssSpec.analyzeFrameForTest(buf, fm, true, 0, false, 16, 2000, 26, 0, true, 170);
+        vssSpec.analyzeFrameForTest(buf, fm, true, 0, false, 0, true, 170);
         check("VSS avgHighlightLinearPct stays much lower than p995 on tiny 1% specular",
                 fm.p995LumaPct > 90.0 && fm.avgHighlightLinearPct > 1.0 && fm.avgHighlightLinearPct < 25.0);
     }

@@ -164,8 +164,8 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
 
 - **Full laser** follows the brightness slider. The firmware reads back about 1.15 times the applied level, which the
   original takes for a change by the user.
-- **Calibration** per laser level. SDR dims only as far as 99.5% of the pixels keep their exact light, and each level gets
-  its own curve for red, green and blue. The calibration applies while its highest level equals full laser. Without it,
+- **Calibration** per laser level. SDR dims only so far that the highlights together lose at most 0.06% of the light of a
+  white picture. Everything else stays exact, because each level gets its own curve for red, green and blue. The calibration applies while its highest level equals full laser. Without it,
   and with HDR, the laser stays full. The original dims anyway and guesses how much light a level gives; where the guess
   is wrong, grey is wrong too and moves with the laser.
 - **One light per scene.** A brighter scene gets its light with the first picture the app reads of it, a darker one with

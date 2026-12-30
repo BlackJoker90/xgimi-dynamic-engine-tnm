@@ -27,6 +27,7 @@ final class LightWriter {
         int full();
     }
 
+    private static final char[][] STRAIGHT = DynamicLutSolver.gray(DynamicLutSolver.sharedIdentityLut());
     private static final Runnable NOTHING = () -> { };
 
     private final Projector projector;
@@ -65,9 +66,10 @@ final class LightWriter {
 
     private boolean writeBoth(char[][] rgb, int level) {
         final int laserBefore = laser > 0 ? laser : projector.full();
-        final char[][] curvesBefore = curves;
+        final char[][] curvesBefore = curves != null ? curves : STRAIGHT;
         // What was refused last goes first and alone: a projector that keeps refusing it must not flicker
         if (curvesRefused && !writeCurves(rgb)) return false;
+        boolean sentCurves = curves == rgb;
         if (laserRefused) {
             laserRefused = !projector.laser(level, NOTHING);
         } else {
@@ -76,11 +78,13 @@ final class LightWriter {
             laserRefused = !projector.laser(level, () -> sent.set(second.schedule(() -> {
                 if (decided.compareAndSet(false, true)) writeCurves(rgb);
             }, CURVES_AFTER_MS, TimeUnit.MILLISECONDS)));
-            boolean kept = laserRefused && decided.compareAndSet(false, true);
-            if (sent.get() != null && !kept) finish(sent.get());
+            if (sent.get() != null && !(laserRefused && decided.compareAndSet(false, true))) {
+                finish(sent.get());
+                sentCurves = true;
+            }
         }
         if (laserRefused) {
-            if (curvesBefore != null) writeCurves(curvesBefore);
+            if (sentCurves) writeCurves(curvesBefore);
             return false;
         }
         laser = level;

@@ -5,8 +5,8 @@ package com.xgimi.dynamicengine;
  * step, and then goes out. The first picture with anything in it ends that at once, with the light that picture needs.
  */
 final class BlackPicture {
-    /** Capture codes up to this are black. Dark grey is a picture. */
-    static final int BLACK = 4;
+    /** Codes up to this are black with a little noise. Dark grey is a picture. */
+    static final int BLACK = 2;
     static final int PICTURE_DECIDES = -1;
     private static final int PICTURES = 2; // a single black one is a flash
     private static final long SINK_MS = 1000L;

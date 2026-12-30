@@ -174,8 +174,8 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
 
 - **Voller Laser** richtet sich nach dem Helligkeitsregler. Die Firmware meldet etwa das 1,15-Fache der gesetzten Stufe
   zurück. Das Original hält das für eine Änderung durch den Nutzer.
-- **Kalibrierung** je Laserstufe. SDR dimmt nur so weit, dass 99,5 % der Pixel ihr genaues Licht behalten, und jede Stufe
-  bekommt eine eigene Kurve für Rot, Grün und Blau. Die Kalibrierung gilt, solange ihre höchste Stufe dem vollen Laser
+- **Kalibrierung** je Laserstufe. SDR dimmt nur so weit, dass den Spitzlichtern zusammen höchstens 0,06 % des Lichts eines
+  weißen Bildes fehlen. Alles andere bleibt exakt, denn jede Stufe bekommt eine eigene Kurve für Rot, Grün und Blau. Die Kalibrierung gilt, solange ihre höchste Stufe dem vollen Laser
   entspricht. Ohne sie und bei HDR bleibt der Laser voll. Das Original dimmt trotzdem und schätzt, wie viel Licht eine
   Stufe gibt. Stimmt die Schätzung nicht, ist auch Grau falsch und wandert mit dem Laser.
 - **Ein Licht je Szene.** Eine hellere Szene bekommt ihr Licht mit dem ersten Bild, das die App von ihr liest, eine

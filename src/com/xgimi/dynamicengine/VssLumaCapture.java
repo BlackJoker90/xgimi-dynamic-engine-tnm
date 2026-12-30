@@ -49,11 +49,16 @@ public final class VssLumaCapture implements AutoCloseable {
     };
     private static final byte[] SENTINEL_BYTES = { 0x5A, (byte) 0xA5, 0x3C, (byte) 0xC3 };
 
+    /** The picture before the curves. Behind them every light change would change what is measured. */
+    private static final int MON_OUT = 1;
+
+    private static final double HIGHLIGHTS = 0.0006;
+    private static final double[] LIGHT = new double[256];
+    static { for (int i = 0; i < 256; i++) LIGHT[i] = Math.pow(i / 255.0, DynamicLutSolver.PANEL_GAMMA); }
+
     private static final int GRID_COLS = 128;
     private static final int GRID_ROWS = 72;
     private static final int GRID_SIZE = GRID_COLS * GRID_ROWS;
-
-    private static final int MAX_SOFT_WAKE_NOISE_PIXELS = 12;
 
     private static final int BLK_COLS = 16;
     private static final int BLK_ROWS = 9;
@@ -208,7 +213,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private static String sLoadedJarPath;
 
     private final Context appContext;
-    private final int capturePoint;
     private Object vssInstance;
     private Method mSetTrigger;
     private Method mGetFrameBuffer;
@@ -265,7 +269,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private final double[] cutScoreSort = new double[CUT_HIST_WIN];
     private int cutScoreCount = 0;
     private int cutScorePos = 0;
-    private int fftbScanParity = 0;
     private boolean hasAnchor = false;
     private boolean hasPrevGrid;
     private int stableLetterboxRows;
@@ -281,21 +284,15 @@ public final class VssLumaCapture implements AutoCloseable {
 
     VssLumaCapture() {
         this.appContext = null;
-        this.capturePoint = ConfigStore.CAPTURE_POINT_MON_OUT;
     }
 
-    public VssLumaCapture(Context context, int capturePoint) {
+    public VssLumaCapture(Context context) {
         this.appContext = context.getApplicationContext();
-        this.capturePoint = capturePoint;
     }
 
     public String getLastError() { return lastError; }
     public boolean isOpen() { return opened && vssInstance != null; }
-    public boolean isPreLutPoint() { return capturePoint == ConfigStore.CAPTURE_POINT_MON_OUT; }
-
-    public String getBackendLabel() {
-        return "VSS(" + (isPreLutPoint() ? "MON_OUT" : "MAIN") + ")";
-    }
+    public String getBackendLabel() { return "VSS(MON_OUT)"; }
 
     public synchronized void latchSceneAnchor() {
         if (!hasPrevGrid) return;
@@ -350,9 +347,9 @@ public final class VssLumaCapture implements AutoCloseable {
 
             int initRet = ((Number) initMethod.invoke(inst)).intValue();
             if (initRet != 0) {
-                Log.w(TAG, "initMtvSS returned " + initRet + "; cleaning own capture slot " + capturePoint);
-                try { discMethod.invoke(inst, capturePoint); } catch (Throwable ignored) {}
-                clearOwnVssHalSlot(cl, capturePoint);
+                Log.w(TAG, "initMtvSS returned " + initRet + "; cleaning own capture slot " + MON_OUT);
+                try { discMethod.invoke(inst, MON_OUT); } catch (Throwable ignored) {}
+                clearOwnVssHalSlot(cl, MON_OUT);
                 try {
                     Thread.sleep(300);
                 } catch (InterruptedException ie) {
@@ -365,7 +362,7 @@ public final class VssLumaCapture implements AutoCloseable {
                 }
             }
 
-            invokeIntChecked(inst, "connectEx", new Class<?>[]{int.class}, new Object[]{capturePoint});
+            invokeIntChecked(inst, "connectEx", new Class<?>[]{int.class}, new Object[]{MON_OUT});
             try {
                 vssClass.getMethod("regVssFrameCbHandler").invoke(inst);
             } catch (Throwable t) {
@@ -416,61 +413,15 @@ public final class VssLumaCapture implements AutoCloseable {
         }
     }
 
+    /** exactBlack: also find a single lit pixel in a picture that looks black. */
     public synchronized boolean capture(
             FrameMetrics out,
             boolean letterboxDetect,
             int subtitleMaskPct,
-            boolean runFftbScan,
-            int blackThreshold,
-            int pixelLimit,
-            int wakeThreshold
-    ) {
-        return capture(out, letterboxDetect, subtitleMaskPct, runFftbScan,
-                blackThreshold, pixelLimit, wakeThreshold, 0);
-    }
-
-    public synchronized boolean capture(
-            FrameMetrics out,
-            boolean letterboxDetect,
-            int subtitleMaskPct,
-            boolean runFftbScan,
-            int blackThreshold,
-            int pixelLimit,
-            int wakeThreshold,
-            int excludeTopPx
-    ) {
-        return capture(out, letterboxDetect, subtitleMaskPct, runFftbScan,
-                blackThreshold, pixelLimit, wakeThreshold, excludeTopPx, false, 170);
-    }
-
-    public synchronized boolean capture(
-            FrameMetrics out,
-            boolean letterboxDetect,
-            int subtitleMaskPct,
-            boolean runFftbScan,
-            int blackThreshold,
-            int pixelLimit,
-            int wakeThreshold,
+            boolean exactBlack,
             int excludeTopPx,
             boolean isHdr,
             int measuredPeakNits
-    ) {
-        return capture(out, letterboxDetect, subtitleMaskPct, runFftbScan,
-                blackThreshold, pixelLimit, wakeThreshold, excludeTopPx, isHdr, measuredPeakNits, null);
-    }
-
-    public synchronized boolean capture(
-            FrameMetrics out,
-            boolean letterboxDetect,
-            int subtitleMaskPct,
-            boolean runFftbScan,
-            int blackThreshold,
-            int pixelLimit,
-            int wakeThreshold,
-            int excludeTopPx,
-            boolean isHdr,
-            int measuredPeakNits,
-            int[] postLutInverse256
     ) {
         if (!opened || vssInstance == null) {
             out.reset();
@@ -516,16 +467,11 @@ public final class VssLumaCapture implements AutoCloseable {
         }
 
         long t1 = SystemClock.elapsedRealtimeNanos();
-        int[] invLut = (!isPreLutPoint() && postLutInverse256 != null && postLutInverse256.length >= 256)
-                ? postLutInverse256 : null;
-        analyzeFrame(frameBuf, out, letterboxDetect, subtitleMaskPct,
-                runFftbScan, blackThreshold, pixelLimit, wakeThreshold,
-                excludeTopPx, isHdr, measuredPeakNits, invLut);
+        analyzeFrame(frameBuf, out, letterboxDetect, subtitleMaskPct, exactBlack, excludeTopPx, isHdr, measuredPeakNits);
         long t2 = SystemClock.elapsedRealtimeNanos();
 
         out.valid = true;
         out.pixelExact = true;
-        out.preLutCapture = isPreLutPoint();
         out.backendName = getBackendLabel();
         out.timestampMs = SystemClock.elapsedRealtime();
         out.captureMs = (t1 - t0) / 1_000_000f;
@@ -539,10 +485,7 @@ public final class VssLumaCapture implements AutoCloseable {
             FrameMetrics out,
             boolean letterboxDetect,
             int subtitleMaskPct,
-            boolean runFftbScan,
-            int blackThreshold,
-            int pixelLimit,
-            int wakeThreshold,
+            boolean exactBlack,
             int excludeTopPx,
             boolean isHdr,
             int measuredPeakNits
@@ -550,30 +493,10 @@ public final class VssLumaCapture implements AutoCloseable {
         if (buf == null || buf.length < FRAME_BYTES) {
             throw new IllegalArgumentException("Expected 1920x1080 RGBA buffer");
         }
-        analyzeFrame(buf, out, letterboxDetect, subtitleMaskPct, runFftbScan,
-                blackThreshold, pixelLimit, wakeThreshold, excludeTopPx, isHdr, measuredPeakNits, null);
+        analyzeFrame(buf, out, letterboxDetect, subtitleMaskPct, exactBlack, excludeTopPx, isHdr, measuredPeakNits);
         out.valid = true;
         out.pixelExact = true;
-        out.preLutCapture = true;
         out.backendName = "TEST";
-    }
-
-    /** Package-private test hook for post-LUT capture with inverse-LUT compensation. */
-    synchronized void analyzePostLutFrameForTest(
-            byte[] buf,
-            FrameMetrics out,
-            int[] invLut256,
-            boolean isHdr,
-            int measuredPeakNits
-    ) {
-        if (buf == null || buf.length < FRAME_BYTES) {
-            throw new IllegalArgumentException("Expected 1920x1080 RGBA buffer");
-        }
-        analyzeFrame(buf, out, true, 14, true, 16, 2000, 26, 0, isHdr, measuredPeakNits, invLut256);
-        out.valid = true;
-        out.pixelExact = true;
-        out.preLutCapture = false;
-        out.backendName = "TEST_MAIN";
     }
 
     private void analyzeFrame(
@@ -581,14 +504,10 @@ public final class VssLumaCapture implements AutoCloseable {
             FrameMetrics out,
             boolean letterboxDetect,
             int subtitleMaskPct,
-            boolean runFftbScan,
-            int blackThreshold,
-            int pixelLimit,
-            int wakeThreshold,
+            boolean exactBlack,
             int excludeTopPx,
             boolean isHdr,
-            int measuredPeakNits,
-            int[] invLut
+            int measuredPeakNits
     ) {
         int topSkipPx = Math.max(0, Math.min(120, excludeTopPx));
         int topSkipGridRows = (topSkipPx + 14) / 15;
@@ -610,11 +529,6 @@ public final class VssLumaCapture implements AutoCloseable {
                 int r = buf[off] & 0xFF;
                 int g = buf[off + 1] & 0xFF;
                 int b = buf[off + 2] & 0xFF;
-                if (invLut != null) {
-                    r = invLut[r];
-                    g = invLut[g];
-                    b = invLut[b];
-                }
                 // BT.2020 luma coefficients for HDR10 (0.2627, 0.6780, 0.0593); BT.709 for SDR
                 int luma = isHdr
                         ? ((67 * r + 174 * g + 15 * b) >> 8)
@@ -1033,6 +947,7 @@ public final class VssLumaCapture implements AutoCloseable {
             out.p995LumaPct = (p995 * 100.0) / 255.0;
             out.p95PeakRgbPct = (p95Peak * 100.0) / 255.0;
             out.p995PeakRgbPct = (p995Peak * 100.0) / 255.0;
+            out.exactUpToPct = exactUpTo(histPeakRgb256, sampleCount) * 100.0 / 255.0;
 
             double dynSpan = Math.max(0.0, Math.min(1.0, (out.p99LumaPct - out.p10LumaPct) / 100.0));
             out.bimodalScore = dynSpan * out.darkFraction;
@@ -1044,96 +959,32 @@ public final class VssLumaCapture implements AutoCloseable {
         out.pillarboxLeftCols = leftCrop;
         out.pillarboxRightCols = rightCrop;
 
-        int hardWake = wakeThreshold + 16;
-        if (!runFftbScan) {
-            out.maxRgb = ensureSubtitleBandMaxRgb(buf, subRows, gridMaxRgb, invLut);
-            out.pixelsAboveThreshold = out.maxRgb > blackThreshold ? (pixelLimit + 1) : 0;
-            out.fastVetoTriggered = out.maxRgb > hardWake;
-            return;
-        }
-
-        if (gridMaxRgb > hardWake) {
-            out.maxRgb = ensureSubtitleBandMaxRgb(buf, subRows, gridMaxRgb, invLut);
-            out.pixelsAboveThreshold = pixelLimit + 1;
-            out.fastVetoTriggered = true;
-            return;
-        }
-
-        int maxRgb = gridMaxRgb;
-        int above = 0;
-        int softWakeCount = 0;
-        boolean veto = false;
-        // 4-phase interleaved 2x2 scan covers 100% of pixels across 4 ticks at 4x lower CPU cost.
-        final int phase = (fftbScanParity++) & 3;
-        final int xParity = phase & 1;
-        final int yParity = (phase >> 1) & 1;
-        final int scaledLimit = Math.max(0, pixelLimit / 4);
-        final int scaledSoftLimit = Math.max(3, MAX_SOFT_WAKE_NOISE_PIXELS / 4);
-        for (int y = topSkipPx + yParity; y < FRAME_H; y += 2) {
-            int rowBase = y * FRAME_W;
-            for (int x = xParity; x < FRAME_W; x += 2) {
-                int i = (rowBase + x) << 2;
-                int r = buf[i] & 0xFF;
-                int g = buf[i + 1] & 0xFF;
-                int b = buf[i + 2] & 0xFF;
-                if (invLut != null) {
-                    r = invLut[r];
-                    g = invLut[g];
-                    b = invLut[b];
-                }
-                int px = r > g ? (r > b ? r : b) : (g > b ? g : b);
-                if (px > maxRgb) maxRgb = px;
-                if (px > hardWake) {
-                    veto = true;
-                    above = scaledLimit + 1;
-                    break;
-                }
-                if (px > wakeThreshold) {
-                    softWakeCount++;
-                    if (softWakeCount > scaledSoftLimit) {
-                        veto = true;
-                        above = scaledLimit + 1;
-                        break;
-                    }
-                }
-                if (px > blackThreshold) {
-                    above++;
-                    if (above > scaledLimit) {
-                        break;
-                    }
-                }
-            }
-            if (veto || above > scaledLimit) {
-                break;
-            }
-        }
-        // Ensure early FFTB break in upper rows never hides bright bottom subtitles from subtitleOnlyBlack guard.
-        out.maxRgb = ensureSubtitleBandMaxRgb(buf, subRows, maxRgb, invLut);
-        out.pixelsAboveThreshold = (above <= scaledLimit) ? (above * 4) : (pixelLimit + 1);
-        out.fastVetoTriggered = veto || (out.maxRgb > hardWake);
+        out.maxRgb = exactBlack && gridMaxRgb <= BlackPicture.BLACK ? brightestPixel(buf) : gridMaxRgb;
     }
 
-    private static int ensureSubtitleBandMaxRgb(byte[] buf, int subRows, int currentMax, int[] invLut) {
-        if (subRows <= 0 || currentMax > 110) return currentMax;
-        int startY = Math.max(0, FRAME_H - subRows * 15);
-        int max = currentMax;
-        for (int y = startY; y < FRAME_H; y += 4) {
-            int rowBase = y * FRAME_W;
-            for (int x = 160; x < FRAME_W - 160; x += 4) {
-                int off = (rowBase + x) << 2;
-                int r = buf[off] & 0xFF;
-                int g = buf[off + 1] & 0xFF;
-                int b = buf[off + 2] & 0xFF;
-                if (invLut != null) {
-                    r = invLut[r];
-                    g = invLut[g];
-                    b = invLut[b];
-                }
-                int px = r > g ? (r > b ? r : b) : (g > b ? g : b);
-                if (px > max) {
-                    max = px;
-                    if (max > 180) return max;
-                }
+    /**
+     * The code above which a picture may lose light: if everything brighter ended there, HIGHLIGHTS of the light of a
+     * white screen would be missing. This counts light and not pixels, so a growing lamp raises it bit by bit. A
+     * percentile would jump from the darkest to the full laser within one pixel.
+     */
+    private static double exactUpTo(int[] peaks, int count) {
+        double missing = 0.0;
+        int brighter = 0;
+        for (int code = 254; code >= 0; code--) {
+            brighter += peaks[code + 1];
+            double more = brighter * (LIGHT[code + 1] - LIGHT[code]) / count;
+            if (missing + more > HIGHLIGHTS) return code + 1 - (HIGHLIGHTS - missing) / more;
+            missing += more;
+        }
+        return 0.0;
+    }
+
+    /** Looks at every pixel, because a star falls between the samples. Stops at the first row that is not black. */
+    private static int brightestPixel(byte[] buf) {
+        int max = 0;
+        for (int row = 0; row < FRAME_H && max <= BlackPicture.BLACK; row++) {
+            for (int i = row * FRAME_W * 4, end = i + FRAME_W * 4; i < end; i += 4) {
+                max = Math.max(max, Math.max(buf[i] & 0xFF, Math.max(buf[i + 1] & 0xFF, buf[i + 2] & 0xFF)));
             }
         }
         return max;
@@ -1153,7 +1004,7 @@ public final class VssLumaCapture implements AutoCloseable {
         mDisconnectEx = null;
         opened = false;
         if (inst != null && disc != null) {
-            try { disc.invoke(inst, capturePoint); } catch (Throwable ignored) {}
+            try { disc.invoke(inst, MON_OUT); } catch (Throwable ignored) {}
         }
     }
 

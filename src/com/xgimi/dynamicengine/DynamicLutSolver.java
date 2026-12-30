@@ -129,11 +129,6 @@ public final class DynamicLutSolver {
         return new char[][] { lut, lut, lut };
     }
 
-    static char[][] blendWithIdentity(char[][] rgb, double scale) {
-        return new char[][] {
-                blendWithIdentity(rgb[0], scale), blendWithIdentity(rgb[1], scale), blendWithIdentity(rgb[2], scale) };
-    }
-
     /**
      * Gain by codeScale in code values, linear up to the knee, then a rational C1-continuous shoulder
      * mapping [knee, codeScale] -> [knee, 1.0]: y(knee)=knee, slope 1 at the knee, y(codeScale)=1.
@@ -145,14 +140,6 @@ public final class DynamicLutSolver {
         double t = clamp((u - knee) / spanIn, 0.0, 1.0);
         double m = spanIn / spanOut;
         return knee + spanOut * ((m * t) / (1.0 + (m - 1.0) * t));
-    }
-
-    static char[] shoulderLut(double codeScale, double knee) {
-        char[] lut = new char[LUT_SIZE];
-        for (int i = 1; i < LUT_SIZE; i++) {
-            lut[i] = (char) Math.round(shoulder(codeScale * i / 255.0, knee, codeScale) * MAX_LUT_VAL);
-        }
-        return lut;
     }
 
     public static char[] buildIdentityLut() {
@@ -600,57 +587,6 @@ public final class DynamicLutSolver {
             pts[i] = src[i];
         }
         return pts;
-    }
-
-    /**
-     * Blends an active compensation LUT toward linear identity by scale in [0, 1]
-     * (used during FFTB fade-out/fade-in so wake from hwMin=3 never flashes highlights).
-     */
-    public static char[] blendWithIdentity(char[] activeLut, double scale) {
-        if (activeLut == null || activeLut.length != LUT_SIZE) return buildIdentityLut();
-        double w = clamp(scale, 0.0, 1.0);
-        if (w >= 0.999) return activeLut;
-        if (w <= 0.001) return buildIdentityLut();
-
-        char[] out = new char[LUT_SIZE];
-        out[0] = 0;
-        for (int i = 1; i < LUT_SIZE - 1; i++) {
-            double v = IDENTITY_LUT[i] + w * (activeLut[i] - IDENTITY_LUT[i]);
-            int q = (int) Math.round(v);
-            if (q < out[i - 1]) q = out[i - 1];
-            if (q > MAX_LUT_VAL) q = MAX_LUT_VAL;
-            out[i] = (char) q;
-        }
-        out[LUT_SIZE - 1] = MAX_LUT_VAL;
-        return out;
-    }
-
-    /**
-     * Builds a 256-entry 8-bit inverse LUT (post-LUT 0..255 -> pre-LUT 0..255) in O(256) time.
-     * Prevents closed-loop brightness pumping if VSSCapture ever falls back to post-LUT MAIN.
-     */
-    public static void buildInverseLut256(char[] forwardLut, int[] outInv256) {
-        if (outInv256 == null || outInv256.length < LUT_SIZE) return;
-        if (forwardLut == null || forwardLut.length != LUT_SIZE) {
-            for (int v = 0; v < LUT_SIZE; v++) outInv256[v] = v;
-            return;
-        }
-        int idx = 0;
-        for (int v = 0; v < LUT_SIZE; v++) {
-            int target12 = (v * MAX_LUT_VAL + 127) / 255;
-            while (idx < LUT_SIZE - 1 && forwardLut[idx + 1] < target12) {
-                idx++;
-            }
-            if (idx < LUT_SIZE - 1) {
-                int d0 = Math.abs(target12 - forwardLut[idx]);
-                int d1 = Math.abs(forwardLut[idx + 1] - target12);
-                outInv256[v] = (d1 < d0) ? (idx + 1) : idx;
-            } else {
-                outInv256[v] = LUT_SIZE - 1;
-            }
-        }
-        outInv256[0] = 0;
-        outInv256[LUT_SIZE - 1] = LUT_SIZE - 1;
     }
 
     private static double smoothstep(double e0, double e1, double x) {
