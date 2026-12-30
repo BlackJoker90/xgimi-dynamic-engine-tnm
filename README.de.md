@@ -112,8 +112,8 @@ Eine Fassung, die mit einem anderen Schlüssel signiert ist, etwa die des Origin
 
 ## Entfernen
 
-Öffne auf der Seite **Einstellungen** und wähle **App entfernen**. Die App stellt zuerst den Projektor zurück und liest
-jeden Punkt zurück. Erst wenn alle bestätigt sind, fragt der Projektor, ob er sie löschen soll.
+Öffne auf der Seite **Einstellungen** und wähle **App entfernen**. Die App stellt zuerst den Projektor zurück und prüft
+jeden Punkt. Erst wenn alle bestätigt sind, fragt der Projektor, ob er sie löschen soll.
 
 <p align="center">
   <img src="docs/images/de/remove.png" width="680" alt="Die Frage vor dem Entfernen und der Bericht, in dem jeder Punkt bestätigt ist">
@@ -168,7 +168,10 @@ Du brauchst JDK 17 oder neuer, die Android Build Tools und eine `android.jar`. O
 `build-tools_r36_macosx.zip` und `platform-36_r02.zip` von `https://dl.google.com/android/repository/`.
 
 ```sh
-SDK_BT=<Ordner der Build Tools> SDK_JAR=<android.jar> KEY_DIR=<Ordner außerhalb des Repositorys> ./build.sh
+export SDK_BT=pfad/zu/build-tools
+export SDK_JAR=pfad/zu/android.jar
+export KEY_DIR=pfad/außerhalb/des/repositorys
+./build.sh
 ```
 
 Das führt die Einheitentests aus, baut und signiert die App und legt sie als `.apk` und `.apk1` in `build/` ab. Mit

@@ -103,8 +103,8 @@ A copy signed with another key, such as the original release, has to be uninstal
 
 ## Remove
 
-On the page, open **Settings** and choose **Remove the app**. The app first puts the projector back and reads every part
-back. The projector asks whether to delete it only when all of them are confirmed.
+On the page, open **Settings** and choose **Remove the app**. The app first puts the projector back and checks every
+part. Only when all of them are confirmed does the projector ask whether to delete it.
 
 <p align="center">
   <img src="docs/images/en/remove.png" width="680" alt="The question before removing, and the report with every part confirmed">
@@ -153,7 +153,10 @@ You need JDK 17 or newer, the Android build tools and a platform `android.jar`. 
 `build-tools_r36_macosx.zip` and `platform-36_r02.zip` from `https://dl.google.com/android/repository/`.
 
 ```sh
-SDK_BT=<build-tools dir> SDK_JAR=<android.jar> KEY_DIR=<folder outside the repo> ./build.sh
+export SDK_BT=path/to/build-tools
+export SDK_JAR=path/to/android.jar
+export KEY_DIR=path/outside/this/repository
+./build.sh
 ```
 
 This runs the unit tests, then builds and signs the app as `.apk` and `.apk1` in `build/`. With `--tests-only` it stops
