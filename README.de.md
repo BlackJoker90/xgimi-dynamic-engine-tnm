@@ -158,8 +158,8 @@ Ab `2.0.0` aktualisierst du die App über die Seite. Ist deine älter, installie
 Deine Einstellungen und die Kalibrierung bleiben. Android nimmt eine Datei nur an, wenn sie diese App ist, neuer ist und
 denselben Schlüssel trägt. Lehnt es die Datei ab, sagt die Seite warum, und die alte Version läuft weiter.
 
-Geprüft ist das auf virtuellen Fernsehern mit Android 14, noch nicht auf einem Projektor. `./install-mac.sh` erteilt die
-Erlaubnis zusammen mit den anderen.
+Auf dem Titan Noir Max mit Firmware v1.3.44 gilt die letzte Zeile, dort hat ein Update so funktioniert. Die anderen sind auf
+virtuellen Fernsehern mit Android 14 geprüft. `./install-mac.sh` erteilt die Erlaubnis zusammen mit den anderen.
 
 ## Wenn die Seite weg ist
 

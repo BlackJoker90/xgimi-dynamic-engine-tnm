@@ -152,8 +152,8 @@ From `2.0.0` on, the app updates over the page. If yours is older, install the n
 Your settings and the calibration stay. Android takes a file only if it is this app, newer and signed with the same key.
 If it refuses the file, the page says why and the old version keeps running.
 
-This has been checked on virtual Android 14 TVs, not yet on a projector. `./install-mac.sh` gives the permission along
-with the others.
+On the Titan Noir Max with firmware v1.3.44 the last row applies, and an update has worked there that way. The others have
+been checked on virtual Android 14 TVs. `./install-mac.sh` gives the permission along with the others.
 
 ## If the page is gone
 
