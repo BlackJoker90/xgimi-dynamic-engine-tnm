@@ -37,7 +37,7 @@ final class LightWriter {
             Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "DynEngineCurves"));
     private volatile int laser = -1;
     private volatile char[][] curves;
-    private int lastLaser = -1; // Before forget()
+    private int lastLaser = Integer.MAX_VALUE; // Before forget()
     private char[][] lastCurves = STRAIGHT;
     private boolean laserRefused;
     private volatile boolean curvesRefused;
@@ -68,7 +68,7 @@ final class LightWriter {
     /** The projector is as it is without this app. */
     void startOver() {
         forget();
-        lastLaser = -1;
+        lastLaser = Integer.MAX_VALUE;
         lastCurves = STRAIGHT;
     }
 
@@ -81,7 +81,7 @@ final class LightWriter {
     }
 
     private boolean writeBoth(char[][] rgb, int level) {
-        final int laserBefore = laser > 0 ? laser : lastLaser > 0 ? lastLaser : projector.full();
+        final int laserBefore = laser > 0 ? laser : Math.min(lastLaser, projector.full());
         final char[][] curvesBefore = curves != null ? curves : lastCurves;
         // What was refused last goes first and alone: a projector that keeps refusing it must not flicker
         if (curvesRefused && !writeCurves(rgb)) return false;

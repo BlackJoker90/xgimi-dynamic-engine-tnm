@@ -975,6 +975,7 @@ public final class DynamicEngineService extends Service {
             waiting.lastError = bridge.getLastError();
             waiting.timestampMs = SystemClock.elapsedRealtime();
             TELEMETRY.set(waiting);
+            if (bridge.isDisplayReady()) openGate(); // The last run may have been killed during black
             try { Thread.sleep(500L); } catch (InterruptedException e) { return; }
             if (!isCurrentWorker()) return;
             bridge.connect();
@@ -1314,7 +1315,7 @@ public final class DynamicEngineService extends Service {
                 nativeDbleType = bridge.isDisplayReady() ? bridge.getDynamicBlackType() : -1;
                 hdrDyTone = bridge.isTvReady() ? bridge.getHdrDyToneStatus() : -1;
                 prevBypass = done[0];
-            } else if (!bypassNow && prevBypass) {
+            } else if (!bypassNow && prevMode == EngineMode.STOCK) {
                 output.runExclusive(() -> {
                     if (bridge.isDisplayReady()) {
                         originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_OFF);

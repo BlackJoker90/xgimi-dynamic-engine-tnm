@@ -240,7 +240,7 @@ final class LightTests {
     private static final class SlowProjector implements LightWriter.Projector {
         final List<String> log = Collections.synchronizedList(new ArrayList<>());
         volatile boolean takesLaser = true, takesCurves = true, dead;
-        volatile int laserMs = 49;
+        volatile int laserMs = 49, full = 300;
         volatile boolean answersDuringCurves;
         volatile long sentNs, curvesNs, laserDoneNs;
 
@@ -265,7 +265,7 @@ final class LightTests {
         }
 
         @Override
-        public int full() { return 300; }
+        public int full() { return full; }
 
         @Override
         public boolean isReady() { return true; }
@@ -355,6 +355,13 @@ final class LightTests {
         w.write(curves(25), 25);
         check("Curves it refuses after a restart: the level from before",
                 p.log.get(p.log.size() - 1).equals("laser 25") && w.laser() == 25 && !w.isComplete());
+        p.takesCurves = true;
+        w.write(curves(300), 300);
+        w.forget();
+        p.takesCurves = false;
+        p.full = 100;
+        w.write(curves(100), 100);
+        check("But never more than the brightness set meanwhile", w.laser() == 100);
         w.close();
     }
 
