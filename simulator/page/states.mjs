@@ -8,6 +8,7 @@ const removeButton = `document.querySelector('#d-buttons .solid').click()`, firs
 /** Enters the readings of all levels; the third one is wrong on purpose. */
 const enterReadings = decimal => `[['0.3127','0.3290','20'],['0.3130','0.3270','14.4'],['0.3150','0.9230','8.2'],['0.3190','0.3150','4.9'],['0.3260','0.3040','3.1']].forEach((r,i)=>document.querySelectorAll('.level')[i].querySelectorAll('input').forEach((e,j)=>e.value=r[j].replace('.','${decimal}')))`;
 const correctReading = decimal => `document.querySelectorAll('.level')[2].querySelectorAll('input')[1].value='0${decimal}3230'`;
+const chooseFile = content => `{ const d = new DataTransfer(); d.items.add(new File([${JSON.stringify(content)}], 'XgimiDynamicEngine.apk1')); $('update-file').files = d.files; $('update-file').dispatchEvent(new Event('change')); }`;
 const enterPin = pin => `$('pin').value='${pin}'; document.querySelector('#sign-in .button').click()`;
 await Promise.all([
 run('control', async h => {
@@ -130,6 +131,25 @@ run('oldtext', async h => {
   h.ok('a calibration with the German colour names still counts', (await h.tele()).calibrationState === 'active' && await g.js(`['red0','green0','blue1'].map(n => $('base').querySelector('[name="'+n+'"]').value).join()`) === '0.7215,0.1125,0.0462');
   await g.js(click('cal-save')); await wait(900); h.ok('saving writes the English ones', (await h.settings()).laserCalibration === h.CAL, (await h.settings()).laserCalibration);
 }),
+run('update', async h => {
+  const installed = (await fetch(h.B + '/api/auth').then(r => r.json())).version, next = '1.11.0-tnm.99', runs = heading(`Version ${next} is running`), failed = heading('The update did not work');
+  await h.rig('scene=cellar&dble=1'); await h.post('/api/config', { laserCalibration: h.CAL }); await h.post('/api/dynamics', { on: true });
+  const g = await h.page('/#settings'), m = await h.phone('/#settings'); await wait(600);
+  h.ok('the settings name the version', await g.js(t('installed')) === installed && await g.js(t('version')) === installed, await g.js(t('installed'))); await g.js(`$('update').scrollIntoView({ block: 'center' })`); await h.picture(g, '1-version', false); await m.js(`$('update').scrollIntoView({ block: 'center' })`); await h.picture(m, '1-version-390', false);
+  await g.js(chooseFile('holiday picture')); h.ok('another file is refused with the reason', await h.until(g, failed) >= 0 && (await g.js(t('d-text'))) === `This is not an app file, or it is damaged.Version ${installed} keeps running.`, await g.js(t('d-text'))); await h.picture(g, '2-refused', false);
+  await g.js(chooseFile('version ' + next)); h.ok('asks before it installs', await h.until(g, heading(`Install version ${next}?`)) >= 0 && (await h.tele()).running && (await g.js(t('d-text'))).includes(installed), await g.js(t('d-text'))); await h.picture(g, '3-question', false);
+  await m.js(chooseFile('version ' + next)); await h.until(m, heading(`Install version ${next}?`)); await h.picture(m, '3-question-390', false); await m.js(`dialog.close()`);
+  await h.rig('update=refuses'); await g.js(firstButton); h.ok('says why the projector refused it', await h.until(g, failed, 9000) >= 0 && (await g.js(t('d-text'))).startsWith('The file is signed with another key'), await g.js(t('d-text')));
+  await h.rig('update=asks'); await m.js(chooseFile('version ' + next)); await h.until(m, heading(`Install version ${next}?`)); await m.js(firstButton); h.ok('says that the projector asks', await h.until(m, CONFIRM, 9000) >= 0 && (await m.js(t('d-text'))).includes('Choose “Update”'), await m.js(t('d-text'))); await h.picture(m, '4-asks-390', false);
+  await m.js(`dialog.close()`); await h.rig('update=saves'); await m.js(chooseFile('version ' + next)); await h.until(m, heading(`Install version ${next}?`)); await m.js(firstButton); h.ok('or what to do in the file manager', await h.until(m, `${CONFIRM} && document.querySelectorAll('#d-text li').length === 3`, 9000) >= 0, await m.js(t('d-text'))); await h.picture(m, '5-saved-390', false);
+  await h.rig('update=done'); h.ok('and notices the new version', await h.until(m, runs, 12000) >= 0, await m.js(t('d-title'))); await h.picture(m, '6-running-390', false);
+  await g.js(`dialog.close()`); h.ok('a page left open elsewhere loads the new one', await h.until(g, `document.readyState === 'complete' && version === '${next}' && ${t('installed')} === '${next}'`, 9000) >= 0, await g.js(t('installed')));
+  await m.js(firstButton); h.ok('so does this one after Done', await h.until(m, `!dialog.open && ${t('installed')} === '${next}'`, 9000) >= 0);
+  h.ok('settings, calibration and dimming stay', (await h.settings()).laserCalibration.trim() === h.CAL.trim() && (await h.tele()).running);
+  await h.post('/api/pin', { enabled: true, pin: '4711' }); await h.until(g, `!$('sign-in').hidden`); await g.js(enterPin('4711')); await h.until(g, `$('sign-in').hidden`);
+  await h.rig('update=installs'); await g.js(chooseFile('version 1.11.0-tnm.100')); await h.until(g, heading('Install version 1.11.0-tnm.100?')); await g.js(firstButton); h.ok('works at once with a PIN too', await h.until(g, heading('Version 1.11.0-tnm.100 is running'), 12000) >= 0, await g.js(t('d-title')));
+  await g.js(firstButton); h.ok('and asks for the PIN again after it', await h.until(g, `!$('sign-in').hidden`, 9000) >= 0);
+}),
 run('stop', async h => {
   await h.rig('scene=film'); await h.post('/api/dynamics', { on: true }); await wait(900); const g = await h.page('/#settings'); await g.js(click('stop'));
   h.ok('stopped', await h.until(g, heading('Everything is back'), 9000) >= 0); await h.picture(g, '1-done', false); h.ok('engine off', (await h.tele()).mode === 'off');
@@ -185,9 +205,9 @@ run('dictionary', async h => {
   const de = language === 'de', g = await h.page('/', { width: 1100, language }), m = await h.phone('/', { language });
   const foreign = de ? `/\\b(the|is|are|and|not|your|laser level|level|picture|light|with|on the|of|by|from|red|green|to|it)\\b/i.test(t.replace(/tone mapping|by lawguyman|on lawguyman/gi,''))||/\\d%|\\d\\.\\d(?!\\.)/.test(t)`
     : `/[äöüßÄÖÜ„]|\\b(der|das|den|dem|ist|und|nicht|wird|dein|Stufe|Laserstufe|aus|mit|auf|ein|eine|von|bei|Rot|Blau|Licht)\\b/.test(t)||/\\d\\u00a0%|\\d,\\d/.test(t)`;
-  const only = async where => { const r = await g.js(`(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),r=[];while(w.nextNode()){const n=w.currentNode;if(!n.parentElement.closest('script,noscript,#version,#log'))r.push(n.data)}
+  const only = async where => { const r = await g.js(`(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),r=[];while(w.nextNode()){const n=w.currentNode;if(!n.parentElement.closest('script,noscript,#version,#installed,#log'))r.push(n.data)}
     document.querySelectorAll('[aria-label],[placeholder]').forEach(e=>e.closest('.language > *')||r.push(e.getAttribute('aria-label')||'',e.getAttribute('placeholder')||''));
-    return r.filter(t=>${foreign})})()`); h.ok(where + ' in one language only', !r.length, r.join(' | ')); };
+    return r.map(t=>t.replace(/[\\d.]+-tnm\\.\\d+/g,'')).filter(t=>${foreign})})()`); h.ok(where + ' in one language only', !r.length, r.join(' | ')); };
   const tab = async v => { await g.js(`location.hash='${v}'`); await wait(400); }, ok = `!!document.querySelector('#confirmation .check')`;
   await only('idle'); await g.js(click('switch')); await h.until(g, ok); await wait(600); await only('On'); await h.picture(g, '1-control'); await h.picture(m, '1-control-390');
   await h.rig('blocked=1&hdr=1'); await wait(2200); await only('trouble'); await h.rig('blocked=0&hdr=0'); await h.post('/api/config', { bypass: true }); await wait(1500); await only('XGIMI mode'); await h.post('/api/config', { bypass: false }); await h.post('/api/dynamics', { on: true });
@@ -198,6 +218,7 @@ run('dictionary', async h => {
   await g.js(enterReadings(de ? ',' : '.')); await g.js(click('cal-save')); await wait(500); await only('wrong value'); const f = await g.js(`document.querySelector('[data-level="100"] .error').textContent`); h.ok('a message of the app is in the language of the page', f === (de ? 'x und y sind keine gültige Farbart.' : 'x and y are not a valid chromaticity.'), f);
   await g.js(correctReading(de ? ',' : '.')); await g.js(click('cal-save')); await wait(1300); h.ok('its decimal sign is saved', (await h.tele()).calibrationState === 'active');
   await only('calibrated'); await g.js(`document.querySelector('[data-corrected="1"]').click(); ${holdButton(1)}`); await wait(900); await only('Check'); await h.picture(g, '3-calibrate'); await g.js(click('measure-stop'));
+  await tab('settings'); await g.js(chooseFile('abc')); await wait(500); await only('update refused'); await g.js(chooseFile('version 1.11.0-tnm.99')); await wait(500); await only('update question'); await h.rig('update=saves'); await g.js(firstButton); await wait(1800); await only('update by hand'); await h.picture(g, '4-update', false); await g.js(`dialog.close()`);
   await h.rig('ignoreDble=1&dble=1'); await wait(500); await tab('settings'); await g.js(click('remove')); await wait(300); await only('question'); await g.js(removeButton); await h.until(g, `!!document.querySelector('#d-buttons button')`, 20000); await only('report');
   const start = { de: 'Steuern', en: 'Control' }, other = de ? 'en' : 'de', navigation = `document.querySelector('nav').innerText`, change = l => `document.querySelector('.language [lang="${l}"]').click()`;
   await m.js(change(other)); await wait(1200); h.ok('the switch changes the language', (await m.js(navigation)).startsWith(start[other]) && await m.js(`document.documentElement.lang`) === other); await h.picture(m, '4-changed-390', false);
@@ -210,6 +231,8 @@ run('messages', async h => {
     .map(m => m[1].replace(/COLOURS\[\w+\]/g, '"red"').replace(/\(int\) level|cal\.referenceLaser\(\)|ceilingLaser/g, '"300"').replace(/\+ s$/, '+ "abc"').split(/\s*\+\s*/).map(p => JSON.parse(p)).join('')).filter(s => s && !s.startsWith('Line '));
   const same = await g.js(`${JSON.stringify(texts)}.filter(s => trMessage(s) === s)`); 
   const ends = [...readFileSync(new URL('../../src/com/xgimi/dynamicengine/RunLog.java', import.meta.url), 'utf8').matchAll(/return "([^"]+\.)"/g)].map(m => m[1]), open = await g.js(`${JSON.stringify(ends)}.filter(s => trMessage(s) === s)`);
+  const updates = [...readFileSync(new URL('../../src/com/xgimi/dynamicengine/Updater.java', import.meta.url), 'utf8').matchAll(/(?:return |Exception\(|FAILED, )("[^;]+")\)?;/g)].map(m => m[1].replace(/" \+ app\.versionName \+ "/, '1.0')).map(s => JSON.parse(s)).filter(s => /^[A-Z].*\.$/.test(s)), unknown = await g.js(`${JSON.stringify(updates)}.filter(s => trMessage(s) === s)`);
+  h.ok(`all ${updates.length} reasons against an update are translated`, updates.length === 11 && !unknown.length, updates.length + ': ' + unknown.join(' | '));
   h.ok(`all ${ends.length} ways to end are translated`, ends.length === 9 && !open.length, open.join(' | '));
   h.ok(`all ${texts.length} messages of the calibration are translated`, texts.length >= 22 && !same.length, texts.length + ': ' + same.join(' | '));
 }),

@@ -12,8 +12,9 @@ rm -rf $B; mkdir -p $B/{gen,src,out}
 "$SDK_BT/aapt2" compile --dir res -o $B/res.zip
 "$SDK_BT/aapt2" link -I "$SDK_JAR" --manifest AndroidManifest.xml -o $B/res.apk --java $B/gen $B/res.zip
 for f in src/com/xgimi/dynamicengine/*.java; do
-  case ${f:t} in Anchor.java|DynamicEngineApp.java|MainActivity.java|OverlayController.java|RemoteHotkeyService.java|SafetyRecoveryReceiver.java) ;; *) cp $f $B/src/;; esac
+  case ${f:t} in Anchor.java|DynamicEngineApp.java|MainActivity.java|OverlayController.java|RemoteHotkeyService.java|SafetyRecoveryReceiver.java|Updater.java) ;; *) cp $f $B/src/;; esac
 done
+sed -i '' 's/static final String VERSION/static volatile String VERSION/' $B/src/WebControlServer.java   # an update changes it
 # The capture needs Android's hidden API: scenes take its place.
 python3 -I - $B/src/VssLumaCapture.java <<'PY'
 import sys
@@ -28,7 +29,7 @@ PY
 "$J/javac" -nowarn -Xlint:-deprecation -encoding UTF-8 -cp "$SDK_JAR" -sourcepath "" -d $B/out $(find simulator/fake simulator/run $B/src $B/gen -name '*.java') 2>&1 | grep -v '^Note\|^Hinweis\|^Picked\|warning' || true
 case ${1:-check} in
   check) typeset -a pids; rc=0; i=0
-    for p in A B C D E F G H I; do i=$((i + 1)); "$J/java" -Dport=$((18800 + i * 10)) -cp $CP $P.Desktop scenario $p > $B/$p.txt 2>&1 & pids+=$!; done
+    for p in A B C D E F G H I J; do i=$((i + 1)); "$J/java" -Dport=$((18800 + i * 10)) -cp $CP $P.Desktop scenario $p > $B/$p.txt 2>&1 & pids+=$!; done
     for q in $pids; do wait $q || rc=1; done
     cat $B/?.txt | grep '^ok  \|^FAIL\| failed$'; exit $rc;;
   page) mkdir -p build/page; export SIM_JAVA=$J/java SIM_CP=$CP

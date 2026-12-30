@@ -51,6 +51,10 @@ public final class WebControlServer {
         default RestoreReport shutDown() { return RestoreReport.failed("Not available"); }
         /** Asks Android to show its uninstall question on the projector; false if it has no such dialog. */
         default boolean openUninstallDialog() { return false; }
+        /** Takes the file of a newer version and returns that version's name, or throws with the reason. */
+        default String receiveUpdate(InputStream in, int length) throws IOException { throw new IllegalArgumentException("Not available"); }
+        /** Puts the projector back and installs the file received last. */
+        default void installUpdate() throws IOException { throw new IllegalArgumentException("Not available"); }
         /** Enters or (null) leaves measure mode; returns why it cannot, or null. */
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
     }
@@ -64,6 +68,7 @@ public final class WebControlServer {
     private static final int MAX_REQUEST_BYTES = 16 * 1024;
     private static final int MAX_BACKUP_BYTES = 64 * 1024;
     private static final int MAX_HEADER_LINE_BYTES = 8192;
+    private static final int MAX_UPDATE_BYTES = 32 * 1024 * 1024;
 
     private static final class SessionInfo {
         final long expiresAtMs;
@@ -241,6 +246,12 @@ public final class WebControlServer {
             String sid = extractBearerToken(authHeader);
             if (sid == null) sid = extractCookie(cookieHeader, COOKIE_NAME);
 
+            // An app file is large and not text. While it comes in, everything else on the page keeps working.
+            if (post && "/api/update".equals(path)) {
+                handleUpdate(out, in, contentLength, sid);
+                return;
+            }
+
             int maxBody = ("/api/backup".equals(path) && isAuthorized(sid))
                     ? MAX_BACKUP_BYTES : MAX_REQUEST_BYTES;
             if (contentLength < 0 || contentLength > maxBody) {
@@ -355,12 +366,13 @@ public final class WebControlServer {
             handleMeasure(out, body);
             return;
         }
-        if ("POST".equals(method) && ("/api/dynamics".equals(path) || "/api/remove".equals(path))) {
+        if ("POST".equals(method) && ("/api/dynamics".equals(path) || "/api/remove".equals(path) || "/api/install".equals(path))) {
             if (!isAuthorized(sid)) {
                 sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
                 return;
             }
             if ("/api/dynamics".equals(path)) handleDynamics(out, body);
+            else if ("/api/install".equals(path)) handleInstall(out);
             else handleRemove(out, body);
             return;
         }
@@ -624,6 +636,33 @@ public final class WebControlServer {
             sep = ",";
         }
         sendJson(out, 200, sb.append("]}").toString(), null);
+    }
+
+    private void handleUpdate(OutputStream out, InputStream in, int length, String sid) throws IOException {
+        if (!isAuthorized(sid)) {
+            sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+        } else if (length <= 0 || length > MAX_UPDATE_BYTES) {
+            sendJson(out, 413, "{\"error\":\"This is not an app file, or it is damaged.\"}", null);
+        } else {
+            try {
+                sendJson(out, 200, "{\"version\":\"" + jsonEscape(backend.receiveUpdate(in, length)) + "\"}", null);
+            } catch (IllegalArgumentException e) {
+                sendJson(out, 400, "{\"error\":\"" + jsonEscape(e.getMessage()) + "\"}", null);
+            } catch (IOException e) {
+                RunLog.add("update not received: " + e);
+                sendJson(out, 400, "{\"error\":\"The file did not arrive completely.\"}", null);
+            }
+        }
+    }
+
+    private void handleInstall(OutputStream out) throws IOException {
+        try {
+            backend.installUpdate();
+            sendJson(out, 200, "{}", null);
+        } catch (IOException | RuntimeException e) {
+            RunLog.add("update not handed over: " + RunLog.describe(e));
+            sendJson(out, 500, "{\"error\":\"The projector refused the file.\"}", null);
+        }
     }
 
     private void handleResetDefaults(OutputStream out) throws IOException {
@@ -1027,6 +1066,8 @@ public final class WebControlServer {
         StringBuilder sb = new StringBuilder(5600);
         sb.append("{\"version\":\"").append(VERSION).append("\",\"bypass\":").append(bypassActive).append(",\"run\":");
         appendRun(sb);
+        sb.append(",\"update\":{\"state\":\"").append(Updater.state().name().toLowerCase(Locale.ROOT))
+                .append("\",\"reason\":\"").append(jsonEscape(Updater.reason())).append("\"}");
         sb.append(",\"settings\":{");
         sb.append("\"enabled\":").append(s.enabled);
         sb.append(",\"dynamicsOn\":").append(s.dynamicsOn);

@@ -31,7 +31,7 @@ public final class Desktop {
     Thread limit=new Thread(()->{ try{Thread.sleep(60000);}catch(InterruptedException e){return;} System.out.println("FAIL  not finished after 60 s, is port "+PORT+" free?"); Runtime.getRuntime().halt(1); }); limit.setDaemon(true); limit.start();
     FakeProjectorHal.dble.put("3S",1); FakeProjectorHal.dble.put("5S",1); FakeProjectorHal.tone.put("3S",1); Scenes.name="cellar"; prefs().edit().putString("laser_calibration",CAL).commit();
     start(); Thread.sleep(300);
-    switch(a.length>1?a[1]:"A"){case "B":partB();return;case "C":partC();return;case "D":partD();return;case "E":partE();return;case "F":partF();return;case "G":partG();return;case "H":partH();return;case "I":partI();return;}
+    switch(a.length>1?a[1]:"A"){case "B":partB();return;case "C":partC();return;case "D":partD();return;case "E":partE();return;case "F":partF();return;case "G":partG();return;case "H":partH();return;case "I":partI();return;case "J":partJ();return;}
     ok("fresh start: engine off, projector and picture untouched",!t().serviceRunning&&writes()==0&&Scenes.opened==0);
     http("POST","/api/dynamics","{\"on\":false}"); Thread.sleep(300); ok("switching off with the engine off does nothing",writes()==0&&!svcEnabled());
     long ms=sw(true); ok("on: confirmed after "+ms+" ms",ms>=0);
@@ -153,15 +153,30 @@ public final class Desktop {
     Scenes.name="cellar"; until(4000,()->FakeProjectorHal.gate&&curvesFitTheLaser()); FakeProjectorHal.life++; destroy(); ok("ended right after a restart: given back",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.gate);
     FakeProjectorHal.dble.put("3S",1); service(); until(4000,()->FakeProjectorHal.dble()==0&&FakeProjectorHal.laser<120); FakeProjectorHal.tvLife++; destroy(); ok("ended right after a restart of only the TV service: DBLE is given back too",FakeProjectorHal.dble()==1&&FakeProjectorHal.laser==300);
     finish(); }
+  static boolean answers(String version) { try { return http("GET","/api/auth",null).contains(version); } catch(Exception e){ return false; } }
+  static String update(String file) throws Exception { return http("POST","/api/update",file); }
+  /** Updates over the page: the projector is put back first, and the engine goes on as it was, whatever comes of it. */
+  static void partJ() throws Exception { dimmed(); prefs().edit().putInt("sdr_dimming_floor",50).commit();
+    ok("a damaged file is refused and dimming goes on",update("abc").contains("damaged")&&t().serviceRunning&&FakeProjectorHal.laser<120);
+    ok("a good file only arrives, nothing happens yet",update("version 1.11.0-tnm.99").contains("{\"version\":\"1.11.0-tnm.99\"}")&&t().serviceRunning&&FakeProjectorHal.laser<120);
+    Updater.how="refuses"; http("POST","/api/install","{}"); ok("install: the projector is back before Android gets the file",Updater.backBefore&&FakeProjectorHal.dble()==1&&!t().serviceRunning&&svcEnabled());
+    ok("refused: dimming goes on by itself",until(6000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser()&&FakeProjectorHal.dble()==0)); ok("and the reason is there",http("GET","/api/status",null).contains("\"update\":{\"state\":\"failed\",\"reason\":\"The file is signed with another key"));
+    for(String how:new String[]{"asks","saves"}){ Updater.how=how; update("version 1.11.0-tnm.99"); http("POST","/api/install","{}"); Thread.sleep(500); ok("the projector "+how+": dimming goes on meanwhile",t().serviceRunning&&FakeProjectorHal.laser<120&&!Updater.backBefore); }
+    Updater.how="installs"; update("version 1.11.0-tnm.99"); http("POST","/api/install","{}"); ok("installed: the new version answers",until(6000,()->answers("tnm.99")));
+    ok("and dims with the same calibration",until(6000,()->FakeProjectorHal.laser<120&&curvesFitTheLaser()&&FakeProjectorHal.dble()==0)); String s=http("GET","/api/status",null); ok("no end of the app is reported for it",s.contains("\"end\":null")&&s.contains("\"state\":\"none\""));
+    sw(false); Updater.how="installs"; update("version 1.11.0-tnm.100"); http("POST","/api/install","{}"); until(6000,()->answers("tnm.100")); Thread.sleep(700); ok("dimming that was off stays off",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&t().mode==EngineMode.REFERENCE);
+    finish(); }
   static void finish(){ System.out.println(pass+" ok, "+fail+" failed"); Runtime.getRuntime().halt(fail>0?1:0); }
   static boolean svcEnabled(){return prefs().getBoolean("enabled",false);}
 
   /** As if the projector had ended the app just now for this reason and started it again. */
+  /** What Android does when the app asks to be started again. */
+  static void goOn() { try { onMain(()->svc.onStartCommand(new Intent().setAction(DynamicEngineService.ACTION_START),0,2)); } catch(Exception e){ throw new IllegalStateException(e); } }
   static void newProcess(int reason) { try { process(List.of(new RunLog.End(System.currentTimeMillis(),reason,0,125,""))); destroy(); service(); } catch(Exception e){ throw new IllegalStateException(e); } }
   static void serve(String[] a) throws Exception {
     start(); System.out.println("http://127.0.0.1:"+PORT+"/");
     com.sun.net.httpserver.HttpServer c=com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1",PORT+1),0);
-    c.createContext("/",x->{ String q=x.getRequestURI().getQuery(); if(q!=null)for(String kv:q.split("&")){String[] p=kv.split("=",2);switch(p[0]){case "scene":Scenes.name=p[1];break;case "kept":Anchor.kept=p[1].equals("1");break;case "blocked":Scenes.blocked=p[1].equals("1");break;case "slider":FakeProjectorHal.slider=Integer.parseInt(p[1]);FakeProjectorHal.laser=FakeProjectorHal.slider*100;break;case "dble":FakeProjectorHal.dble.put(FakeProjectorHal.key(),Integer.parseInt(p[1]));break;case "ignoreDble":FakeProjectorHal.ignoreDble=p[1].equals("1");break;case "mode":FakeProjectorHal.pictureMode=Integer.parseInt(p[1]);break;case "hdr":FakeProjectorHal.hdrType=Integer.parseInt(p[1]);break;case "dead":FakeProjectorHal.dead=p[1].equals("1");break;case "end":newProcess(Integer.parseInt(p[1]));break;case "slow":FakeProjectorHal.slow=p[1].equals("1");break;}} byte[] b=("laser="+FakeProjectorHal.laser+" lutIdentity="+FakeProjectorHal.lutIdentity()+" dble="+FakeProjectorHal.dble()+" started="+Context.started).getBytes(); x.sendResponseHeaders(200,b.length); x.getResponseBody().write(b); x.close(); });
+    c.createContext("/",x->{ String q=x.getRequestURI().getQuery(); if(q!=null)for(String kv:q.split("&")){String[] p=kv.split("=",2);switch(p[0]){case "scene":Scenes.name=p[1];break;case "kept":Anchor.kept=p[1].equals("1");break;case "blocked":Scenes.blocked=p[1].equals("1");break;case "slider":FakeProjectorHal.slider=Integer.parseInt(p[1]);FakeProjectorHal.laser=FakeProjectorHal.slider*100;break;case "dble":FakeProjectorHal.dble.put(FakeProjectorHal.key(),Integer.parseInt(p[1]));break;case "ignoreDble":FakeProjectorHal.ignoreDble=p[1].equals("1");break;case "mode":FakeProjectorHal.pictureMode=Integer.parseInt(p[1]);break;case "hdr":FakeProjectorHal.hdrType=Integer.parseInt(p[1]);break;case "dead":FakeProjectorHal.dead=p[1].equals("1");break;case "update":if(p[1].equals("done"))Updater.done();else Updater.how=p[1];break;case "end":newProcess(Integer.parseInt(p[1]));break;case "slow":FakeProjectorHal.slow=p[1].equals("1");break;}} byte[] b=("laser="+FakeProjectorHal.laser+" lutIdentity="+FakeProjectorHal.lutIdentity()+" dble="+FakeProjectorHal.dble()+" started="+Context.started).getBytes(); x.sendResponseHeaders(200,b.length); x.getResponseBody().write(b); x.close(); });
     c.start(); Thread.sleep(Long.MAX_VALUE);
   }
 }

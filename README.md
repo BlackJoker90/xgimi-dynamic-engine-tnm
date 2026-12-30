@@ -70,7 +70,8 @@ The page can be locked with a PIN. It comes in English and German; the flag swit
 
 ## Install
 
-The Titan Noir Max has no app store, so the app comes from a USB stick (FAT32 or exFAT). Updates work the same way.
+The Titan Noir Max has no app store, so the app comes from a USB stick (FAT32 or exFAT).
+That is needed once. After that, [updates](#update) go over the page.
 
 If the original app is already installed, uninstall it first. It is signed with another key.
 
@@ -126,9 +127,32 @@ update comes from a file. If the line is yellow after an update from the stick, 
 
 The file manager is reported to open files that end in `.apk1` on firmware 1.2.54 to 1.3.44
 ([Lumen OS](https://github.com/Project-Lumen-OS/lumen-installer)). [Another source](https://avpedia.miraheze.org/wiki/XGIMI_Titan_Noir_Series)
-says that installing from a stick no longer works. No way without a stick is documented for this model.
+says that installing from a stick no longer works. No way to install the app for the first time without a stick is
+documented for this model.
 
 </details>
+
+## Update
+
+Versions after `1.11.0-tnm.8` update over the page. To get to the first of them, install it from the stick over the old one.
+
+1. Download the file of the newer version from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases)
+   to your phone or computer. `.apk` and `.apk1` both work.
+2. On the page, open **Settings**, go to **Version** and choose **Install an update**. The page names the version in the
+   file and the one that is running.
+3. Choose **Install**. What comes next depends on the projector, and the page tells you:
+
+| The projector | What you do |
+|---|---|
+| lets the app install updates | nothing, the new version answers after a few seconds |
+| asks for permission | allow it for **XGIMI Dynamic Engine** with the remote and choose **Update** |
+| has no page for that permission, or cannot show its question | open the file with the projector's own file manager: the page has already put it into the `Download` folder |
+
+Your settings and the calibration stay. Android takes a file only if it is this app, newer and signed with the same key.
+If it refuses the file, the page says why and the old version keeps running.
+
+This has been checked on virtual Android 14 TVs, not yet on a projector. `./install-mac.sh` gives the permission along
+with the others.
 
 ## If the page is gone
 
@@ -196,7 +220,7 @@ f/4, laser step 3 (level 300 of 1000), a madVR Envy that sends SDR with gamma 2.
   projector's native code cannot be caught this way: on virtual devices the half hour began with the second or third. It
   keeps a log of its starts and ends.
 - **The star key** keeps its own function on the first press. The original swallows it.
-- **Removed:** the updater inside the app, the low-laser RGB trim, the Windows scripts, and the write of the Dolby
+- **Removed:** the updater that loads from GitHub ([here you choose the file yourself](#update)), the low-laser RGB trim, the Windows scripts, and the write of the Dolby
   Vision Tmax setting at start. The status line in the picture is off by default.
 
 </details>

@@ -81,8 +81,8 @@ Turn its engine off, uninstall it on the projector, then run this again. Its set
 fi
 print -- "$out"
 
-# The last two are what makes a projector end an app it takes for unused
-for op in SYSTEM_ALERT_WINDOW ACCESS_RESTRICTED_SETTINGS RUN_ANY_IN_BACKGROUND START_FOREGROUND; do
+# The third and fourth are what makes a projector end an app it takes for unused
+for op in SYSTEM_ALERT_WINDOW ACCESS_RESTRICTED_SETTINGS RUN_ANY_IN_BACKGROUND START_FOREGROUND REQUEST_INSTALL_PACKAGES; do
   adb -s "$DEV" shell appops set $PKG $op allow || print -u2 "Could not grant $op"
   adb -s "$DEV" shell appops set --uid $PKG $op allow || print -u2 "Could not grant $op for the uid"
 done

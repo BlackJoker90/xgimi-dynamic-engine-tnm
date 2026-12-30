@@ -71,9 +71,14 @@ final class Anchor {
     /** The projector's page with the accessibility switches, or null: XGIMI's own settings leave it out. */
     static Intent switchPage(Context ctx) {
         Intent page = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        return realPage(ctx, page) == null ? null : page;
+    }
+
+    /** What opens for a settings page, or null if this projector does not have it. */
+    static ComponentName realPage(Context ctx, Intent page) {
         ComponentName target = page.resolveActivity(ctx.getPackageManager());
         // Android TV answers for pages it does not have with an empty one from this package
-        return target == null || target.getPackageName().equals("com.android.tv.frameworkpackagestubs") ? null : page;
+        return target == null || target.getPackageName().equals("com.android.tv.frameworkpackagestubs") ? null : target;
     }
 
     static void openSwitchPage(Activity from) {
@@ -89,10 +94,13 @@ final class Anchor {
     static String allowed(Context ctx) {
         ActivityManager am = ctx.getSystemService(ActivityManager.class);
         Intent page = switchPage(ctx);
+        ComponentName updates = Updater.permissionPage(ctx);
         return "allowed: background " + (Build.VERSION.SDK_INT < 28 ? "?" : am.isBackgroundRestricted() ? "no" : "yes")
                 + ", permanent service " + permanentService(ctx)
                 + ", window " + (OverlayController.hasSystemOverlayPermission(ctx) ? "yes" : "no")
                 + ", own switch " + (maySwitchOn(ctx) ? "yes" : "no")
+                + ", own updates " + (Updater.allowed(ctx) ? "yes" : "no") + ", page for them "
+                + (updates == null ? "none" : updates.flattenToShortString())
                 + ", switch page " + (page == null ? "none" : page.resolveActivity(ctx.getPackageManager()).flattenToShortString())
                 + ", accessibility list " + Settings.Secure.getString(ctx.getContentResolver(),
                         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);

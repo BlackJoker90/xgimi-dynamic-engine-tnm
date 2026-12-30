@@ -111,6 +111,12 @@
       </form>
     </div>
 
+    <section class="row version-row" aria-labelledby="t-version">
+      <div><h2 id="t-version">Version <span id="installed"></span></h2><p>Choose the file of a newer version on this device. Your settings and the calibration stay.</p></div>
+      <button id="update" class="button" type="button">Install an update</button>
+      <input id="update-file" type="file" hidden>
+    </section>
+
     <section class="row history" aria-labelledby="t-history">
       <div><h2 id="t-history">When the app was gone</h2><p id="history-state"></p></div>
       <details id="history"><summary><span>Log for troubleshooting, in English</span></summary><ol id="log" class="log" lang="en"></ol></details>

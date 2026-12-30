@@ -17,6 +17,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Arrays;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -468,6 +470,27 @@ public final class DynamicEngineService extends Service {
             } catch (RuntimeException e) {
                 Log.w(TAG, "Uninstall dialog not available", e);
                 return false;
+            }
+        }
+
+        @Override
+        public String receiveUpdate(InputStream in, int length) throws IOException {
+            return Updater.receive(DynamicEngineService.this, in, length);
+        }
+
+        /** The settings stay as they are, so the new version carries on where this one was, and so does this one if it fails. */
+        @Override
+        public void installUpdate() throws IOException {
+            // Only then does it end the app at once. Until someone answers a question, dimming goes on
+            boolean atOnce = Updater.allowed(DynamicEngineService.this);
+            FutureTask<RestoreReport> stop = new FutureTask<>(() -> atOnce && workerRunning ? stopLoopAndRestore(true) : null);
+            mainHandler.post(stop);
+            try {
+                stop.get(SHUT_DOWN_WAIT_MS, TimeUnit.MILLISECONDS);
+                Updater.install(DynamicEngineService.this);
+            } catch (Exception e) {
+                syncFromConfig(DynamicEngineService.this);
+                throw new IOException(e);
             }
         }
 

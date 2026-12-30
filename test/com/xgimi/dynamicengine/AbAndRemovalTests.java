@@ -18,6 +18,7 @@ final class AbAndRemovalTests {
             testOriginalsPerSignal();
             testOriginalsRefuseWhatCannotBeUndone();
             testEndpoints();
+            testUpdateEndpoints();
             testSwitchSurvivesOtherWrites();
         } catch (Exception e) {
             e.printStackTrace(System.out);
@@ -186,6 +187,7 @@ final class AbAndRemovalTests {
     }
 
     private static final class FakeBackend implements WebControlServer.Backend {
+        byte[] received;
         ConfigStore.Settings settings = new ConfigStore.Settings();
         PresetBook presets = PresetBook.starter(settings);
         ProfilePresets profilePresets = ProfilePresets.defaults(settings);
@@ -212,6 +214,13 @@ final class AbAndRemovalTests {
         @Override public long setDynamics(boolean on) { calls += on ? "on " : "off "; return 42; }
         @Override public RestoreReport shutDown() { calls += "shutDown "; return report; }
         @Override public boolean openUninstallDialog() { calls += "dialog "; return true; }
+        @Override public String receiveUpdate(java.io.InputStream in, int length) throws java.io.IOException {
+            received = in.readNBytes(length);
+            if (received.length < length) throw new java.io.EOFException();
+            if (received[0] != 'P') throw new IllegalArgumentException("This file belongs to another app.");
+            return "2.0";
+        }
+        @Override public void installUpdate() { calls += "install "; }
     }
 
     /** HttpURLConnection drops an Origin header, so this speaks HTTP itself. Returns the status code. */
@@ -298,6 +307,58 @@ final class AbAndRemovalTests {
                     DynamicEngineUnitTests.httpCall(url, "POST", "/api/dynamics", "{\"on\":true}", null).code == 401
                             && DynamicEngineUnitTests.httpCall(url, "POST", "/api/remove", "{\"uninstall\":true}", null).code == 401
                             && b.calls.isEmpty());
+        } finally {
+            server.stop();
+        }
+    }
+
+    /** Sends a request with these headers and this much of its body, and returns the status code, 0 without an answer. */
+    private static int send(int port, String headers, byte[] body) throws Exception {
+        try (Socket s = new Socket("127.0.0.1", port)) {
+            s.getOutputStream().write(("POST " + headers + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            s.getOutputStream().write(body);
+            s.shutdownOutput();
+            byte[] status = new byte[12];
+            new DataInputStream(s.getInputStream()).readFully(status);
+            return Integer.parseInt(new String(status, 9, 3, StandardCharsets.US_ASCII));
+        }
+    }
+
+    private static void testUpdateEndpoints() throws Exception {
+        FakeBackend b = new FakeBackend();
+        WebControlServer server = new WebControlServer(0, b);
+        server.start();
+        try {
+            int port = server.getPort();
+            String url = "http://127.0.0.1:" + port, to = "/api/update HTTP/1.1\r\nContent-Length: ";
+            byte[] file = new byte[300_000];
+            new java.util.Random(1).nextBytes(file);
+            file[0] = 'P';
+            check("An update file arrives byte for byte", send(port, to + file.length, file) == 200 && java.util.Arrays.equals(b.received, file));
+            check("Half a file, the wrong one, none or a huge one is refused",
+                    send(port, to + (file.length + 1), file) == 400 && send(port, to + 3, new byte[3]) == 400
+                            && send(port, to + 0, new byte[0]) == 413 && send(port, to + (33 << 20), new byte[0]) == 413);
+            check("The reason is passed on", DynamicEngineUnitTests.httpCall(url, "POST", "/api/update", "abc", null).body
+                    .equals("{\"error\":\"This file belongs to another app.\"}"));
+            b.received = null;
+            check("Another website can neither send nor install one",
+                    send(port, to + file.length + "\r\nOrigin: http://example.com", file) == 403
+                            && postFrom(port, "/api/install", "http://example.com") == 403 && b.received == null && b.calls.isEmpty());
+            try (Socket slow = new Socket("127.0.0.1", port)) {
+                slow.getOutputStream().write(("POST " + to + file.length + "\r\n\r\nP").getBytes(StandardCharsets.US_ASCII));
+                Thread.sleep(100L);
+                check("While a file comes in slowly, the switch still works",
+                        DynamicEngineUnitTests.httpCall(url, "POST", "/api/dynamics", "{\"on\":true}", null).code == 200);
+            }
+            b.calls = "";
+            check("Installing is a step of its own",
+                    DynamicEngineUnitTests.httpCall(url, "POST", "/api/install", "{}", null).code == 200 && b.calls.equals("install "));
+            b.settings.webUiPinEnabled = true;
+            b.settings.webUiPin = "2468";
+            b.received = null;
+            check("With a PIN set, both need a login", send(port, to + file.length, file) == 401
+                    && DynamicEngineUnitTests.httpCall(url, "POST", "/api/install", "{}", null).code == 401
+                    && b.received == null && b.calls.equals("install "));
         } finally {
             server.stop();
         }

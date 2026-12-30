@@ -50,7 +50,8 @@ async function api(path, content, timeout = 5000) {
   try {
     const response = await fetch(path, content === undefined ? { signal: controller.signal } : {
       method: 'POST', signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(content),
+      headers: { 'Content-Type': content instanceof Blob ? 'application/octet-stream' : 'application/json' },
+      body: content instanceof Blob ? content : JSON.stringify(content),
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 401) showSignIn(true);
@@ -75,7 +76,7 @@ async function poll() {
       settings = s.settings;
       run = s.run;
       settingsRevision = t.configRevision;
-      text($('version'), s.version);
+      showVersion(s.version);
     }
     failures = 0;
     tele = t;
@@ -675,6 +676,78 @@ async function waitUntilGone() {
 }
 $('remove').addEventListener('click', askRemove);
 $('stop').addEventListener('click', () => shutDown(false));
+
+/* ---------- Update ---------- */
+
+let version = '';   // the one this page belongs to
+let running = '';   // the one that answers
+/** Another version brings its own page. An open dialog is read to the end first. */
+function showVersion(now) {
+  running = now;
+  version ||= now;
+  for (const id of ['version', 'installed']) text($(id), version);
+  if (!dialog.open) followVersion();
+}
+function followVersion() { if (running !== version) location.reload(); }
+dialog.addEventListener('close', followVersion);
+const updateFailed = why => openDialog(tr('The update did not work'), [paragraph(why), paragraph(tr('Version {0} keeps running.', version))], [closeButton(tr('Close'))]);
+
+$('update').addEventListener('click', () => $('update-file').click());
+$('update-file').addEventListener('change', async () => {
+  const file = $('update-file').files[0];
+  $('update-file').value = ''; // so that the same file can be chosen again
+  if (!file) return;
+  openDialog(tr('Sending the file to the projector'), [paragraph(file.name)], []);
+  restoring = true;
+  let next;
+  try { next = (await api('/api/update', file, 60000)).version; } catch (e) { return updateFailed(e.message); } finally { restoring = false; }
+  openDialog(tr('Install version {0}?', next), [
+    paragraph(tr('Version {0} is running now. Your settings and the calibration stay.', version)),
+    paragraph(tr('The app ends for a few seconds and then carries on by itself.')),
+  ], [button(tr('Install'), () => install(next), 'primary'), closeButton(tr('Not now'))]);
+});
+
+async function install(next) {
+  openDialog(tr('Installing version {0}', next), [paragraph(tr('This takes a few seconds. Leave the projector on.'))], []);
+  restoring = true;
+  try {
+    await api('/api/install', {}, 20000);
+  } catch (e) {
+    if (e.status) { restoring = false; return updateFailed(e.message); } // Without an answer it may well be on its way
+  }
+  let shown = '';
+  for (const end = Date.now() + 120000; shown ? dialog.open : Date.now() < end;) {
+    await new Promise(r => setTimeout(r, 1000));
+    try {
+      if ((await api('/api/auth', undefined, 2000)).version === next) {
+        restoring = false;
+        running = next;
+        return openDialog(tr('Version {0} is running', next), [paragraph(tr('Your settings and the calibration are still there.'))], [closeButton(tr('Done'))]);
+      }
+      const { state, reason } = (await api('/api/status', undefined, 2000)).update;
+      if (state === 'failed') { restoring = false; return updateFailed(trMessage(reason)); }
+      if (ON_PROJECTOR[state] && shown !== state) {
+        shown = state;
+        restoring = false;
+        openDialog(tr('Now confirm on the projector'), ON_PROJECTOR[state](), [closeButton(tr('Close'))]);
+      }
+    } catch { /* While the versions change, nobody answers */ }
+  }
+  if (shown) return; // Closed. The page still notices the new version
+  restoring = false;
+  openDialog(tr('No news from the projector'), [paragraph(tr('Look at the screen: maybe it asks something. If the app no longer runs, open it once on the projector.'))], [closeButton(tr('Close'))]);
+}
+/** What is left to do with the remote, depending on what the projector lets the app do. */
+const ON_PROJECTOR = {
+  question: () => [
+    paragraph(tr('The screen asks whether to install the update. Choose “Update” there with the remote.')),
+    paragraph(tr('If it first asks about unknown apps, allow them for “XGIMI Dynamic Engine”. That is only needed once.')),
+  ],
+  saved: () => [
+    paragraph(tr('The file is on the projector now, no stick needed. This projector only installs it from its own file manager:')),
+    el('ol', { class: 'procedure' }, ...[tr('Open the file manager on the projector.'), tr('Go to the internal storage, then to the folder “Download”.'), tr('Open “XgimiDynamicEngine.apk1” and confirm.')].map(step => el('li', {}, step))),
+  ],
+};
 
 /* ---------- Calibrate ---------- */
 

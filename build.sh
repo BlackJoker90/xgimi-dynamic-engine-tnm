@@ -7,6 +7,8 @@ cd "${0:A:h}"
 J=$JAVA_HOME/bin; B=build; rm -rf $B; mkdir -p $B/{gen,classes,test,dex}
 "$SDK_BT/aapt2" compile --dir res -o $B/res.zip
 "$SDK_BT/aapt2" link -I "$SDK_JAR" --manifest AndroidManifest.xml -o $B/app.apk --java $B/gen $B/res.zip
+V=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+grep -qF "VERSION = \"$V\"" src/com/xgimi/dynamicengine/WebControlServer.java || { echo "WebControlServer.VERSION is not $V, the version in the manifest"; exit 1; }
 "$J/javac" -nowarn -source 11 -target 11 -encoding UTF-8 -cp "$SDK_JAR" -d $B/classes $(find $B/gen src -name '*.java') 2>&1 | grep -vE 'warning|^Note|^Picked' || true
 "$J/javac" -nowarn -encoding UTF-8 -cp "$B/classes:$SDK_JAR" -d $B/test $(find test -name '*.java') 2>&1 | grep -vE 'warning|^Note|^Picked' || true
 "$J/java" -Djava.io.tmpdir="${TMPDIR:-/tmp}" -cp "$B/test:$B/classes:web:$SDK_JAR" com.xgimi.dynamicengine.DynamicEngineUnitTests
@@ -22,7 +24,6 @@ if [[ ! -f $KEY_DIR/key.jks ]]; then
   "$J/keytool" -genkeypair -keystore "$KEY_DIR/key.jks" -alias tnm -keyalg RSA -keysize 2048 -validity 10000 \
     -storepass:file "$KEY_DIR/password.txt" -keypass:file "$KEY_DIR/password.txt" -dname 'CN=XgimiDynamicEngine private build'
 fi
-V=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
 "$J/java" -jar "$SDK_BT/lib/apksigner.jar" sign --ks "$KEY_DIR/key.jks" --ks-key-alias tnm --ks-pass "file:$KEY_DIR/password.txt" --out "$B/XgimiDynamicEngine-v$V.apk" $B/aligned.apk
 for f in web/ui/*(.); do unzip -p "$B/XgimiDynamicEngine-v$V.apk" "ui/${f:t}" | cmp - "$f"; done
 "$J/java" -jar "$SDK_BT/lib/apksigner.jar" verify --print-certs "$B/XgimiDynamicEngine-v$V.apk" | grep SHA-256

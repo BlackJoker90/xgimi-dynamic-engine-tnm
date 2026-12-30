@@ -226,6 +226,36 @@ const DE = {
   'One more thing:': 'Noch eins:',
   'Turn network ADB off again on the projector if it is still on from installing.': 'Schalte Netzwerk-ADB am Projektor wieder aus, falls es vom Installieren noch an ist.',
 
+  /* Update */
+  'Version': 'Version',
+  'Choose the file of a newer version on this device. Your settings and the calibration stay.':
+    'Wähle auf diesem Gerät die Datei einer neueren Version. Deine Einstellungen und die Kalibrierung bleiben.',
+  'Install an update': 'Update installieren',
+  'Sending the file to the projector': 'Datei wird zum Projektor geschickt',
+  'Install version {0}?': 'Version {0} installieren?',
+  'Version {0} is running now. Your settings and the calibration stay.': 'Jetzt läuft Version {0}. Deine Einstellungen und die Kalibrierung bleiben.',
+  'The app ends for a few seconds and then carries on by itself.': 'Die App ist ein paar Sekunden weg und macht dann von selbst weiter.',
+  'Install': 'Installieren',
+  'Not now': 'Jetzt nicht',
+  'Installing version {0}': 'Version {0} wird installiert',
+  'This takes a few seconds. Leave the projector on.': 'Das dauert ein paar Sekunden. Lass den Projektor an.',
+  'Version {0} is running': 'Version {0} läuft',
+  'Your settings and the calibration are still there.': 'Deine Einstellungen und die Kalibrierung sind noch da.',
+  'The screen asks whether to install the update. Choose “Update” there with the remote.':
+    'Auf der Leinwand steht die Frage, ob das Update installiert werden soll. Wähle dort mit der Fernbedienung „Aktualisieren“.',
+  'If it first asks about unknown apps, allow them for “XGIMI Dynamic Engine”. That is only needed once.':
+    'Fragt er vorher nach unbekannten Apps, erlaube sie für „XGIMI Dynamic Engine“. Das ist nur einmal nötig.',
+  'The file is on the projector now, no stick needed. This projector only installs it from its own file manager:':
+    'Die Datei liegt jetzt auf dem Projektor, einen Stick brauchst du nicht. Dieser Projektor installiert sie nur über seinen eigenen Dateimanager:',
+  'Open the file manager on the projector.': 'Öffne am Projektor den Dateimanager.',
+  'Go to the internal storage, then to the folder “Download”.': 'Geh in den internen Speicher und dort in den Ordner „Download“.',
+  'Open “XgimiDynamicEngine.apk1” and confirm.': 'Öffne „XgimiDynamicEngine.apk1“ und bestätige.',
+  'The update did not work': 'Das Update hat nicht geklappt',
+  'Version {0} keeps running.': 'Version {0} läuft weiter.',
+  'No news from the projector': 'Keine Nachricht vom Projektor',
+  'Look at the screen: maybe it asks something. If the app no longer runs, open it once on the projector.':
+    'Sieh auf die Leinwand: Vielleicht steht dort eine Frage. Läuft die App nicht mehr, öffne sie einmal am Projektor.',
+
   /* Calibrate */
   'What the levels mean': 'Was die Stufen bedeuten',
   'The level says how strongly the laser shines. At the brightness set on the projector, level':
@@ -306,6 +336,18 @@ const DE_MESSAGES = [
   ['The app is idle\\. Switch it on first\\.', 'Der Motor ist aus. Erst die Engine einschalten.'],
   ['The projector did not answer in time\\.', 'Der Projektor hat nicht rechtzeitig geantwortet.'],
   ['Unauthorized', 'Nicht angemeldet'],
+  ['This is not an app file, or it is damaged\\.', 'Das ist keine App-Datei, oder sie ist beschädigt.'],
+  ['This file belongs to another app\\.', 'Diese Datei gehört zu einer anderen App.'],
+  ['This version is already installed\\.', 'Diese Version ist schon installiert.'],
+  ['Version (.+) is older than the installed one\\.', 'Version $1 ist älter als die installierte.'],
+  ['The file did not arrive completely\\.', 'Die Datei kam nicht vollständig an.'],
+  ['The installation was cancelled on the projector\\.', 'Die Installation wurde am Projektor abgebrochen.'],
+  ['The projector blocked the installation\\.', 'Der Projektor hat die Installation blockiert.'],
+  ['The file is signed with another key than the installed app\\.', 'Die Datei ist mit einem anderen Schlüssel signiert als die installierte App.'],
+  ['The projector has too little free space\\.', 'Auf dem Projektor ist zu wenig Platz frei.'],
+  ['The projector refused the file\\.', 'Der Projektor hat die Datei nicht angenommen.'],
+  ['The projector has a question but cannot show it\\. Open the app there and try again\\.', 'Der Projektor hat eine Rückfrage, kann sie aber nicht zeigen. Öffne dort die App und versuch es noch einmal.'],
+  ['This projector does not let the app install updates\\.', 'Dieser Projektor lässt die App keine Updates installieren.'],
   ['the gamma value is missing', 'erwartet: gamma <Wert>'],
   ['gamma must be between 1\\.6 and 3\\.0', 'gamma muss zwischen 1,6 und 3,0 liegen'],
   ['expected: (\\w+) <x> <y>', 'erwartet: $1 <x> <y>'],
