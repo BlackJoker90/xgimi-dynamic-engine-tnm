@@ -34,7 +34,8 @@ unter [Messungen](docs/measurements.de.md).
 | | Diese App | Verglichen mit | Woher man es weiß |
 |---|---|---|---|
 | **Tiefstes Schwarz** | 0,011 cd/m², 2,4-mal dunkler | 0,027 bei Dynamik aus | **gemessen**, Laser auf der kleinsten Stufe gehalten, die die App nutzt |
-| **Schwarzes Fenster im dunklen Bild** | 0,014 cd/m², 2,1-mal dunkler | 0,030 bei Dynamik aus | **gemessen**, 10 % Grau ringsum. In heller Umgebung gibt es keinen Gewinn |
+| **Schwarzes Fenster im dunklen Bild** | 0,014 cd/m², 2,1-mal dunkler | 0,029 bei Dynamik aus, 0,012 mit DBLE von XGIMI | **gemessen**, 10 % Grau ringsum. In heller Umgebung gewinnt keins von beiden |
+| **Farbe im Vergleich zu DBLE von XGIMI** | Grau bleibt innerhalb von ΔE2000 0,5 | 9,2 mit DBLE High: Grün fehlt | **gemessen**, 30 % Grau |
 | **Grau bleibt kalibriert** | ΔE2000 im Mittel 0,6 auf der kleinsten Laserstufe | 0,6 bei Dynamik aus, so viel schwankt der Projektor selbst | **gemessen**, 30 % Grau, bis zu 6 Minuten auf dieser Stufe |
 | **Schwarz in dunklen Szenen, im Mittel** | 57 % des Lichts bleiben | 81 % beim Original | berechnet aus acht Filmen |
 | **Grau springt um mehr als 3 %** | 0,2-mal pro Minute | 8,2-mal beim Original | berechnet, schlechtester Fall |

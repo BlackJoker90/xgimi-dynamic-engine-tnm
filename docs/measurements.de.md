@@ -5,8 +5,8 @@
 Was diese App mit dem Bild macht, woher man das weiß und wie du es an deiner Leinwand misst.
 
 <table><tr><td><b>Wichtig</b><br>Die Werte unter <a href="#gemessen">Gemessen</a> stammen von einem Projektor, einer Sonde
-und einem Tag, dem 30. Dezember 2026. DBLE und eine ganze Verifikation der Farben sind noch offen, in den Tabellen 4 und 5 mit –
-markiert. Wie sich Filme verhalten, ist <a href="#berechnet">berechnet</a>, nicht gemessen.</td></tr></table>
+und einem Tag, dem 30. Dezember 2026. Eine ganze Verifikation der Farben ist noch offen: Tabelle 5 ist leer. Wie
+sich Filme verhalten, ist <a href="#berechnet">berechnet</a>, nicht gemessen.</td></tr></table>
 
 ## Gemessen
 
@@ -56,19 +56,27 @@ Tabelle 1).
 Das passt zu den 39,3 % Licht aus Tabelle 1. Das eigene Schwarz der Sonde wurde nicht gemessen und steckt noch in beiden
 Werten.
 
-**4. Schwarz und Grau, wenn die App selbst entscheidet.** Ein Fenster in der Mitte, etwa 23 % des Bildes, in grauer Umgebung.
+**4. Schwarz und Grau, wenn die App selbst entscheidet, und mit DBLE von XGIMI.** Ein Fenster in der Mitte, 10 % des Bildes, in
+grauer Umgebung. In schwarzer Umgebung war das Fenster etwa 23 % groß.
 
 | Fenster | Umgebung | Dynamik aus | Diese App | DBLE High von XGIMI |
 |---|---|---|---|---|
-| schwarz, cd/m² | 10 % Grau | 0,0303 | **0,0142**, 2,1-mal dunkler | – |
-| schwarz, cd/m² | 40 % Grau | 0,1142 | 0,0979, 14 % dunkler | – |
-| schwarz, cd/m² | 80 % Grau | 0,4752 | 0,4745, gleich | – |
-| schwarz, cd/m² | 100 % Weiß | 0,8661 | 0,8785, kein Gewinn | – |
-| 30 % Grau: x, y, Y | schwarz | 0,3075, 0,3205, 8,791 | 0,3028, 0,3234, 9,103 | – |
+| schwarz, cd/m² | 10 % Grau | 0,0291 | 0,0136, 2,1-mal dunkler | **0,0123**, 2,4-mal dunkler |
+| schwarz, cd/m² | 40 % Grau | 0,1064 | **0,0900**, 15 % dunkler | 0,0956, 10 % dunkler |
+| schwarz, cd/m² | 80 % Grau | 0,4374 | 0,4325, kein Gewinn | 0,4397, kein Gewinn |
+| schwarz, cd/m² | 100 % Weiß | 0,7997 | 0,8031, kein Gewinn | 0,8034, kein Gewinn |
+| 30 % Grau: x, y, Y | schwarz | 0,3075, 0,3205, 8,787 | 0,3055, 0,3180, 8,737 | 0,3223, 0,2968, 8,301 |
+| 30 % Grau: ΔE2000 zu Dynamik aus | schwarz | – | **0,5** | 9,2 |
 
-Je heller die Umgebung, desto mehr von ihrem Streulicht steckt im Wert, mit der App genauso wie ohne.
+- **Alle Spalten** stammen aus einer Messreihe von 40 Minuten, mit mindestens zwei Messungen für jeden Wert.
+- **Je heller die Umgebung**, desto mehr von ihrem Streulicht steckt im Wert, in jeder Spalte genauso.
+- **DBLE verschiebt die Farbe:** Grün fehlt, Grau wird rötlich. Gemessen wurde es mit beendeter App. Mit beendeter App und DBLE
+  aus lag dasselbe Grau wieder bei 0,3081, 0,3198, 8,785, ΔE2000 0,4. Die Verschiebung kommt also von DBLE. Schwarz bei 10 %
+  Grau ringsum lag dabei bei 0,0271.
+- **DBLE Low** ergab dieselben Werte wie High, auf 0,2 % genau.
+- **Eine Stunde vorher** war Schwarz bei 10 % Grau ringsum 0,0303 mit Dynamik aus und 0,0142 mit der App: auch 2,1-mal dunkler.
 
-Das Grau in der letzten Zeile liegt ΔE2000 2,3 neben **Aus**. Es wurde noch einmal gemessen: erst 2,8, dann 1,0. Darum wurde
+In dieser früheren Reihe lag das Grau mit der App einmal ΔE2000 2,3 und einmal 2,8 neben **Aus**, dann 1,0. Darum wurde
 dasselbe Grau in 15 Minuten 41-mal gemessen: dreimal mit **Aus** als Bezug, dann abwechselnd mit der App auf ihrer kleinsten
 Stufe und mit vollem Laser, jeweils 3 bis 6 Minuten:
 
@@ -157,8 +165,9 @@ Laserstufe, die auf der Seite steht. Nimm zuerst alle Testbilder mit **Aus**, da
 Wartezeit vor jedem Wert (Extra Delay). Weiß braucht nach einem dunklen Feld etwa drei Sekunden. Mit **An** ist der Laser bei
 einem ganz schwarzen Feld aus.
 
-**6. DBLE, ganz zum Schluss.** Wähle in den Einstellungen **App beenden**, stell DBLE im Bildmenü des Projektors auf High und
-wiederhole die Schritte 4 und 5. Schalte DBLE danach aus und öffne die App am Projektor wieder. Deine Kalibrierung ist noch
-da.
+**6. DBLE, ganz zum Schluss.** Wähle in den Einstellungen **App beenden** und stell DBLE im Bildmenü des Projektors auf High. Die
+Seite bleibt offen und meldet, dass die App nicht läuft. Wiederhole die Schritte 4 und 5. Schalte DBLE danach aus und miss das
+Grau noch einmal, bevor du weitermachst: Ist es wieder wie vorher, kam der Unterschied von DBLE. Stell die App auf der Seite
+wieder auf **An**. Deine Kalibrierung ist noch da.
 
 **Nicht enthalten:** Springen und Flattern. Dafür braucht es eine Aufzeichnung des Lichts über die Zeit, keine Einzelwerte.

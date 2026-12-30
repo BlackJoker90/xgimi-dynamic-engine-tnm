@@ -5,9 +5,8 @@
 What this app does to the picture, how that is known, and how to measure it on your own screen.
 
 > [!IMPORTANT]
-> The readings under [Measured](#measured) come from one projector, one probe and one day, 30 December 2026. DBLE and a full
-> colour verification are still open, marked with – in tables 4 and 5. How films behave is [calculated](#calculated), not
-> measured.
+> The readings under [Measured](#measured) come from one projector, one probe and one day, 30 December 2026. A full
+> colour verification is still open: table 5 is empty. How films behave is [calculated](#calculated), not measured.
 
 ## Measured
 
@@ -55,19 +54,28 @@ table 1).
 
 That fits the 39.3% of light in table 1. The probe's own black was not read and is still in both values.
 
-**4. Black and grey while the app decides by itself.** A window in the middle, about 23% of the picture, in a grey surround.
+**4. Black and grey while the app decides by itself, and with XGIMI's DBLE.** A window in the middle, 10% of the picture, in a
+grey surround. With the black surround the window was about 23%.
 
 | Window | Surround | Dimming off | This app | XGIMI's DBLE High |
 |---|---|---|---|---|
-| black, cd/m² | 10% grey | 0.0303 | **0.0142**, 2.1 times darker | – |
-| black, cd/m² | 40% grey | 0.1142 | 0.0979, 14% darker | – |
-| black, cd/m² | 80% grey | 0.4752 | 0.4745, the same | – |
-| black, cd/m² | 100% white | 0.8661 | 0.8785, no gain | – |
-| 30% grey: x, y, Y | black | 0.3075, 0.3205, 8.791 | 0.3028, 0.3234, 9.103 | – |
+| black, cd/m² | 10% grey | 0.0291 | 0.0136, 2.1 times darker | **0.0123**, 2.4 times darker |
+| black, cd/m² | 40% grey | 0.1064 | **0.0900**, 15% darker | 0.0956, 10% darker |
+| black, cd/m² | 80% grey | 0.4374 | 0.4325, no gain | 0.4397, no gain |
+| black, cd/m² | 100% white | 0.7997 | 0.8031, no gain | 0.8034, no gain |
+| 30% grey: x, y, Y | black | 0.3075, 0.3205, 8.787 | 0.3055, 0.3180, 8.737 | 0.3223, 0.2968, 8.301 |
+| 30% grey: ΔE2000 to dimming off | black | – | **0.5** | 9.2 |
 
-The brighter the surround, the more of its stray light is in the reading, with the app on and off alike.
+- **All columns** come from one series within 40 minutes, two readings or more for each value.
+- **The brighter the surround**, the more of its stray light is in the reading, in every column alike.
+- **DBLE shifts the colour:** green is missing, so grey turns reddish. It was read with the app stopped. With the app stopped
+  and DBLE off, the same grey was back at 0.3081, 0.3198, 8.785, ΔE2000 0.4. So the shift comes from DBLE. Black with 10%
+  grey around it was 0.0271 then.
+- **DBLE Low** gave the same readings as High, within 0.2%.
+- **An hour earlier** black with 10% grey around it was 0.0303 with dimming off and 0.0142 with the app: 2.1 times darker as
+  well.
 
-The grey in the last line is ΔE2000 2.3 away from **Off**. It was read again: first 2.8, then 1.0. So the same grey was
+In that earlier series the grey with the app was once ΔE2000 2.3 and once 2.8 away from **Off**, then 1.0. So the same grey was
 measured 41 times in 15 minutes: three times with **Off** as the reference, then by turns with the app at its lowest level
 and with full laser, for 3 to 6 minutes each:
 
@@ -76,8 +84,8 @@ and with full laser, for 3 to 6 minutes each:
 | Dimming off, laser 300 | 13 | 0.6 | 1.5 |
 | This app, laser 25 | 25 | 0.6 | 1.0 |
 
-The projector itself drifts by that much, and with the app it was no more. Within each turn the light crept: up by about 1.2% with
-the app, down by 1.0% with full laser. Longer than 6 minutes at the lowest level is not covered. The 2.3 and 2.8 did not come
+The projector itself drifts by that much, and with the app it was no more. Within each turn the light crept: up by about
+1.2% with the app, down by 1.0% with full laser. Longer than 6 minutes at the lowest level is not covered. The 2.3 and 2.8 did not come
 back. Where they came from is open.
 
 **5. The calibrated picture**, the same patches three times
@@ -152,7 +160,9 @@ laser level that the page shows. Take all the patterns with **Off** first, then 
 each reading (Extra Delay). White needs about three seconds after a dark patch. With **On**, the laser is off on a completely
 black patch.
 
-**6. DBLE, last of all.** Choose **Stop the app** in the settings, set DBLE to High in the projector's picture menu, and repeat
-steps 4 and 5. Then set DBLE to off and open the app on the projector again. Your calibration is still there.
+**6. DBLE, last of all.** Choose **Stop the app** in the settings and set DBLE to High in the projector's picture menu. The page
+stays open and says that the app is not running. Repeat steps 4 and 5. Then set DBLE to off and measure the grey once more
+before you go on: if it is back, the difference came from DBLE. Switch the app to **On** on the page. Your calibration is still
+there.
 
 **Not covered:** jumps and flutter. They need a recording of the light over time, not single readings.
