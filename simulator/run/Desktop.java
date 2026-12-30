@@ -124,6 +124,8 @@ public final class Desktop {
     FakeProjectorHal.hdrType=1; int apart=0; for(int i=0;i<1500;i++){Thread.sleep(1); if(FakeProjectorHal.laser<300&&FakeProjectorHal.lutIdentity())apart++;} ok("HDR begins: laser and curves change together, apart for "+apart+" ms",apart<40&&FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()); FakeProjectorHal.hdrType=0; until(4000,()->FakeProjectorHal.laser<120);
     FakeProjectorHal.gateStuck=true; Scenes.name="black"; until(3000,()->t().laserBlanked); FakeProjectorHal.gateStuck=false; ok("a laser that does not go off on black goes off later",until(1000,()->!FakeProjectorHal.gate));
     Scenes.name="title"; until(1500,()->FakeProjectorHal.gate); ok("a small bright title after black has its full light at once: "+FakeProjectorHal.laser,FakeProjectorHal.laser>=270);
+    for(int i=95;i>0;i-=5)Scenes.cache.put("dim"+i,Scenes.draw("dim"+i)); Scenes.name="dim95"; until(4000,()->FakeProjectorHal.laser==300&&curvesFitTheLaser()); for(int i=90;i>0;i-=5){Scenes.name="dim"+i; Thread.sleep(80);} int start=FakeProjectorHal.laser,wrong=0,longest=0; Scenes.name="black";
+    for(long t0=System.nanoTime();FakeProjectorHal.gate&&System.nanoTime()-t0<4e9;){long a=System.nanoTime(); Thread.sleep(1); wrong=curvesFitTheLaser()?0:wrong+(int)((System.nanoTime()-a)/1000); longest=Math.max(longest,wrong);} ok("faded to black from "+start+": the light sinks with its own curves, apart for "+longest/1000+" ms",start>100&&!FakeProjectorHal.gate&&longest<200_000);
     finish(); }
   static void finish(){ System.out.println(pass+" ok, "+fail+" failed"); Runtime.getRuntime().halt(fail>0?1:0); }
   static boolean svcEnabled(){return prefs().getBoolean("enabled",false);}

@@ -1363,7 +1363,8 @@ public final class DynamicEngineService extends Service {
                     show(output, light.curve.rgb, light.laser);
                 } else if (level > 0) {
                     outLaser = level;
-                    show(output, light.curve.rgb, level); // Only black is on screen
+                    // With its own curves: until the laser is off, a picture may come back at any moment
+                    show(output, calibration == null ? idRgb : calibration.compensation(level).rgb, level);
                 } else {
                     if (gate != Gate.CLOSED) {
                         output.runExclusive(() ->
