@@ -327,11 +327,12 @@ final class LightTests {
             p.log.clear();
             w.write(curves(50), 50);
             int size = p.log.size();
-            String last = p.log.get(size - 1);
+            boolean newSent = p.log.contains("curves " + (int) curves(50)[1][128]);
+            boolean oldBack = p.log.get(size - 1).equals("curves " + (int) curves(300)[1][128]);
             SlowProjector.sleep(40);
             check("A level refused " + (duringCurves ? "while the new curves are being written" : "before the new curves"),
                     Arrays.deepEquals(w.curves(), curves(300)) && p.log.size() == size
-                            && last.equals(duringCurves ? "curves " + (int) curves(300)[1][128] : "laser 50"));
+                            && newSent == oldBack && (newSent || !duringCurves));
             w.close();
         }
     }

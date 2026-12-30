@@ -4,7 +4,7 @@ import android.os.*; import java.util.*; import java.util.concurrent.*;
 public final class FakeProjectorHal {
   public static volatile int slider=3, pictureMode=3, iris=40, gamma=4, hdrType=0; public static volatile boolean gate=true;
   public static volatile int laser=300; public static volatile char[][] lut={id(),id(),id()};
-  public static volatile boolean dead, tvDead, ignoreDble, gateStuck, noLaser, noLut, crash, slow; public static volatile int dbleWrites, laserWrites, toneWrites, highestLaser;
+  public static volatile boolean dead, tvDead, ignoreDble, gateStuck, noLaser, noLut, crash, slow; public static volatile int dbleWrites, laserWrites, lutRefused, toneWrites, highestLaser;
   /** Counts service restarts: a connection from an earlier life never comes back, as with a real binder. */
   public static volatile int life;
   static final Map<String,Integer> dble=new ConcurrentHashMap<>(), tone=new ConcurrentHashMap<>();
@@ -29,5 +29,5 @@ public final class FakeProjectorHal {
     case 174: d.readInt(); tone.put(key(),d.readInt()); toneWrites++; r.writeBoolean(true); return true; case 175: r.writeInt(tone()); return true; case 199: iris=d.readInt(); r.writeInt(0); return true; case 200: r.writeInt(iris); return true;
     case 76: r.writeInt(120);return true; case 77: r.writeInt(10);return true; case 75: r.writeInt(1); return true; } return false; }
   static boolean fac(int c,Parcel d,Parcel r){return false;}
-  static boolean lut(int c,Parcel d,Parcel r){ if(c!=13||noLut)return false; lut=new char[][]{d.chars.get(0),d.chars.get(1),d.chars.get(2)}; sleep(slow?8:3); return true; }
+  static boolean lut(int c,Parcel d,Parcel r){ if(noLut)lutRefused++; if(c!=13||noLut)return false; lut=new char[][]{d.chars.get(0),d.chars.get(1),d.chars.get(2)}; sleep(slow?8:3); return true; }
 }

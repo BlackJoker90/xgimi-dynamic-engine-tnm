@@ -1421,7 +1421,7 @@ public final class DynamicEngineService extends Service {
             snap.targetOpticalRatio = outRatio;
             snap.hwCurrentRgb = cachedHwRgb;
             int activeProf = ConfigStore.profileForSignal(prevHdr, hdrType);
-            snap.lutCompActive = !bypassNow && cfg.lutCompEnabled(activeProf) && !blackPicture.isOff();
+            snap.lutCompActive = !bypassNow && !blackPicture.isOff() && !Arrays.equals(outLut, idLutRef);
             snap.linearGain = outGain;
             snap.codeScale = (!bypassNow && !blackPicture.isActive()
                     && light != null) ? light.curve.codeScale : 1.0;
