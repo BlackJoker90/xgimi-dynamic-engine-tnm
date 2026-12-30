@@ -95,6 +95,11 @@
   <section id="v-settings" class="view" aria-labelledby="t-settings" hidden>
     <h1 id="t-settings">Settings</h1>
     <p class="lead">Every change takes effect at once.</p>
+    <section class="row version-row" aria-labelledby="t-version">
+      <div><h2 id="t-version">Version <span id="installed"></span></h2><p>Choose the file of a newer version on this device. Your settings and the calibration stay.</p></div>
+      <button id="update" class="button" type="button">Install an update</button>
+      <input id="update-file" type="file" hidden>
+    </section>
     <div id="controls" class="controls"></div>
     <div class="row reset">
       <div><h2>Back to recommended</h2><p id="recommended-state"></p><p id="recommended-error" class="error" role="alert"></p></div>
@@ -110,12 +115,6 @@
         <p id="new-pin-error" class="error" role="alert"></p>
       </form>
     </div>
-
-    <section class="row version-row" aria-labelledby="t-version">
-      <div><h2 id="t-version">Version <span id="installed"></span></h2><p>Choose the file of a newer version on this device. Your settings and the calibration stay.</p></div>
-      <button id="update" class="button" type="button">Install an update</button>
-      <input id="update-file" type="file" hidden>
-    </section>
 
     <section class="row history" aria-labelledby="t-history">
       <div><h2 id="t-history">When the app was gone</h2><p id="history-state"></p></div>

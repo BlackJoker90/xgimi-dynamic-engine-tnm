@@ -145,8 +145,8 @@ Ab `2.0.0` aktualisierst du die App über die Seite. Ist deine älter, installie
 
 1. Lade die Datei der neueren Version aus den [Releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases)
    auf dein Handy oder deinen Computer. `.apk` und `.apk1` gehen beide.
-2. Öffne auf der Seite die **Einstellungen**, geh zu **Version** und wähle **Update installieren**. Die Seite nennt die
-   Version in der Datei und die, die gerade läuft.
+2. Öffne auf der Seite die **Einstellungen** und wähle ganz oben **Update installieren**. Die Seite nennt die Version in
+   der Datei und die, die gerade läuft.
 3. Wähle **Installieren**. Was dann kommt, hängt vom Projektor ab, und die Seite sagt es dir:
 
 | Der Projektor | Was du tust |

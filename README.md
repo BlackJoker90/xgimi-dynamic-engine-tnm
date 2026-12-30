@@ -139,8 +139,8 @@ From `2.0.0` on, the app updates over the page. If yours is older, install the n
 
 1. Download the file of the newer version from the [releases](https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/releases)
    to your phone or computer. `.apk` and `.apk1` both work.
-2. On the page, open **Settings**, go to **Version** and choose **Install an update**. The page names the version in the
-   file and the one that is running.
+2. On the page, open **Settings** and choose **Install an update** at the top. The page names the version in the file and
+   the one that is running.
 3. Choose **Install**. What comes next depends on the projector, and the page tells you:
 
 | The projector | What you do |

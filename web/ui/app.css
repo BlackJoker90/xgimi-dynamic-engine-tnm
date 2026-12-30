@@ -131,7 +131,6 @@ label { display: block; font-size: 15px; font-weight: 550; }
 
 /* Settings */
 #v-settings > .lead { margin-top: 8px; }
-.controls { margin-top: 20px; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) 128px; gap: 14px 20px; align-items: start; padding: 26px 0; border-top: 1px solid var(--line); }
 .row h2 + p { margin-top: 5px; color: var(--ink-2); font-size: 15px; max-width: 56ch; }
 .row .picture { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 2px; background: #000; }
@@ -140,6 +139,7 @@ label { display: block; font-size: 15px; font-weight: 550; }
 .row .input .quiet { justify-self: end; }
 .row .error { grid-column: 1 / -1; }
 .reset, .pin-row, .version-row, .row.history { grid-template-columns: minmax(0, 1fr); }
+.version-row { margin-top: 20px; }
 .log { padding: 0; list-style: none; font-size: 13px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
 .log li { padding: 6px 0; }
 .pin-form .button { max-width: none; }

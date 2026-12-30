@@ -135,7 +135,9 @@ run('update', async h => {
   const installed = (await fetch(h.B + '/api/auth').then(r => r.json())).version, next = '9.9.8', runs = heading(`Version ${next} is running`), failed = heading('The update did not work');
   await h.rig('scene=cellar&dble=1'); await h.post('/api/config', { laserCalibration: h.CAL }); await h.post('/api/dynamics', { on: true });
   const g = await h.page('/#settings'), m = await h.phone('/#settings'); await wait(600);
-  h.ok('the settings name the version', await g.js(t('installed')) === installed && await g.js(t('version')) === installed, await g.js(t('installed'))); await g.js(`$('update').scrollIntoView({ block: 'center' })`); await h.picture(g, '1-version', false); await m.js(`$('update').scrollIntoView({ block: 'center' })`); await h.picture(m, '1-version-390', false);
+  h.ok('the settings name the version', await g.js(t('installed')) === installed && await g.js(t('version')) === installed, await g.js(t('installed')));
+  const reachable = `(b => { const r = b.getBoundingClientRect(); return scrollY === 0 && r.top >= 0 && r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })($('update'))`;
+  h.ok('the update button is on the first screen', await g.js(reachable) && await m.js(reachable)); await h.picture(g, '1-version', false); await h.picture(m, '1-version-390', false);
   await g.js(chooseFile('holiday picture')); h.ok('another file is refused with the reason', await h.until(g, failed) >= 0 && (await g.js(t('d-text'))) === `This is not an app file, or it is damaged.Version ${installed} keeps running.`, await g.js(t('d-text'))); await h.picture(g, '2-refused', false);
   await g.js(chooseFile('version ' + next)); h.ok('asks before it installs', await h.until(g, heading(`Install version ${next}?`)) >= 0 && (await h.tele()).running && (await g.js(t('d-text'))).includes(installed), await g.js(t('d-text'))); await h.picture(g, '3-question', false);
   await m.js(chooseFile('version ' + next)); await h.until(m, heading(`Install version ${next}?`)); await h.picture(m, '3-question-390', false); await m.js(`dialog.close()`);
