@@ -127,7 +127,7 @@ final class LightTests {
         boolean still = true;
         long t = 3400L;
         for (int i = 0; i < 200; i++, t += TICK) {
-            double peak = 78 + 2 * Math.sin(i / 3.0); // a little life in the picture
+            double peak = 76.5 + 3.5 * Math.sin(i / 3.0); // a little life in the picture
             still &= c.next(cal, picture(peak), t, FLOOR, CEILING).laser == up;
         }
         check("Small changes within a scene do not move the light at all", still);
@@ -135,9 +135,9 @@ final class LightTests {
         boolean early = false;
         double fastest = 0.0, before = cal.ratio(up);
         long from = t;
-        for (; t < from + 6000L; t += TICK) {
+        for (; t < from + 8000L; t += TICK) {
             int laser = c.next(cal, picture(55), t, FLOOR, CEILING).laser;
-            if (t < from + 1400L && laser != up) early = true;
+            if (t < from + 2900L && laser != up) early = true;
             fastest = Math.max(fastest, Math.log(before / cal.ratio(laser)) * 1000.0 / TICK);
             before = cal.ratio(laser);
         }

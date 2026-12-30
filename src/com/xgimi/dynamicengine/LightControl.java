@@ -8,8 +8,8 @@ package com.xgimi.dynamicengine;
 final class LightControl {
     private static final double NEW_SCENE = 0.25;   // how different the picture is, 0 to 1 ...
     private static final double UNUSUAL = 4.0;      // ... and how many times more than in the pictures before
-    private static final long HOLD_MS = 1500L;      // the scene must need less light for this long
-    private static final double LESS = 0.12;        // and at least this much less, in log light
+    private static final long HOLD_MS = 3000L;      // the scene must need less light for this long
+    private static final double LESS = 0.25;        // and at least this much less, in log light: a smaller gain in black is not worth a movement
     private static final double SINK_PER_S = 0.12;  // then the light sinks this fast, in log light
 
     /** A laser level and the curves that belong to it. */
@@ -28,8 +28,8 @@ final class LightControl {
     private static final DynamicLutSolver.Result STRAIGHT =
             new DynamicLutSolver.Result(DynamicLutSolver.sharedIdentityLut(), 1.0, 1.0, 1.0, 1.0, true);
 
-    private final double[] needs = new double[64]; // of this scene, a ring
-    private final long[] times = new long[64];
+    private final double[] needs = new double[256]; // of this scene, a ring that holds HOLD_MS even if pictures come every 12 ms
+    private final long[] times = new long[256];
     private int count;
     private long sceneMs;
     private double light;
