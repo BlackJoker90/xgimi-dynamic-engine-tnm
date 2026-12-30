@@ -181,6 +181,7 @@ final class LaserCalibration {
         if (Math.abs(area) < 1e-3) {
             throw new IllegalArgumentException("rot, gruen und blau liegen auf einer Linie");
         }
+        if (area < 0) throw new IllegalArgumentException("Zwei der Farben rot, gruen und blau sind vertauscht");
 
         int[] levels = new int[measured.size()];
         double[][] light = new double[measured.size()][3];
@@ -202,6 +203,13 @@ final class LaserCalibration {
         double[] reference = light[light.length - 1].clone();
         for (double[] l : light) {
             for (int c = 0; c < 3; c++) l[c] /= reference[c];
+        }
+        // A laser gives more light than its level's share, never a small part of it: catches a slipped decimal
+        for (i = 0; i < levels.length; i++) {
+            double share = (double) levels[i] / levels[levels.length - 1];
+            for (double l : light[i]) {
+                require(l > 0.5 * share, measured.get(levels[i]).line, "viel zu wenig Licht für diese Laserstufe");
+            }
         }
         return new LaserCalibration(gamma, levels, light);
     }

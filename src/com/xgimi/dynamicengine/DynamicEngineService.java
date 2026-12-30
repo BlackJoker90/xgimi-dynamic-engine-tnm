@@ -64,6 +64,7 @@ public final class DynamicEngineService extends Service {
 
     public static final class TelemetrySnapshot {
         public MeasureHold measure;
+        public boolean measureWritten;       // The hardware accepted the held laser level and LUT
         public String calibrationState = "Motor ist aus";
         public boolean serviceRunning;
         public boolean halDisplayReady;
@@ -484,6 +485,8 @@ public final class DynamicEngineService extends Service {
         @Override
         public String setMeasureHold(MeasureHold hold) {
             if (hold != null && !workerRunning) return "Der Motor ist aus. Erst die Engine einschalten.";
+            String state = TELEMETRY.get().calibrationState;
+            if (hold != null && hold.compensated && !"aktiv".equals(state)) return "Kalibrierung " + state;
             if (hold != null && bypassActive) setBypassDirect(false);
             measureHold = hold;
             return null;
@@ -771,6 +774,7 @@ public final class DynamicEngineService extends Service {
     private synchronized void startLoop() {
         if (workerRunning) return;
         workerRunning = true;
+        measureHold = null; // A request that raced with the last stop must not pin this run
         workerThread = new Thread(this::runControlLoop, "DynEngineLoop");
         workerThread.start();
     }
@@ -1192,9 +1196,12 @@ public final class DynamicEngineService extends Service {
             boolean captured = false;
             final MeasureHold hold = measureHold; // Read once: it may change at any time
             boolean bypassNow = hold == null && bypassActive;
+            // With a calibration only true black may switch the laser off, never dark grey
+            final int fftbSensitivity = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser) != null
+                    ? ConfigStore.FFTB_STRICT : cfg.fftbSensitivity;
             boolean fftbAllowed = cfg.fftbEnabled && !bypassNow && hold == null && (overlay == null || !overlay.isPanelVisible());
             if (vssCapture != null && vssCapture.isOpen()) {
-                int sens = cfg.fftbSensitivity;
+                int sens = fftbSensitivity;
                 int hudSkipPx = (overlay != null) ? overlay.getHudExcludePx() : 0;
                 int activeProfileForCapture = ConfigStore.profileForSignal(prevHdr, hdrType);
                 int effPeakNits = Math.max(ConfigStore.PEAK_NITS_MIN, Math.round(cfg.measuredPeakNits(activeProfileForCapture) * (baselineCeilingLaser / 1000.0f)));
@@ -1327,14 +1334,14 @@ public final class DynamicEngineService extends Service {
                 prevBypass = false;
             }
 
+            boolean heldCompensated = false;
             if (hold != null) {
                 outLaser = Math.max(HW_MIN_LASER, Math.min(baselineCeilingLaser, hold.laser));
                 LaserCalibration cal = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
+                heldCompensated = hold.compensated && cal != null;
                 // Below the lowest measurement there is nothing to compensate from
-                if (hold.compensated && cal != null) outLaser = Math.max(outLaser, cal.floorLaser());
-                DynamicLutSolver.Result held = hold.compensated
-                        ? JointLaserGammaEngine.lutForLevel(outLaser, baselineCeilingLaser, prevHdr, hdrType, cfg)
-                        : null;
+                if (heldCompensated) outLaser = Math.max(outLaser, cal.floorLaser());
+                DynamicLutSolver.Result held = heldCompensated ? cal.compensation(outLaser) : null;
                 outLut = (held != null) ? held.lut : idLutRef;
                 char[][] holdRgb = (held != null) ? held.rgb : idRgb;
                 outGain = (held != null) ? held.linearGain : 1.0;
@@ -1352,7 +1359,7 @@ public final class DynamicEngineService extends Service {
                 FftbEngine.Step fStep = fftbEngine.evaluateWithFade(
                         metrics,
                         nowMs,
-                        cfg.fftbSensitivity,
+                        fftbSensitivity,
                         FFTB_ENTRY_FRAMES,
                         cfg.fftbFadeMode,
                         curLaserForFade,
@@ -1421,7 +1428,9 @@ public final class DynamicEngineService extends Service {
             snap.serviceRunning = true;
             String inactive = LaserCalibration.inactiveReason(cfg, prevHdr, hdrType, baselineCeilingLaser);
             snap.calibrationState = (inactive == null) ? "aktiv" : "inaktiv: " + inactive;
-            snap.measure = (hold != null) ? new MeasureHold(outLaser, hold.compensated) : null;
+            snap.measure = (hold != null) ? new MeasureHold(outLaser, heldCompensated) : null;
+            snap.measureWritten = hold != null && lastAppliedLaser == outLaser
+                    && hasAppliedLut && Arrays.equals(lastAppliedLut[1], outLut);
             snap.halDisplayReady = bridge.isDisplayReady();
             snap.halTvReady = bridge.isTvReady();
             snap.halLutReady = bridge.isLutReady();
@@ -1641,15 +1650,20 @@ public final class DynamicEngineService extends Service {
             }
             if (bridge.isDisplayReady()) {
                 ensureLaserGateOpen();
-                // Only undo our own dimming; a service that never ran must not push its default level
-                if (lastEngineLaser > 0 && bridge.setLaserLevel(baselineCeilingLaser)) {
-                    lastEngineLaser = baselineCeilingLaser;
+                // Only undo our own dimming, from this run or from one that was killed; a service that
+                // never ran must not push its default level
+                int ceiling = lastEngineLaser > 0 ? baselineCeilingLaser
+                        : configStore.isHardwareSessionDirty() ? SignalState.ceiling(bridge.refreshDisplayBounds(),
+                                bridge.getMaxLaser(), configStore.getSavedCeilingLaser(bridge.getMaxLaser()), true)
+                        : -1;
+                if (ceiling < 0 || bridge.setLaserLevel(ceiling)) {
+                    if (ceiling > 0) lastEngineLaser = ceiling;
+                    configStore.markHardwareSessionClean();
                 }
             }
             if (bridge.isLutReady() || bridge.isTvReady()) {
                 bridge.restoreIdentityLutAndGamma(baselineGammaLevel, baselineGammaWasHdr);
             }
-            configStore.markHardwareSessionClean();
         } catch (Throwable t) {
             Log.w(TAG, "restoreHardwareBaseline err: " + t.getMessage());
         }

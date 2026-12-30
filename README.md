@@ -10,8 +10,11 @@ moves the picture away from the calibrated state.
 - **Laser ceiling** comes from the brightness slider. The firmware reads back about 1.15x the applied level,
   which upstream takes for a user change.
 - **Calibration** of the laser: measured white per laser level. With it, SDR dims only as far as 99.5 % of the
-  pixels keep their exact light, and each level gets its own R, G and B curve. It applies when its highest level
-  equals the current laser ceiling. Without it, dimming behaves as upstream.
+  pixels keep their exact light once the laser has settled, and each level gets its own R, G and B curve. A bright
+  object that grows in without a cut takes up to 4 s to get its full light. The bottom 14 % of the picture does not
+  count, so that subtitles do not move the laser; set the subtitle mask to 0 % to include it. The full-frame
+  blackout then reacts to true black only. The calibration applies when its highest level equals the current laser
+  ceiling. Without it, dimming behaves as upstream.
 - **`/messen`** on the web remote: hold the laser at a level (raw or corrected) and paste the measurements.
 - Removed: the in-app updater, the low-laser RGB trim, the Windows scripts, and the write of the Dolby Vision
   Tmax setting at engine start.

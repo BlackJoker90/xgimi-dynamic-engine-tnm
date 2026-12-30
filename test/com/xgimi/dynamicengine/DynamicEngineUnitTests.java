@@ -61,6 +61,7 @@ public final class DynamicEngineUnitTests {
         testCalibrationCompensation();
         testCalibrationStorage();
         testReferenceDimming();
+        testStillPictureGetsItsLight();
         testSeparateSpeeds();
         testAdvanceBetweenFrames();
         testOutputPump();
@@ -1014,14 +1015,6 @@ public final class DynamicEngineUnitTests {
 
     private static void testMeasureMode() {
         ConfigStore.Settings cfg = new ConfigStore.Settings();
-        JointLaserGammaEngine engine = new JointLaserGammaEngine();
-        JointLaserGammaEngine.StepResult steady = engine.step(
-                makeMetrics(1.0, 10.0, 15.0, 20.0, 0.8, false), 1000L, false, 1000, cfg);
-        check("Corrected hold at a level uses the LUT playback uses there",
-                steady.targetLaser < 1000 && java.util.Arrays.equals(steady.lutResult.lut,
-                        JointLaserGammaEngine.lutForLevel(steady.targetLaser, 1000, false,
-                                XgimiHardwareBridge.HDR_TYPE_SDR, cfg).lut));
-
         AtomicReference<ConfigStore.Settings> storeRef = new AtomicReference<>(cfg);
         AtomicReference<DynamicEngineService.MeasureHold> held = new AtomicReference<>();
         AtomicBoolean engineOn = new AtomicBoolean(true);
@@ -1049,7 +1042,7 @@ public final class DynamicEngineUnitTests {
             HttpResp on = httpCall(url, "POST", "/api/measure", "{\"laser\":200,\"compensated\":true}", null);
             String status = httpCall(url, "GET", "/api/status", null, null).body;
             String tel = httpCall(url, "GET", "/api/telemetry", null, null).body;
-            String want = "\"measure\":{\"laser\":200,\"compensated\":true}";
+            String want = "\"measure\":{\"laser\":200,\"compensated\":true,\"written\":false}";
             check("POST /api/measure holds the level and status and telemetry show it",
                     on.code == 200 && status.contains(want) && tel.contains(want));
             HttpResp off = httpCall(url, "POST", "/api/measure", "{\"off\":true}", null);
@@ -1136,6 +1129,11 @@ public final class DynamicEngineUnitTests {
                 parseError(good.replace("gamma 2,4", "gamma 3,2")).startsWith("Zeile 1:"));
         check("Collinear primaries are rejected",
                 parseError(good.replace("blau 0.14 0.05", "blau 0.425 0.54")).contains("Linie"));
+        check("Swapped primaries are rejected",
+                parseError(good.replace("rot 0,68 0,31", "rot 0.17 0.77").replace("grün\t0.17\t0.77", "grün 0.68 0.31"))
+                        .contains("vertauscht"));
+        check("Far too little light for a level is rejected with its line",
+                parseError(head + "100 0.3127 0.3290 0.02\n300 0.3127 0.3290 20\n").startsWith("Zeile 7:"));
         check("Light that does not rise with the laser level is rejected with its line",
                 parseError(head + "100 0.3127 0.3290 30\n300 0.3127 0.3290 20\n").startsWith("Zeile 8:"));
         check("A white outside the primaries is rejected",
@@ -1186,9 +1184,6 @@ public final class DynamicEngineUnitTests {
                 LaserCalibration.active(cfg, true, XgimiHardwareBridge.HDR_TYPE_HDR10, 300) == null
                         && LaserCalibration.active(cfg, false, sdr, 500) == null
                         && LaserCalibration.inactiveReason(cfg, false, sdr, 500).contains("500"));
-        check("Corrected hold uses the calibration",
-                Arrays.equals(JointLaserGammaEngine.lutForLevel(100, 300, false, sdr, cfg).rgb[2],
-                        cal.compensation(100).rgb[2]));
     }
 
     private static void testCalibrationStorage() {
@@ -1248,6 +1243,21 @@ public final class DynamicEngineUnitTests {
         m.p995PeakRgbPct = peakPct;
         m.maxRgb = (int) Math.round(peakPct * 2.55);
         return m;
+    }
+
+    /** A picture that brightens without a cut and then stands still must reach its full light. */
+    private static void testStillPictureGetsItsLight() {
+        ConfigStore.Settings cfg = new ConfigStore.Settings();
+        cfg.laserCalibration = calibrationText(2.4, CAL_LEVELS, CAL_LIGHT);
+        JointLaserGammaEngine engine = new JointLaserGammaEngine();
+        long now = 1000L;
+        int laser = 0;
+        for (double peak : new double[] {55, 100}) {
+            for (int i = 0; i < 1000; i++, now += 40L) {
+                laser = engine.step(peakFrame(peak, peak / 2), now, false, 300, cfg).targetLaser;
+            }
+        }
+        check("A still white picture is not frozen below the ceiling, got " + laser, laser == 300);
     }
 
     private static void testReferenceDimming() {

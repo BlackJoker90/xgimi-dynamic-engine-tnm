@@ -505,7 +505,10 @@ public final class JointLaserGammaEngine {
         if (nonBlackFrame && !m.shotCutDetected && m.sceneDiffPct <= STATIC_DIFF_THRESH) {
             if (staticHoldStartMs < 0L) staticHoldStartMs = nowMs;
             // Never freeze part-way through a ramp: a still image right after a cut must finish dimming first.
-            if (!staticHoldLatched && (nowMs - staticHoldStartMs) >= STATIC_HOLD_DELAY_MS
+            // With a calibration it must not freeze below the light the picture needs either.
+            boolean tooDark = cal != null && lRaw > smoothedL * 1.002;
+            if (tooDark) staticHoldLatched = false;
+            if (!staticHoldLatched && !tooDark && (nowMs - staticHoldStartMs) >= STATIC_HOLD_DELAY_MS
                     && Math.abs(lRaw - smoothedL) <= STATIC_SETTLED_REL * Math.max(0.01, smoothedL)) {
                 staticHoldLatched = true;
             }
@@ -849,16 +852,6 @@ public final class JointLaserGammaEngine {
         }
         double peak = Math.max(15.0, (double) measuredPeakNits);
         return Math.min(1.0, VssLumaCapture.pqCodeToNits(norm) / peak);
-    }
-
-    /** The LUT the engine holds at a steady laser level below the given ceiling. */
-    static DynamicLutSolver.Result lutForLevel(
-            int laser, int ceilingLaser, boolean isHdr, int hdrType, ConfigStore.Settings cfg) {
-        LaserCalibration cal = LaserCalibration.active(cfg, isHdr, hdrType, ceilingLaser);
-        if (cal != null) return cal.compensation(laser);
-        boolean dynIris = cfg.opticalScatterGuardEnabled && cfg.irisMode == ConfigStore.IRIS_DYNAMIC;
-        return solveLut(DynamicLutSolver.laserToOptical(laser, ceilingLaser, cfg.laserCurveMode),
-                0.0, dynIris, isHdr, hdrType, cfg, 0.0, 0);
     }
 
     private static StepResult buildResult(

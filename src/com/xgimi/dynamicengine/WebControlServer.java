@@ -49,7 +49,7 @@ public final class WebControlServer {
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
     }
 
-    static final String VERSION = "1.11.0-tnm.1";
+    static final String VERSION = "1.11.0-tnm.2";
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -825,7 +825,8 @@ public final class WebControlServer {
         DynamicEngineService.MeasureHold hold = t.measure;
         sb.append(",\"calibrationState\":\"").append(jsonEscape(t.calibrationState)).append('"');
         sb.append(",\"measure\":").append(hold == null ? "null"
-                : "{\"laser\":" + hold.laser + ",\"compensated\":" + hold.compensated + "}");
+                : "{\"laser\":" + hold.laser + ",\"compensated\":" + hold.compensated
+                + ",\"written\":" + t.measureWritten + "}");
         sb.append(",\"halDisplayReady\":").append(t.halDisplayReady);
         sb.append(",\"halTvReady\":").append(t.halTvReady);
         sb.append(",\"halLutReady\":").append(t.halLutReady);
@@ -2163,7 +2164,7 @@ public final class WebControlServer {
             "  if(followTv&&cfgState&&editProf!==liveProfileFromTel(t)){renderCfg(cfgState);return;}\n" +
             "  const lp=t.ceil>0?Math.round(100*t.laser/t.ceil):0;\n" +
             "  const sig=t.hdrLabel||(t.hdr?'HDR10':'SDR');\n" +
-            "  const modeStr=t.bypass?'Stock Mode':(t.running?'App Active':'Engine Off');\n" +
+            "  const modeStr=t.measure?'Measure mode, laser held (/messen)':t.bypass?'Stock Mode':(t.running?'App Active':'Engine Off');\n" +
             "  const vs=$('vSigState');if(vs){vs.textContent=sig+' • '+modeStr;vs.style.color=t.bypass?'var(--amber)':(t.running?'var(--cyan)':'var(--muted)');}\n" +
             "  const vl=$('vLaser');if(vl){vl.textContent=t.bypass?('Native DBLE (Base '+(t.ceil||1000)+')'):(t.blanked?'Blackout (0%)':(t.ceil>0?(lp+'% ('+t.laser+'/'+t.ceil+')'):'--'));vl.style.color=t.bypass?'var(--amber)':'var(--acc)';}\n" +
             "  const sbs=$('sbSig');if(sbs)sbs.textContent=sig+(t.bypass?' • STOCK':'');\n" +

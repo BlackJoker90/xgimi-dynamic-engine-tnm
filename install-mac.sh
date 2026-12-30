@@ -42,7 +42,8 @@ engine_off() {
   trap "rm -f '$jar'" EXIT
   if [[ $(curl -s -m 5 -o /dev/null -w '%{http_code}' "$url/api/status" || true) == 401 ]]; then
     read -rs "pin?Web remote PIN: "; print
-    curl -s -m 5 -c "$jar" -H 'Content-Type: application/json' -d "{\"pin\":\"$pin\"}" "$url/api/login" >/dev/null
+    curl -sf -m 5 -c "$jar" -H 'Content-Type: application/json' -d "{\"pin\":\"$pin\"}" "$url/api/login" >/dev/null \
+      || die "The web remote refused the PIN. Nothing was uninstalled."
   fi
   curl -sf -m 10 -b "$jar" -H 'Content-Type: application/json' -d '{"enabled":false}' "$url/api/config" >/dev/null \
     || return 1
@@ -61,6 +62,8 @@ if [[ ${2:-} == --uninstall ]]; then
 In the app on the projector, turn on the Web Remote (port 8787), or turn off both the engine and the Web Remote,
 then run this again."
     print "Engine off, laser and LUT restored."
+  else
+    print "The service is not running. If the picture stays dim, move the brightness slider or restart the projector."
   fi
   set_accessibility
   adb -s "$DEV" uninstall $PKG
