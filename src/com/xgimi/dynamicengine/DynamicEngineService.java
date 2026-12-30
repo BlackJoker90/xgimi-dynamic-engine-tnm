@@ -504,6 +504,29 @@ public final class DynamicEngineService extends Service {
             return TELEMETRY.get();
         }
 
+        private Experiment experiment;
+
+        @Override
+        public String experiment(String body) {
+            if (experiment == null) experiment = new Experiment(new Experiment.Rig() {
+                @Override public boolean exclusive(Runnable r) {
+                    OutputPump p = pump;
+                    if (p == null || !workerRunning) return false;
+                    p.runExclusive(r);
+                    return true;
+                }
+                @Override public XgimiHardwareBridge bridge() { return bridge; }
+                @Override public LightWriter writer() { return writer; }
+                @Override public VssLumaCapture capture() { return vssCapture; }
+                @Override public int ceiling() { return baselineCeilingLaser; }
+                @Override public LaserCalibration calibration() {
+                    return LaserCalibration.active(activeSettings, false, XgimiHardwareBridge.HDR_TYPE_SDR, baselineCeilingLaser);
+                }
+                @Override public android.content.SharedPreferences store() { return getSharedPreferences("experiment", MODE_PRIVATE); }
+            });
+            return experiment.handle(body);
+        }
+
         @Override
         public String setMeasureHold(MeasureHold hold) {
             if (hold != null && !workerRunning) return "The app is idle. Switch it on first.";
@@ -583,6 +606,7 @@ public final class DynamicEngineService extends Service {
         super.onCreate();
         sInstance = this;
         configStore = new ConfigStore(this);
+        LightWriter.after = getSharedPreferences("experiment", MODE_PRIVATE).getInt("after", 17);
         originals = new ProjectorOriginals(configStore.originalsStore());
         activeSettings = configStore.load();
         ensureNotificationChannel();

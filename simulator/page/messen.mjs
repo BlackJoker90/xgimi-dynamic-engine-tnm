@@ -1,0 +1,20 @@
+import { run, wait, finish } from './run.mjs';
+const t = id => `document.getElementById('${id}').textContent`;
+await run('messen', async h => {
+  const g = await h.page('/messen', { language: 'de' }); await wait(500);
+  h.ok('without a measurement the eye step is closed', await g.js(`$('flicker').disabled && !$('need').hidden`));
+  await g.js(`$('run').click()`); await wait(800); h.ok('engine off is said', (await g.js(t('run-state'))).startsWith('Die Dynamik ist aus'), await g.js(t('run-state')));
+  await g.picture(h.folder + 'messen-off.png');
+  await h.post('/api/config', { laserCalibration: h.CAL }); await h.post('/api/dynamics', { on: true }); await wait(1500);
+  await g.js(`$('run').click()`); h.ok('measures', await h.until(g, `${t('run-state')}.startsWith('Fertig')`, 25000) >= 0, await g.js(t('run-state')));
+  const r = await g.js(`fetch('/api/experiment').then(r => r.json())`); console.log(r.alone.split('\n').slice(0, 3).join('\n')); console.log(r.both.split('\n').slice(0, 4).join('\n')); console.log(r.capture, r.error);
+  h.ok('a current for every level of the calibration', r.currents.trim().split('\n').map(l => l.split(' ')[0]).join() === '300,200,100,50,25,10,3,300', r.currents);
+  await g.js(`$('flicker').click()`); await wait(1000); h.ok('alternates', (await g.js(`fetch('/api/experiment').then(r => r.json()).then(r => r.state)`)) === 'flicker');
+  await g.js(`$('more').click()`); await wait(300); h.ok('one more', await g.js(t('value')) === '18', await g.js(t('value')));
+  await g.js(`$('keep').click()`); await wait(300); h.ok('kept', await g.js(t('eye-state')) === 'Behalten: 18 ms', await g.js(t('eye-state')));
+  await g.picture(h.folder + 'messen-on.png');
+  await g.js(`$('flicker').click()`); await wait(900); h.ok('stops', (await g.js(`fetch('/api/experiment').then(r => r.json()).then(r => r.state)`)) === 'idle');
+  const p = await h.page('/messen', { width: 390, height: 844, mobile: true, scale: 2 }); await wait(400); h.ok('fits a phone', await p.js(`document.documentElement.scrollWidth <= 390`)); await p.picture(h.folder + 'messen-phone.png');
+  const k = await h.page('/calibrate', { language: 'de' }); await wait(500); await k.picture(h.folder + 'calibrate.png');
+});
+await finish();

@@ -256,6 +256,38 @@ public final class VssLumaCapture implements AutoCloseable {
         }
     }
 
+    /** Measuring build only: what a smaller output window costs and returns. */
+    synchronized String windowTimes() {
+        StringBuilder s = new StringBuilder();
+        byte[] buf = new byte[FRAME_BYTES];
+        int[][] sizes = { {1920, 1080}, {960, 540}, {480, 270}, {240, 135}, {1920, 1080} };
+        try {
+            for (int[] z : sizes) {
+                Object ret = vssInstance.getClass().getMethod("setMonOutOutputWindow", int.class, int.class).invoke(vssInstance, z[0], z[1]);
+                s.append(z[0]).append('x').append(z[1]).append(" ret ").append(ret).append(':');
+                int filled = 0;
+                long sum = 0;
+                for (int i = 0; i < 14; i++) {
+                    java.util.Arrays.fill(buf, (byte) 0x5a);
+                    long a = System.nanoTime();
+                    Object t = mSetTrigger.invoke(vssInstance);
+                    long b = System.nanoTime();
+                    Object g = mGetFrameBuffer.invoke(vssInstance, (Object) buf);
+                    long c = System.nanoTime();
+                    s.append(String.format(java.util.Locale.US, " %.0f+%.0f", (b - a) / 1e6, (c - b) / 1e6));
+                    if (((Number) t).intValue() != 0 || ((Number) g).intValue() != 0) s.append('!').append(t).append('/').append(g);
+                    filled = buf.length;
+                    while (filled > 0 && buf[filled - 1] == 0x5a) filled--;
+                }
+                for (int i = 0; i < Math.min(filled, z[0] * z[1] * 4); i += 4) sum += buf[i] & 0xFF;
+                s.append(" bytes ").append(filled).append(" mean ").append(filled == 0 ? 0 : sum * 4 / Math.min(filled, z[0] * z[1] * 4)).append('\n');
+            }
+        } catch (Throwable e) {
+            s.append(" failed ").append(describeThrowable(e));
+        }
+        return s.toString();
+    }
+
     /** exactBlack: also find a single lit pixel in a picture that looks black. */
     public synchronized boolean capture(
             FrameMetrics out,

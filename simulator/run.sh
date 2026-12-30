@@ -41,6 +41,7 @@ case $what in
     rc=0; SIM_PORT=$SIM_PORT node simulator/page/states.mjs "$@" | tee build/page/states.txt || rc=1; wait $k || rc=1; cat build/page/keyboard.txt
     for n; do grep -qh "^[okFAIL]* *$n: " build/page/{states,keyboard}.txt || { echo "FAIL no check is called $n"; rc=1; }; done; exit $rc;;
   try) mkdir -p build/page; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=$SIM_PORT node simulator/page/try.mjs;;
+  messen) mkdir -p build/page; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=$SIM_PORT node simulator/page/messen.mjs;;
   pictures) mkdir -p build/page docs/images; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=$SIM_PORT node simulator/page/pictures.mjs;;
   serve) exec "$J/java" -Dport=${1:-18787} -cp $CP $P.Desktop serve;;
   *) sed -n 2,9p "$0"; exit 2;;

@@ -17,7 +17,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class LightWriter {
     /** From the start of the laser call to the start of the curve call: the middle of the call until it is measured. */
-    static final long CURVES_AFTER_MS = 17L;
+    static volatile long after = 17L;
+    volatile long sentNs, laserDoneNs, curvesNs, curvesDoneNs;
 
     interface Projector {
         /** Runs onSend right before the call goes out. False if the projector did not take the level. */
@@ -100,9 +101,10 @@ final class LightWriter {
         } else {
             AtomicReference<Future<?>> sent = new AtomicReference<>();
             AtomicBoolean decided = new AtomicBoolean(); // by whichever is first: the curves going out, or the refusal
-            laserRefused = !projector.laser(level, () -> sent.set(second.schedule(() -> {
+            laserRefused = !projector.laser(level, () -> { sentNs = System.nanoTime(); sent.set(second.schedule(() -> {
                 if (decided.compareAndSet(false, true)) writeCurves(rgb);
-            }, CURVES_AFTER_MS, TimeUnit.MILLISECONDS)));
+            }, after, TimeUnit.MILLISECONDS)); });
+            laserDoneNs = System.nanoTime();
             if (sent.get() != null && !(laserRefused && decided.compareAndSet(false, true))) {
                 finish(sent.get());
                 sentCurves = true;
@@ -136,7 +138,9 @@ final class LightWriter {
 
     private boolean writeCurves(char[][] rgb) {
         if (Arrays.deepEquals(curves, rgb)) return true;
+        curvesNs = System.nanoTime();
         curvesRefused = !projector.curves(rgb);
+        curvesDoneNs = System.nanoTime();
         if (!curvesRefused) curves = rgb;
         return !curvesRefused;
     }

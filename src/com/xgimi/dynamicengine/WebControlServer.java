@@ -57,6 +57,7 @@ public final class WebControlServer {
         default void installUpdate() throws IOException { throw new IllegalArgumentException("Not available"); }
         /** Enters or (null) leaves measure mode; returns why it cannot, or null. */
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
+        default String experiment(String body) throws Exception { return "{}"; }
     }
 
     static final String VERSION = "2.0.0";
@@ -324,6 +325,18 @@ public final class WebControlServer {
             }
             sendJson(out, 200, buildStatusJson(backend.getSettings(), backend.getTelemetry(),
                     backend.isBypassActive()), null);
+            return;
+        }
+        if ("/api/experiment".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            try {
+                sendJson(out, 200, backend.experiment("POST".equals(method) ? body : ""), null);
+            } catch (Exception e) {
+                sendJson(out, 500, "{\"error\":\"" + jsonEscape("" + e) + "\"}", null);
+            }
             return;
         }
         if ("GET".equals(method) && "/api/telemetry".equals(path)) {

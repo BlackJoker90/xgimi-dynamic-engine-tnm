@@ -10,6 +10,7 @@ final class WebAssets {
     private static final String[][] FILES = {
         { "/", "/ui/index.html", "text/html; charset=utf-8" },
         { "/calibrate", "/ui/index.html", "text/html; charset=utf-8" },
+        { "/messen", "/ui/messen.html", "text/html; charset=utf-8" },
         { "/ui/app.css", "/ui/app.css", "text/css; charset=utf-8" },
         { "/ui/language.js", "/ui/language.js", "text/javascript; charset=utf-8" },
         { "/ui/app.js", "/ui/app.js", "text/javascript; charset=utf-8" },

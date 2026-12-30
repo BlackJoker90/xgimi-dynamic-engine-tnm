@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, viewport-fit=cover"><title>Laser und Kurve abgleichen</title>
+<link rel="stylesheet" href="/ui/app.css"><link rel="icon" href="/icon.svg">
+<style>
+  main { max-width: 640px; display: grid; gap: 40px; }
+  section { display: grid; gap: 16px; justify-items: start; }
+  .state { display: flex; align-items: center; gap: 10px; min-height: 24px; }
+  .value { font-size: 72px; line-height: 1; letter-spacing: -.02em; }
+  .value small { font-size: 18px; letter-spacing: 0; color: var(--ink-2); }
+  input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--ink); }
+  .buttons { width: 100%; }
+</style>
+<header class="topbar"><div class="name"><strong>Dynamic Engine</strong><span>Messversion</span></div></header>
+<main>
+  <div><h1>Laser und Kurve abgleichen.</h1><p class="lead">Beide sollen im selben Moment umschalten. Wann der Laser genau umspringt, zeigt nur dein Projektor.</p></div>
+  <section>
+    <h2>1. Automatisch messen</h2>
+    <p>Schalte die Dynamik ein und lass ein Bild laufen. Das Bild blitzt etwa 20 Sekunden lang.</p>
+    <button class="button primary" id="run" type="button">Messung starten</button>
+    <p class="state" id="run-state" role="status"></p>
+  </section>
+  <section>
+    <h2>2. Mit dem Auge abgleichen</h2>
+    <p id="need" hidden>Dafür braucht die App deine Kalibrierung. <a href="/calibrate">Zur Kalibrierung</a></p>
+    <p id="how">Zeig ein ruhiges graues Bild. Der Laser wechselt dann ständig zwischen Stufe 300 und 50. Verschieb den Wert, bis das Grau am ruhigsten steht. Wer auf Blitzlicht empfindlich reagiert, sollte hier nicht hinsehen.</p>
+    <p class="value digits"><span id="value">17</span> <small>ms</small></p>
+    <input type="range" id="slider" min="0" max="70" step="1" aria-label="Start der Kurve in Millisekunden">
+    <div class="buttons"><button class="button" id="less" type="button">1 weniger</button><button class="button" id="more" type="button">1 mehr</button></div>
+    <div class="buttons"><button class="button" id="flicker" type="button">Wechsel starten</button><button class="button" id="keep" type="button">Wert behalten</button></div>
+    <p class="state" id="eye-state" role="status"></p>
+  </section>
+  <p class="error" id="error" role="alert"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let on = false, busy = false, now = {};
+async function send(content) {
+  try {
+    const r = await fetch('/api/experiment', content ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(content) } : {});
+    const d = await r.json();
+    if (!r.ok) throw new Error(r.status === 401 ? 'Melde dich zuerst auf der Startseite mit deiner PIN an.' : d.error);
+    $('error').textContent = ''; now = d; draw();
+  } catch (e) { $('error').textContent = e.message === 'Failed to fetch' || e.message === 'Load failed' ? 'Der Projektor antwortet nicht.' : e.message; }
+}
+function draw() {
+  const measuring = now.state === 'measuring', full = now.alone === 'engine off';
+  $('run').disabled = now.state !== 'idle';
+  $('run-state').textContent = measuring ? 'Läuft …' : full ? 'Die Dynamik ist aus. Schalte sie auf der Startseite ein und starte noch einmal.' : now.error ? 'Fehlgeschlagen: ' + now.error : now.done ? 'Fertig. Die Werte sind gespeichert.' : '';
+  $('need').hidden = now.calibrated; $('how').hidden = !now.calibrated;
+  for (const id of ['slider', 'less', 'more', 'keep']) $(id).disabled = !now.calibrated;
+  $('flicker').disabled = !now.calibrated || measuring;
+  $('flicker').textContent = on ? 'Wechsel anhalten' : 'Wechsel starten';
+  if (document.activeElement !== $('slider') || !busy) { $('slider').value = now.after; $('value').textContent = now.after; }
+  $('eye-state').textContent = now.kept === now.after ? 'Behalten: ' + now.kept + ' ms' : '';
+}
+function set(v) { v = Math.max(0, Math.min(70, v)); now.after = v; draw(); return send({ after: v }); }
+$('run').onclick = () => { on = false; send({ run: true }); };
+$('slider').oninput = () => { busy = true; $('value').textContent = $('slider').value; };
+$('slider').onchange = async () => { await set(+$('slider').value); busy = false; };
+$('less').onclick = () => set(now.after - 1);
+$('more').onclick = () => set(now.after + 1);
+$('flicker').onclick = () => { on = !on; send({ flicker: on }); };
+$('keep').onclick = () => send({ keep: true });
+setInterval(() => { if (!busy) send(on ? { flicker: true } : undefined); }, 1500);
+send();
+</script>
+</html>

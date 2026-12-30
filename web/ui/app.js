@@ -751,7 +751,7 @@ const ON_PROJECTOR = {
 
 /* ---------- Calibrate ---------- */
 
-const LEVELS = [200, 100, 50, 25];
+const LEVELS = [200, 100, 50, 25, 10, 3];
 const DEFAULTS = { gamma: '2.21', red: ['0.7215', '0.2788'], green: ['0.1125', '0.8253'], blue: ['0.1365', '0.0462'] };
 const DRAFT = 'calibration-draft';
 const decimal = s => String(s).trim().replace(/[.,]/, GERMAN ? ',' : '.');
