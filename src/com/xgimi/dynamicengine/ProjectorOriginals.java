@@ -1,7 +1,11 @@
 package com.xgimi.dynamicengine;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Remembers the projector's own native DBLE and HDR tone mapping before the engine changes them. The projector
@@ -46,6 +50,7 @@ final class ProjectorOriginals {
         abstract boolean write(Hardware hw, int value);
     }
 
+    private static final Pattern LINE = Pattern.compile("((?:dble|tone) \\d+ (?:SDR|HDR)) (\\d{1,9})");
     private static final int READ_BACK_TRIES = 5;
     private static final long READ_BACK_GAP_MS = 60L;
 
@@ -55,9 +60,12 @@ final class ProjectorOriginals {
 
     ProjectorOriginals(Store store) {
         this.store = store;
+        // Android's settings file puts spaces behind a line break at the end. And no text may ever keep the app from starting
         for (String line : store.load().split("\n")) {
-            int cut = line.lastIndexOf(' ');
-            if (cut > 0) originals.put(line.substring(0, cut), Integer.parseInt(line.substring(cut + 1)));
+            line = line.trim();
+            Matcher m = LINE.matcher(line);
+            if (m.matches()) originals.put(m.group(1), Integer.parseInt(m.group(2)));
+            else if (!line.isEmpty()) RunLog.add("stored original not readable: " + line);
         }
     }
 
@@ -136,11 +144,10 @@ final class ProjectorOriginals {
     }
 
     private void persist() {
-        StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, Integer> e : originals.entrySet()) {
-            sb.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
-        }
-        store.save(sb.toString());
+        // No line break at the end: versions up to 2.0.0-beta.2 could not start with one
+        List<String> lines = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : originals.entrySet()) lines.add(e.getKey() + " " + e.getValue());
+        store.save(String.join("\n", lines));
     }
 
     private static void pause() {

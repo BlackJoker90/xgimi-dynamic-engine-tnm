@@ -14,6 +14,7 @@ final class AbAndRemovalTests {
         try {
             testEngineMode();
             testOriginalsAreGivenBack();
+        testStoredOriginalsNeverStopTheStart();
             testOriginalsPerPictureMode();
             testOriginalsPerSignal();
             testOriginalsRefuseWhatCannotBeUndone();
@@ -70,7 +71,8 @@ final class AbAndRemovalTests {
 
     private static final class MemoryStore implements ProjectorOriginals.Store {
         String text = "";
-        @Override public String load() { return text; }
+        /** As Android's settings file does it: spaces follow a line break at the end. */
+        @Override public String load() { return text.endsWith("\n") ? text + "    " : text; }
         @Override public void save(String next) { text = next; }
     }
 
@@ -119,6 +121,25 @@ final class AbAndRemovalTests {
         p.setDble(untouched, XgimiHardwareBridge.DBLE_TYPE_OFF);
         check("DBLE that was already off is nothing to remember",
                 empty.text.isEmpty() && giveBack(p, untouched).complete());
+    }
+
+    /** On 30.12.2026 the first of these texts kept the app from starting on the real projector. */
+    private static void testStoredOriginalsNeverStopTheStart() {
+        for (String text : new String[] {"dble 3 SDR 1\n     ", "\n dble 3 SDR 1 \r\n\n", "dble 3 SDR 1\ndble 3\nx y z 1\ntone 3 SDR ?\n99999999999\ndble 3 HDR 99999999999"}) {
+            FakeProjector tv = new FakeProjector();
+            MemoryStore store = new MemoryStore();
+            store.text = text;
+            tv.dble.put("3S", 0);
+            RestoreReport r = giveBack(new ProjectorOriginals(store), tv);
+            check("What was stored is read and given back, whatever surrounds it: " + states(r),
+                    tv.dble.get("3S") == 1 && "dble=OK tone=UNCHANGED".equals(states(r)) && store.text.isEmpty());
+        }
+        for (String text : new String[] {"", " ", "\n", "\n     ", "dble", "dble 3 SDR", "dble 3 SDR ", "null", "\u0000 1"}) {
+            MemoryStore store = new MemoryStore();
+            store.text = text;
+            check("Without a readable original there is nothing to give back",
+                    "dble=UNCHANGED tone=UNCHANGED".equals(states(giveBack(new ProjectorOriginals(store), new FakeProjector()))));
+        }
     }
 
     private static void testOriginalsPerPictureMode() {
