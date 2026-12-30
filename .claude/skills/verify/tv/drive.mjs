@@ -29,6 +29,9 @@ ok('it comes back and dims without being opened', await versionOf(mine) && await
 // 2. It starts, and stays
 const one = open(); await wait(4000); const pid = sh(`pidof ${APP}`); await wait(3000); ok('opened by hand it stays open', !!pid && pid === sh(`pidof ${APP}`) && /Status: ok/.test(one), 'process ' + pid);
 adb('exec-out', 'true'); sh('screencap -p /sdcard/v.png'); adb('pull', '/sdcard/v.png', OUT + '/tv-start-screen.png'); sh('rm -f /sdcard/v.png');
+sh('input keyevent 19 19 19 19 19 19 22 23'); // the remote: up to the top, right to the button, OK
+ok('its button ends the engine on the projector', await until(() => get('/api/telemetry').then(t => !t.running && t.mode === 'off'), 8000), await now());
+sh('input keyevent 23'); ok('and starts it again', await until(dims, 15000), await now());
 // 3. The light, for one round of its six scenes (VSSCapture.java), one of them black
 const l = await follow(25000); ok('the light has no steps', l.pictures > 150 && l.black > 5 && l.light < 5 && l.grey < 3, `${l.pictures} pictures, laser ${l.from} to ${l.to}, largest step ${l.light.toFixed(1)}% of the light and ${l.grey.toFixed(1)}% of grey, ${l.black} pictures black`);
 // 4. The next version over the page. The app is not in front and may not open windows, so the file goes to Download, as on the projector

@@ -16,10 +16,11 @@ Both put the projector back first: laser, curves, DBLE and tone mapping are then
 
 ## Driving it with verify.sh
 
-Preconditions: the rig starts with DBLE on, so that there is something to put back.
+Preconditions: the checks set `dble=1` themselves, so that there is something to put back.
 
 - **Stop and remove.** `V page stop remove`. `put back after … ms`, `notices that the app is gone`, `the switch brings it back`.
 - **When the projector refuses.** `V page restore`. A bad result cannot be hidden with Esc, and it can be put back once more, also with a PIN.
+- **On the projector.** `V tv start`, then `V tv drive`: `its button ends the engine on the projector`, `and starts it again`.
 - **What the projector got.** `V check C D F`. A refused part stops the removal, another picture mode is named, services that are gone are reported and not claimed.
 
 ## Gotchas
