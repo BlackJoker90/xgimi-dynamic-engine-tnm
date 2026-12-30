@@ -37,6 +37,8 @@ final class LightWriter {
             Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "DynEngineCurves"));
     private volatile int laser = -1;
     private volatile char[][] curves;
+    private int lastLaser = -1; // Before forget()
+    private char[][] lastCurves = STRAIGHT;
     private boolean laserRefused;
     private volatile boolean curvesRefused;
     private volatile boolean complete;
@@ -56,22 +58,31 @@ final class LightWriter {
 
     /** Has the next light written in full, because the projector may no longer hold the last one. */
     void forget() {
+        if (laser > 0) lastLaser = laser;
+        if (curves != null) lastCurves = curves;
         laser = -1;
         curves = null;
         complete = false;
+    }
+
+    /** The projector is as it is without this app. */
+    void startOver() {
+        forget();
+        lastLaser = -1;
+        lastCurves = STRAIGHT;
     }
 
     void close() { second.shutdown(); }
 
     /** Both or neither: if the projector refuses one part, it gets the other part of the old light back. */
     void write(char[][] rgb, int level) {
-        // While one of its services restarts, the old light may be unknown here, but it is still on the screen
+        // While one of its services is gone, the light on the screen stays whole
         complete = projector.isReady() && (level == laser ? writeCurves(rgb) : writeBoth(rgb, level));
     }
 
     private boolean writeBoth(char[][] rgb, int level) {
-        final int laserBefore = laser > 0 ? laser : projector.full();
-        final char[][] curvesBefore = curves != null ? curves : STRAIGHT;
+        final int laserBefore = laser > 0 ? laser : lastLaser > 0 ? lastLaser : projector.full();
+        final char[][] curvesBefore = curves != null ? curves : lastCurves;
         // What was refused last goes first and alone: a projector that keeps refusing it must not flicker
         if (curvesRefused && !writeCurves(rgb)) return false;
         boolean sentCurves = curves == rgb;

@@ -724,15 +724,15 @@ public final class VssLumaCapture implements AutoCloseable {
     }
 
     /**
-     * The brightest colour of every eighth pixel in every other row, shifted from row to row. With one pixel per grid
-     * cell a thin line was there in one picture and gone in the next, and the light moved although nothing changed.
+     * The brightest colour of every 16th pixel in every row. The start shifts so that a thin line of any direction is hit
+     * about as often wherever it lies. Otherwise the light would move although the picture is the same.
      */
     private int readPeaks(byte[] buf, int startRow, int endRow, int startCol, int endCol) {
         Arrays.fill(peaks, 0);
         int count = 0;
-        for (int y = startRow * 15; y < endRow * 15; y += 2) {
+        for (int y = startRow * 15; y < endRow * 15; y++) {
             int row = y * FRAME_W;
-            for (int x = startCol * 15 + (y * 3 / 2 & 7); x < endCol * 15; x += 8, count++) {
+            for (int x = startCol * 15 + (7 * y + (y >> 4) & 15); x < endCol * 15; x += 16, count++) {
                 int i = row + x << 2;
                 peaks[Math.max(buf[i] & 0xFF, Math.max(buf[i + 1] & 0xFF, buf[i + 2] & 0xFF))]++;
             }

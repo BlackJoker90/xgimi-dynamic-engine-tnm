@@ -821,6 +821,10 @@ public final class DynamicEngineService extends Service {
             if (hidePanelToo) overlay.hidePanel();
         }
         RestoreReport report = restoreHardwareBaseline();
+        for (int i = 0; i < 3 && !report.complete(); i++) {
+            SystemClock.sleep(300L);
+            report = restoreHardwareBaseline();
+        }
         originals.giveBack(bridge, report);
         closeCaptureQuietly();
         RunLog.state(RunLog.ENGINE_OFF, false);
@@ -961,8 +965,9 @@ public final class DynamicEngineService extends Service {
     private void runControlLoopBody() {
         bridge = new XgimiHardwareBridge();
         bridge.connect();
-        // Without the display service the ceiling would be a guess, and full laser could be far too bright
-        while (!bridge.isDisplayReady()) {
+        // Without the display service the ceiling would be a guess, and full laser could be far too bright.
+        // Without the TV service HDR would be taken for SDR.
+        while (!bridge.isDisplayReady() || !bridge.isTvReady()) {
             TelemetrySnapshot waiting = new TelemetrySnapshot();
             waiting.serviceRunning = true;
             waiting.mode = EngineMode.of(activeSettings, bypassActive, null);
@@ -1003,7 +1008,7 @@ public final class DynamicEngineService extends Service {
             baselineGammaLevel = -1;
         }
 
-        writer.forget();
+        writer.startOver();
         dbleSuppressCount = 0;
         lastDbleSuppressAttemptMs = -1L;
         lightControl.reset();
@@ -1088,6 +1093,7 @@ public final class DynamicEngineService extends Service {
                 if (outputLost) {
                     gate = Gate.UNKNOWN; // Restarted without our laser and LUT, and perhaps with the laser off
                     output.runExclusive(writer::forget);
+                    prevBypass = false; // Hands over again
                 }
             }
 
@@ -1571,6 +1577,7 @@ public final class DynamicEngineService extends Service {
         if (bridge.setLaserOutputEnabled(true)) return true;
         Log.w(TAG, "setLaserOutputEnabled(true) failed; reconnecting HAL and retrying");
         bridge.connect();
+        writer.forget(); // As above: a restart that only this call has noticed
         if (bridge.setLaserOutputEnabled(true)) return true;
         gate = Gate.UNKNOWN;
         return false;
@@ -1617,7 +1624,6 @@ public final class DynamicEngineService extends Service {
             Log.w(TAG, "restoreHardwareBaseline err: " + t.getMessage());
             report.add("engine", RestoreReport.State.FAILED, "" + t.getMessage());
         }
-        writer.forget();
         return report;
     }
 

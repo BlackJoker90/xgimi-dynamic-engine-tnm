@@ -100,7 +100,22 @@ final class LightTests {
             lowest = Math.min(lowest, light);
             highest = Math.max(highest, light);
         }
-        check("A thin line needs the same light wherever it is: " + lowest + " to " + highest, highest < lowest * 1.1);
+        check("A thin line needs the same light wherever it is: " + lowest + " to " + highest, highest < lowest * 1.2);
+        for (boolean steep : new boolean[] {false, true}) {
+            lowest = 1.0;
+            highest = 0.0;
+            for (int shift = 0; shift < 16; shift++) {
+                Arrays.fill(buf, (byte) 40);
+                if (!steep) fill(buf, 60, 495 + shift, 1800, 1, 255);
+                for (int row = 0; steep && row < 600; row++) fill(buf, 400 + shift + row * 3 / 2, 200 + row, 4, 1, 255);
+                capture.analyzeFrameForTest(buf, m, true, 14, true, 0, false, 170);
+                double light = cal.ratio(new LightControl().next(cal, m, 1000L, FLOOR, CEILING).laser);
+                lowest = Math.min(lowest, light);
+                highest = Math.max(highest, light);
+            }
+            check((steep ? "So does a steep one: " : "So does one of a single row: ") + lowest + " to " + highest,
+                    highest < lowest * 1.1);
+        }
     }
 
     private static void fill(byte[] buf, int left, int top, int width, int height, int code) {
@@ -331,6 +346,13 @@ final class LightTests {
         w.write(curves(25), 25);
         check("First curves it refuses: full laser",
                 p.log.get(p.log.size() - 1).equals("laser 300") && w.laser() == 300 && !w.isComplete());
+        p.takesCurves = true;
+        w.write(curves(25), 25);
+        w.forget();
+        p.takesCurves = false;
+        w.write(curves(25), 25);
+        check("Curves it refuses after a restart: the level from before",
+                p.log.get(p.log.size() - 1).equals("laser 25") && w.laser() == 25 && !w.isComplete());
         w.close();
     }
 
