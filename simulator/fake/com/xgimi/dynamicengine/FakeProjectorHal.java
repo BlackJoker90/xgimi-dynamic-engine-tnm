@@ -6,7 +6,7 @@ public final class FakeProjectorHal {
   public static volatile int laser=300; public static volatile char[][] lut={id(),id(),id()};
   public static volatile boolean dead, tvDead, lutDead, ignoreDble, gateStuck, noLaser, noLut, crash, slow; public static volatile int dbleWrites, laserWrites, lutRefused, toneWrites, highestLaser;
   /** Counts service restarts: a connection from an earlier life never comes back, as with a real binder. */
-  public static volatile int life;
+  public static volatile int life, tvLife;
   static final Map<String,Integer> dble=new ConcurrentHashMap<>(), tone=new ConcurrentHashMap<>();
   static char[] id(){char[] c=new char[256];for(int i=0;i<256;i++)c[i]=(char)Math.round(i*4095/255.0);return c;}
   static String key(){return pictureMode+(hdrType>0?"H":"S");}
@@ -15,7 +15,7 @@ public final class FakeProjectorHal {
   /** What a power cycle does. */
   static void reboot(){laser=slider*100;lut=new char[][]{id(),id(),id()};gate=true;}
   /** As in Android: a dead service still looks alive until a call has failed, or at once with a death notice. */
-  public static IBinder service(String name){ boolean isTv=name.contains("IGmTvManager"), isLut=!isTv&&!name.contains("xgimi"); final int born=life; return new IBinder(){ volatile boolean told,seen; boolean gone(){return dead||born!=life||tvDead&&isTv||lutDead&&isLut;} public void linkToDeath(DeathRecipient r,int f) throws RemoteException{ if(gone())throw new RemoteException(); told=true; } public boolean isBinderAlive(){ if(crash&&loopAsks())throw new IllegalStateException("simulated crash"); return !(gone()&&(told||seen));} public boolean transact(int c,Parcel d,Parcel r,int f){ if(gone()){seen=true;return false;} d.rewind(); boolean ok=name.contains("IDisplayManager")?dm(c,d,r):isTv?tv(c,d,r):name.contains("Factory")&&name.contains("xgimi")?fac(c,d,r):lut(c,d,r); r.rewind(); return ok; } }; }
+  public static IBinder service(String name){ boolean isTv=name.contains("IGmTvManager"), isLut=!isTv&&!name.contains("xgimi"); final int born=life, tvBorn=tvLife; return new IBinder(){ volatile boolean told,seen; boolean gone(){return dead||born!=life||isTv&&(tvDead||tvBorn!=tvLife)||lutDead&&isLut;} public void linkToDeath(DeathRecipient r,int f) throws RemoteException{ if(gone())throw new RemoteException(); told=true; } public boolean isBinderAlive(){ if(crash&&loopAsks())throw new IllegalStateException("simulated crash"); return !(gone()&&(told||seen));} public boolean transact(int c,Parcel d,Parcel r,int f){ if(gone()){seen=true;return false;} d.rewind(); boolean ok=name.contains("IDisplayManager")?dm(c,d,r):isTv?tv(c,d,r):name.contains("Factory")&&name.contains("xgimi")?fac(c,d,r):lut(c,d,r); r.rewind(); return ok; } }; }
   /** Only the control loop itself fails, not the restore that follows. */
   static boolean loopAsks(){return StackWalker.getInstance().walk(s->s.skip(2).limit(2).map(f->f.getMethodName()).collect(java.util.stream.Collectors.joining(","))).equals("isDisplayReady,runControlLoopBody");}
   static void sleep(long ms){try{Thread.sleep(ms);}catch(InterruptedException e){Thread.currentThread().interrupt();}}

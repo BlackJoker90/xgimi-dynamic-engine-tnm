@@ -149,6 +149,7 @@ public final class Desktop {
     FakeProjectorHal.life++; FakeProjectorHal.gate=false; ok("services came back with the laser off: it goes on",until(2500,()->FakeProjectorHal.gate&&t().outputWritten));
     Scenes.name="black"; until(4000,()->!FakeProjectorHal.gate); FakeProjectorHal.life++; FakeProjectorHal.gate=true; ok("services came back with the laser on during black: it goes off again",until(2500,()->!FakeProjectorHal.gate&&t().outputWritten));
     Scenes.name="cellar"; until(4000,()->FakeProjectorHal.gate&&curvesFitTheLaser()); FakeProjectorHal.life++; destroy(); ok("ended right after a restart: given back",FakeProjectorHal.laser==300&&FakeProjectorHal.lutIdentity()&&FakeProjectorHal.gate);
+    FakeProjectorHal.dble.put("3S",1); service(); until(4000,()->FakeProjectorHal.dble()==0&&FakeProjectorHal.laser<120); FakeProjectorHal.tvLife++; destroy(); ok("ended right after a restart of only the TV service: DBLE is given back too",FakeProjectorHal.dble()==1&&FakeProjectorHal.laser==300);
     finish(); }
   static void finish(){ System.out.println(pass+" ok, "+fail+" failed"); Runtime.getRuntime().halt(fail>0?1:0); }
   static boolean svcEnabled(){return prefs().getBoolean("enabled",false);}

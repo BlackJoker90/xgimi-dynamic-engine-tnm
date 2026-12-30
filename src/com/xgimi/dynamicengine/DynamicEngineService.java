@@ -1600,7 +1600,7 @@ public final class DynamicEngineService extends Service {
         RestoreReport report = new RestoreReport();
         try {
             if (bridge == null) bridge = new XgimiHardwareBridge();
-            if (!bridge.isLutReady()) bridge.connect(); // openGate() asks for the display itself
+            bridge.connect(); // Any of the services may have restarted
             boolean gateOpen = openGate() && bridge.getScreenOnOffState() != 0;
             report.add("gate", gateOpen ? RestoreReport.State.OK : RestoreReport.State.FAILED, "");
             if (configStore.isHardwareSessionDirty()) {
