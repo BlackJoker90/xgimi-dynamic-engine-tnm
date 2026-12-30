@@ -8,7 +8,7 @@ lauf('tastatur', async h => {
   await g.js(`$('schalter').focus()`); await g.taste(' ', 'Space', 32, ' '); h.ok('Leertaste schaltet aus', await h.bis(g, `${t('lage')}==='Dynamik ist aus' && ${t('bestaetigt')}==='Vom Projektor bestätigt'`) >= 0);
   await g.taste('Enter', 'Enter', 13, '\r'); h.ok('Eingabetaste schaltet an', await h.bis(g, `${t('lage')}==='Dynamik ist an' && ${t('bestaetigt')}==='Vom Projektor bestätigt'`) >= 0);
   await g.bild(h.ordner + 'tastatur-fokus.png', false);
-  await g.js(`location.hash='einstellungen'`); await warte(300); await g.js(`document.querySelector('.umschalter [tabindex="0"]').focus()`); await g.taste('ArrowLeft', 'ArrowLeft', 37); await warte(400);
+  await g.js(`location.hash='einstellungen'`); await warte(300); await g.js(`document.querySelector('#regler [tabindex="0"]').focus()`); await g.taste('ArrowLeft', 'ArrowLeft', 37); await warte(400);
   h.ok('Pfeiltaste wählt', (await (await fetch(h.B + '/api/status')).json()).settings.sdrDimmingFloor === 50 && (await g.js(wo)).includes('Mittel'), await g.js(wo));
   await g.taste('Tab', 'Tab', 9); h.ok('Tab verlässt die Auswahl', (await g.js(wo)).includes('Ruhig') || (await g.js(wo)).includes('Normal'), await g.js(wo));
   await g.js(`$('weg').focus()`); await g.taste('Enter', 'Enter', 13, '\r'); await warte(300); h.ok('Dialog hat den Fokus', await g.js(`dialog.contains(document.activeElement)`));
@@ -18,7 +18,7 @@ lauf('tastatur', async h => {
 lauf('ruhig', async h => {
   await h.rig('scene=keller'); const g = await h.seite('/', { ruhig: true }); await g.js(`$('schalter').click()`); h.ok('schaltet ohne Bewegung', await h.bis(g, `${t('lage')}==='Dynamik ist an' && ${t('bestaetigt')}==='Vom Projektor bestätigt'`) >= 0);
   await warte(150); h.ok('keine Animation läuft', await g.js(`document.getAnimations().filter(a => a.playState==='running').length`) === 0, await g.js(`document.getAnimations().filter(a => a.playState==='running').map(a=>a.animationName||a.transitionProperty).join()`));
-  await g.js(`location.hash='einstellungen'`); await warte(300); await g.js(`document.querySelectorAll('.umschalter')[2].children[0].click()`); h.ok('Bild spielt nicht ab', await g.js(`document.querySelectorAll('.bild .licht')[1].getAnimations().filter(a=>!(a instanceof CSSTransition)).length`) === 0);
+  await g.js(`location.hash='einstellungen'`); await warte(300); await g.js(`document.querySelectorAll('#regler .umschalter')[2].children[0].click()`); h.ok('Bild spielt nicht ab', await g.js(`document.querySelectorAll('.bild .licht')[1].getAnimations().filter(a=>!(a instanceof CSSTransition)).length`) === 0);
 }),
 lauf('bewegung', async h => {
   await h.post('/api/config', { laserCalibration: h.KAL }); await h.rig('scene=keller'); const g = await h.seite(); await h.post('/api/dynamics', { on: true }); await warte(2500);

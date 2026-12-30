@@ -15,7 +15,7 @@ export async function chrome() {
   b.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { hoffen.get(m.id)(m.result); hoffen.delete(m.id); } };
   const haupt = (method, params) => new Promise(ok => { hoffen.set(++hn, ok); b.send(JSON.stringify({ id: hn, method, params })); });
   return {
-    async seite(url, { breite = 1440, hoehe = 900, ruhig = false, skala = 1, mobil = false } = {}) {
+    async seite(url, { breite = 1440, hoehe = 900, ruhig = false, skala = 1, mobil = false, sprache = 'de' } = {}) {
       const { targetId } = await haupt('Target.createTarget', { url: 'about:blank', newWindow: true });
       const t = (await (await fetch(base + '/json')).json()).find(x => x.id === targetId);
       const s = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => s.onopen = r);
@@ -29,6 +29,7 @@ export async function chrome() {
       await Promise.all([c('Page.enable'), c('Runtime.enable'), c('Log.enable')]);
       await c('Emulation.setDeviceMetricsOverride', { width: breite, height: hoehe, deviceScaleFactor: skala, mobile: mobil });
       await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }, { name: 'prefers-reduced-motion', value: ruhig ? 'reduce' : 'no-preference' }] });
+      await c('Page.addScriptToEvaluateOnNewDocument', { source: `if (!sessionStorage.offen) { sessionStorage.offen = 1; localStorage.sprache = '${sprache}'; }` });
       await c('Page.navigate', { url }); await warte(900);
       const js = async (x) => { const r = await c('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
       return { c, js, fehler,

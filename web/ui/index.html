@@ -13,6 +13,7 @@
 <link rel="preload" href="/ui/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/ui/jost-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/ui/app.css">
+<script src="/ui/sprache.js"></script>
 </head>
 <body>
 <svg hidden>
@@ -31,6 +32,10 @@
     <a href="#einstellungen"><svg aria-hidden="true"><use href="#i-einstellungen"/></svg><span>Einstellungen</span></a>
     <a href="#kalibrieren"><svg aria-hidden="true"><use href="#i-kalibrieren"/></svg><span>Kalibrieren</span></a>
   </nav>
+  <div class="umschalter sprache" role="radiogroup" aria-label="Sprache">
+    <button type="button" role="radio" lang="de" aria-label="Deutsch"><svg viewBox="0 0 30 18" aria-hidden="true"><path fill="#000" d="M0 0h30v6H0z"/><path fill="#d00" d="M0 6h30v6H0z"/><path fill="#ffce00" d="M0 12h30v6H0z"/></svg><span>DE</span></button>
+    <button type="button" role="radio" lang="en" aria-label="English"><svg viewBox="0 0 30 18" aria-hidden="true"><clipPath id="jack"><path d="M15 9h15v9zv9H0zH0V0zV0h15z"/></clipPath><path fill="#012169" d="M0 0h30v18H0z"/><path stroke="#fff" stroke-width="3.6" d="m0 0 30 18M30 0 0 18"/><path stroke="#c8102e" stroke-width="2.4" clip-path="url(#jack)" d="m0 0 30 18M30 0 0 18"/><path stroke="#fff" stroke-width="6" d="M15 0v18M0 9h30"/><path stroke="#c8102e" stroke-width="3.6" d="M15 0v18M0 9h30"/></svg><span>EN</span></button>
+  </div>
 </header>
 
 <p id="leitung" class="leitung" role="status" hidden></p>
@@ -58,7 +63,7 @@
       </button>
       <p id="bestaetigt" class="bestaetigt" role="status"></p>
       <div id="hinweise" class="hinweise"></div>
-      <p class="tipp">Auf der Fernbedienung geht es auch: zweimal schnell die Stummtaste.</p>
+      <p id="tipp" class="tipp" hidden>Auf der Fernbedienung geht es auch: zweimal schnell die Stummtaste.</p>
     </div>
 
     <figure class="wirkung">
@@ -192,7 +197,7 @@
   <div id="d-text"></div>
   <div id="d-knoepfe" class="knoepfe"></div>
 </div></dialog>
-<noscript>Diese Seite braucht JavaScript. Ohne geht das Beenden am Projektor: App öffnen, „ENGINE: OFF“ wählen.</noscript>
+<noscript>Diese Seite braucht JavaScript. Ohne geht das Beenden am Projektor: App öffnen, „ENGINE: OFF“ wählen. This page needs JavaScript. Without it, open the app on the projector and choose “ENGINE: OFF”.</noscript>
 <script src="/ui/app.js"></script>
 </body>
 </html>

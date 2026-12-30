@@ -881,6 +881,7 @@ public final class WebControlServer {
         sb.append(",\"configRevision\":").append(DynamicEngineService.CONFIG_REVISION);
         sb.append(",\"lightPct\":").append(String.format(Locale.US, "%.2f", t.lightPct));
         sb.append(",\"lightMeasured\":").append(t.lightMeasured);
+        sb.append(",\"remoteKey\":").append(RemoteHotkeyService.isConnected());
         sb.append(",\"floorLight\":{");
         for (int i = 0; t.floorLightPct != null && i < t.floorLightPct.length; i++) {
             sb.append(i == 0 ? "\"" : ",\"").append(DynamicEngineService.LASER_FLOORS[i])

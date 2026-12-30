@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { lauf, warte, schluss } from './lauf.mjs';
 const t = id => `document.getElementById('${id}').textContent`, klick = id => `document.getElementById('${id}').click()`;
 await Promise.all([
@@ -24,8 +25,8 @@ lauf('regler', async h => {
   await h.post('/api/dynamics', { on: true }); await h.rig('scene=keller'); const g = await h.seite('/#einstellungen'), m = await h.handy('/#einstellungen');
   await h.bild(g, '1-frisch'); await h.bild(m, '1-frisch-390');
   h.ok('Empfohlen-Knopf ruht', await g.js(`$('empfohlen').disabled`));
-  await g.js(`document.querySelectorAll('.umschalter')[0].children[0].click()`); await warte(300);
-  await g.js(`document.querySelectorAll('.umschalter')[2].children[0].click()`); await warte(300);
+  await g.js(`document.querySelectorAll('#regler .umschalter')[0].children[0].click()`); await warte(300);
+  await g.js(`document.querySelectorAll('#regler .umschalter')[2].children[0].click()`); await warte(300);
   await g.js(`document.querySelectorAll('.kippe')[0].click()`); await warte(300);
   await g.js(`document.querySelectorAll('.kippe')[1].click()`); await warte(300);
   await g.js(`document.querySelectorAll('.kippe')[2].click()`); await warte(500);
@@ -79,15 +80,16 @@ lauf('haengt', async h => {
   const ms = await h.bis(m, `${t('d-titel')}==='Noch nicht alles zurückgestellt'`, 20000); h.ok(`Fehler benannt nach ${ms} ms`, ms >= 0, await m.js(t('d-titel'))); await h.bild(m, '1-unvollstaendig-390', false);
   await h.rig('ignoreDble=0'); await m.js(`document.querySelector('#d-knoepfe button').click()`); h.ok('zweiter Versuch klappt', await h.bis(m, `${t('d-titel')}==='Jetzt am Projektor bestätigen'`, 15000) >= 0, await m.js(t('d-titel')));
 }),
-...[1440, 768, 390, 320].map(breite => lauf('breite' + breite, async h => {
-  await h.post('/api/dynamics', { on: true }); await h.post('/api/config', { hudEnabled: true, laserCalibration: h.KAL }); await warte(500); const g = await h.seite('/', { breite, hoehe: 900 });
+...[1440, 900, 768, 390, 320].flatMap(breite => ['de', 'en'].map(sprache => lauf('breite' + breite + sprache, async h => {
+  await h.post('/api/dynamics', { on: true }); await h.post('/api/config', { hudEnabled: true, laserCalibration: h.KAL }); await warte(500); const g = await h.seite('/', { breite, hoehe: 900, sprache });
   for (const v of ['steuern', 'einstellungen', 'kalibrieren']) {
     await g.js(`location.hash='${v}'`); await warte(350); if (v === 'kalibrieren') { await g.js(`document.querySelector('.stufe .knopf').click()`); await warte(900); }
     const eng = await g.js(`[...document.querySelectorAll('.knopf')].filter(e => e.offsetParent && (e.scrollWidth > e.clientWidth || e.offsetHeight > 50)).map(e => e.textContent).join()`); h.ok(v + ': kein Knopf bricht um', !eng, eng);
     const ungleich = await g.js(`[...document.querySelectorAll('.knoepfe, #stufen, #v-kalibrieren > .schritt')].filter(k => new Set([...k.querySelectorAll('.knopf')].filter(e => e.offsetParent).map(e => e.offsetWidth)).size > 1).length`); h.ok(v + ': Knöpfe einer Gruppe gleich breit', !ungleich);
     h.ok(v + ': passt in die Breite', await g.js(`document.documentElement.scrollWidth`) <= breite);
+    h.ok(v + ': Kopfzeile ohne Überlappung', await g.js(`document.querySelector('.name span').getBoundingClientRect().right + 8 <= Math.min(...['.sprache', ...(innerWidth > 899 ? ['nav'] : [])].map(q => document.querySelector(q).getBoundingClientRect().left))`));
   }
-})),
+}))),
 lauf('beenden', async h => {
   await h.rig('scene=film'); await h.post('/api/dynamics', { on: true }); await warte(900); const g = await h.seite('/#einstellungen'); await g.js(klick('beenden'));
   h.ok('beendet', await h.bis(g, `${t('d-titel')}==='Alles zurückgestellt'`, 9000) >= 0); await h.bild(g, '1-fertig', false); h.ok('Motor aus', (await h.tele()).mode === 'off');
@@ -103,6 +105,30 @@ lauf('stoerung', async h => {
   await m.js(klick('schalter')); await warte(900); console.log('     Messung + Schalter:', (await h.tele()).mode, await m.js(t('lage')), await m.js(t('bestaetigt')));
   await h.post('/api/measure', { off: true }); await h.rig('dead=1'); await m.js(klick('schalter')); await warte(9500); await h.bild(m, '4-tot-390'); console.log('     HAL tot:', JSON.stringify(await h.tele()).slice(0, 60), await m.js(t('lage')), '|', await m.js(t('bestaetigt')), '|', await m.js(`$('hinweise').dataset.stand`));
   h.server.kill('SIGKILL'); await warte(2500); await h.bild(m, '5-offline-390', false); h.ok('Offline gemeldet', (await m.js(`$('leitung').hidden ? '' : $('leitung').textContent`)).includes('antwortet nicht') && await m.js(`$('schalter').disabled`));
+}),
+lauf('sprache', async h => {
+  const lies = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), js = lies('web/ui/app.js'), html = lies('web/ui/index.html'), woerter = lies('web/ui/sprache.js');
+  const liste = (s, r) => [...s.matchAll(r)].map(m => m[1]), en = liste(woerter, /^  '((?:[^'\\]|\\.)*)':/gm).map(k => k.replace('\\u00a0', '&nbsp;')), gesagt = liste(js, /sag\('((?:[^'\\]|\\.)*)'/g);
+  const ohne = gesagt.filter(k => !en.includes(k)), unbenutzt = en.filter(k => !gesagt.includes(k) && !html.includes(k) && !['an'].includes(k));
+  h.ok('jeder Text hat eine englische Fassung', !ohne.length, ohne.join(' | ')); h.ok('keine englische Fassung ist übrig', !unbenutzt.length, unbenutzt.join(' | '));
+  const g = await h.seite('/', { breite: 1100, sprache: 'en' }), m = await h.handy('/', { sprache: 'en' });
+  const deutsch = async wo => { const r = await g.js(`(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),r=[];while(w.nextNode()){const n=w.currentNode;if(!n.parentElement.closest('script,noscript'))r.push(n.data)}
+    document.querySelectorAll('[aria-label],[placeholder]').forEach(e=>e.closest('.sprache > *')||r.push(e.getAttribute('aria-label')||'',e.getAttribute('placeholder')||''));
+    return r.filter(t=>/[äöüßÄÖÜ„]|\\b(der|das|den|dem|ist|und|nicht|wird|dein|Stufe|Laserstufe|aus|mit|auf|ein|eine|von|bei|Rot|Blau|Licht)\\b/.test(t)||/\\d\\u00a0%|\\d,\\d/.test(t))})()`); h.ok(wo + ' ohne deutschen Rest', !r.length, r.join(' | ')); };
+  const reiter = async v => { await g.js(`location.hash='${v}'`); await warte(400); };
+  await deutsch('Ruht'); await g.js(klick('schalter')); await h.bis(g, `${t('bestaetigt')}==='Confirmed by the projector'`); await warte(600); await deutsch('An'); await h.bild(g, '1-control'); await h.bild(m, '1-control-390');
+  await h.rig('blocked=1&hdr=1'); await warte(2200); await deutsch('Gestört'); await h.rig('blocked=0&hdr=0'); await h.post('/api/config', { bypass: true }); await warte(1500); await deutsch('XGIMI-Modus'); await h.post('/api/config', { bypass: false }); await h.post('/api/dynamics', { on: true });
+  await reiter('einstellungen'); await deutsch('Einstellungen'); await h.bild(g, '2-settings');
+  for (const q of ['.umschalter button:first-child', '.umschalter button:last-child', '.kippe']) { await g.js(`document.querySelectorAll('#regler ${q}').forEach(k => k.click())`); await warte(700); await deutsch('Einstellungen verändert'); }
+  await g.js(`$('neue-pin').value='12'; document.querySelector('#pinform .knopf').click()`); await deutsch('PIN'); await g.js(klick('empfohlen'));
+  await reiter('kalibrieren'); await deutsch('Kalibrieren'); await g.js(klick('kal-speichern')); await deutsch('Zu wenig Stufen');
+  await g.js(`document.querySelectorAll('.stufe').forEach((s,i)=>s.querySelectorAll('input').forEach((e,j)=>e.value=[['0.3127','0.3290','20'],['0.3130','0.3270','14.4'],['0.3150','0.9230','8.2'],['0.3190','0.3150','4.9'],['0.3260','0.3040','3.1']][i][j]))`);
+  await g.js(klick('kal-speichern')); await warte(500); await deutsch('Falscher Wert'); const f = await g.js(`document.querySelector('[data-stufe="100"] .fehler').textContent`); h.ok('Meldung der App ist übersetzt', f === 'x and y are not a valid chromaticity.', f);
+  await g.js(`document.querySelectorAll('.stufe')[2].querySelectorAll('input')[1].value='0.3230'`); await g.js(klick('kal-speichern')); await warte(1300); h.ok('Dezimalpunkt gespeichert', (await h.tele()).calibrationState === 'aktiv');
+  await deutsch('Kalibriert'); await g.js(`document.querySelector('[data-komp="1"]').click(); document.querySelectorAll('.stufe .knopf')[1].click()`); await warte(900); await deutsch('Prüfen'); await h.bild(g, '3-calibrate'); await g.js(klick('messende'));
+  await h.rig('ignoreDble=1&dble=1'); await warte(500); await reiter('einstellungen'); await g.js(klick('weg')); await warte(300); await deutsch('Frage'); await g.js(`document.querySelector('#d-knoepfe .voll').click()`); await h.bis(g, `!!document.querySelector('#d-knoepfe button')`, 20000); await deutsch('Bericht');
+  await m.js(`document.querySelector('.sprache [lang="de"]').click()`); await warte(1200); h.ok('Umschalter stellt auf Deutsch', (await m.js(`document.querySelector('nav').innerText`)).startsWith('Steuern') && await m.js(`document.documentElement.lang`) === 'de'); await h.bild(m, '4-deutsch-390', false);
+  await m.js(`document.querySelector('.sprache [lang="en"]').click()`); await warte(1200); h.ok('und zurück auf Englisch', (await m.js(`document.querySelector('nav').innerText`)).startsWith('Control') && await m.js(`getComputedStyle(document.documentElement).visibility`) === 'visible');
 }),
 ]);
 await schluss();
