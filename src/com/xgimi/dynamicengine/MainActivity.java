@@ -27,7 +27,7 @@ public final class MainActivity extends Activity {
     private XgimiHardwareBridge idleProbeBridge;
 
     private Button btnMaster;
-    private Button btnBypass;
+    private Button btnAb;
     private TextView tvHdrSection;
     private Button btnHdrFloor;
     private Button btnHdrStrength;
@@ -296,9 +296,9 @@ public final class MainActivity extends Activity {
         leftCol.addView(btnFftbFade, btnLp());
 
         // Section 4: Overlay & Hotkey
-        leftCol.addView(makeSectionTitle("HOTKEYS (2x STAR/MENU: PANEL • 2x MUTE: BYPASS • HOLD BACK: HUD)"));
-        btnBypass = makeButton(v -> {
-            DynamicEngineService.toggleBypass(this);
+        leftCol.addView(makeSectionTitle("HOTKEYS (2x STAR/MENU: PANEL • 2x MUTE: A/B • HOLD BACK: HUD)"));
+        btnAb = makeButton(v -> {
+            DynamicEngineService.toggleDynamics();
             syncButtonLabels();
         });
         btnHudToggle = makeButton(v -> {
@@ -316,7 +316,7 @@ public final class MainActivity extends Activity {
             settings.blockNativeDble = !settings.blockNativeDble;
             commitConfig();
         });
-        leftCol.addView(btnBypass, btnLp());
+        leftCol.addView(btnAb, btnLp());
         leftCol.addView(btnHudToggle, btnLp());
         leftCol.addView(btnBlockDble, btnLp());
         leftCol.addView(btnOpenOverlay, btnLp());
@@ -393,9 +393,8 @@ public final class MainActivity extends Activity {
     private void syncButtonLabels() {
         btnMaster.setText(settings.enabled ? "ENGINE: ON" : "ENGINE: OFF");
         btnMaster.setTextColor(Color.parseColor(settings.enabled ? "#4ADE80" : "#F87171"));
-        boolean bypass = DynamicEngineService.isBypassActive();
-        btnBypass.setText(bypass ? "A/B: STOCK (DBLE+DTM ON)" : "A/B: APP (DBLE+DTM OFF)");
-        btnBypass.setTextColor(Color.parseColor(bypass ? "#FBBF24" : "#F1F5F9"));
+        btnAb.setText(DynamicEngineService.abLabel(settings));
+        btnAb.setTextColor(Color.parseColor(settings.enabled && settings.dynamicsOn ? "#F1F5F9" : "#FBBF24"));
 
         boolean hdrLive = lastHdrActive;
         tvHdrSection.setText(hdrLive ? "HDR10 PROFILE (PQ)  [ACTIVE]" : "HDR10 PROFILE (PQ)");

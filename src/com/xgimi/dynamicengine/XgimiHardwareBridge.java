@@ -22,7 +22,7 @@ import java.lang.reflect.Method;
  *  - vendor.mediatek.tv.mtktvfactory.IMtkTvFApiDisplay/default:
  *      * Direct 256-point 12-bit RAM gamma LUT TX 13 (disp_set_gamma_curve, ~0.6 ms)
  */
-public final class XgimiHardwareBridge {
+public final class XgimiHardwareBridge implements ProjectorOriginals.Hardware {
     private static final String TAG = "XgimiDynBridge";
 
     public static final int FINE_MIN_LASER = 3;

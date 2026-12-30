@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
@@ -17,6 +18,8 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import java.util.Arrays;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -40,7 +43,6 @@ public final class DynamicEngineService extends Service {
     public static final String ACTION_RELOAD = "com.xgimi.dynamicengine.RELOAD";
     public static final String ACTION_TOGGLE_PANEL = "com.xgimi.dynamicengine.TOGGLE_PANEL";
     public static final String ACTION_TOGGLE_HUD = "com.xgimi.dynamicengine.TOGGLE_HUD";
-    public static final String ACTION_TOGGLE_BYPASS = "com.xgimi.dynamicengine.TOGGLE_BYPASS";
 
     private static final long TICK_STEADY_MS = 40L; // ~25 Hz cinema-matched cadence
     private static final long TICK_FADE_MS = 25L;   // 40 Hz smooth perceptual FFTB fading
@@ -50,8 +52,9 @@ public final class DynamicEngineService extends Service {
     private static final long SIGNAL_CONFIRM_MS = 120L;
     private static final int MAX_LOOP_FAILURES = 5;
     private static final long LOOP_HEALTHY_MS = 60_000L;
+    private static final long SHUT_DOWN_WAIT_MS = 12_000L;
 
-    /** Measure mode: the laser pinned to one level, with identity or compensation LUT. RAM only. */
+    /** The laser pinned to one level, with identity or compensation LUT. RAM only. */
     public static final class MeasureHold {
         final int laser;
         final boolean compensated;
@@ -62,9 +65,15 @@ public final class DynamicEngineService extends Service {
         }
     }
 
+    private static final MeasureHold REFERENCE_HOLD = new MeasureHold(XgimiHardwareBridge.FINE_MAX_LASER, false);
+
     public static final class TelemetrySnapshot {
+        public EngineMode mode;              // null while the engine is off
+        public boolean outputWritten;        // The hardware accepted laser and LUT of this mode
+        public long revision;                // CONFIG_REVISION this tick worked with
+        public double lightPct = -1.0;       // Light the laser gives now, 100 at the ceiling; negative = unknown
+        public boolean lightMeasured;        // lightPct comes from the calibration, not from the laser model
         public MeasureHold measure;
-        public boolean measureWritten;       // The hardware accepted the held laser level and LUT
         public String calibrationState = "Motor ist aus";
         public boolean serviceRunning;
         public boolean halDisplayReady;
@@ -172,6 +181,7 @@ public final class DynamicEngineService extends Service {
     private volatile Thread workerThread;
 
     private ConfigStore configStore;
+    private ProjectorOriginals originals;
     private volatile ConfigStore.Settings activeSettings;
 
     private volatile XgimiHardwareBridge bridge;
@@ -210,63 +220,41 @@ public final class DynamicEngineService extends Service {
         return inst != null && inst.bypassActive;
     }
 
-    public static void toggleBypass(Context ctx) {
+    /** The A/B switch for the remote and the on-screen panel. Does nothing while the engine is off or measuring. */
+    public static void toggleDynamics() {
         DynamicEngineService inst = sInstance;
-        if (inst != null) {
-            inst.toggleBypassDirect();
-            return;
-        }
-        Intent i = new Intent(ctx, DynamicEngineService.class);
-        i.setAction(ACTION_TOGGLE_BYPASS);
-        if (Build.VERSION.SDK_INT >= 26) {
-            ctx.startForegroundService(i);
-        } else {
-            ctx.startService(i);
-        }
+        if (inst == null || !inst.activeSettings.enabled || inst.measureHold != null) return;
+        inst.setDynamics(EngineMode.of(inst.activeSettings, inst.bypassActive, null) != EngineMode.DYNAMICS);
     }
 
-    public void toggleBypassDirect() {
-        setBypassDirect(!bypassActive);
+    static String abLabel(ConfigStore.Settings cfg) {
+        if (!cfg.enabled) return "A/B: ENGINE IS OFF";
+        return cfg.dynamicsOn ? "A/B: DYNAMICS ON" : "A/B: DYNAMICS OFF (FULL LASER)";
     }
 
-    public void setBypassDirect(boolean bypass) {
+    /**
+     * Switches the dynamics on, starting the engine if needed, or to the reference picture. Both end stock and
+     * measure mode. Returns the revision a telemetry snapshot must have reached to confirm it.
+     */
+    private synchronized long setDynamics(boolean on) {
+        ConfigStore.Settings next = activeSettings.copy();
+        if (!on && !next.enabled) return CONFIG_REVISION; // The engine is off: nothing to compare with
+        next.enabled = true;
+        next.dynamicsOn = on;
+        measureHold = null;
+        bypassActive = false;
+        configStore.save(next);
+        activeSettings = next;
+        long revision = ++CONFIG_REVISION;
+        mainHandler.post(() -> applyConfigState(activeSettings));
+        return revision;
+    }
+
+    private void setBypassDirect(boolean bypass) {
         if (bypass && measureHold != null) return; // Stock mode would measure a different picture
+        if (bypass && !workerRunning) return;      // With the engine off the projector already runs as it came
         bypassActive = bypass;
         CONFIG_REVISION++;
-        if (!workerRunning) {
-            final boolean stockOn = bypass;
-            new Thread(() -> {
-                XgimiHardwareBridge b = new XgimiHardwareBridge();
-                try {
-                    b.connect();
-                    if (b.isDisplayReady()) {
-                        b.setDynamicBlackType(stockOn
-                                ? XgimiHardwareBridge.DBLE_TYPE_ON
-                                : XgimiHardwareBridge.DBLE_TYPE_OFF);
-                    }
-                    if (b.isTvReady()) {
-                        boolean wantDtm = stockOn || configStore.load().hdr10UseNativeDtm;
-                        b.setHdrDyToneEnabled(wantDtm);
-                    }
-                    TelemetrySnapshot prev = TELEMETRY.get();
-                    TelemetrySnapshot next = new TelemetrySnapshot();
-                    if (prev != null) {
-                        next.isHdr = prev.isHdr;
-                        next.ceilingLaser = prev.ceilingLaser;
-                        next.appliedLaser = prev.appliedLaser;
-                    }
-                    next.serviceRunning = false;
-                    next.bypassActive = stockOn;
-                    next.fftbState = stockOn ? "STOCK" : "OFF";
-                    next.nativeDbleType = b.isDisplayReady() ? b.getDynamicBlackType() : -1;
-                    next.hdrDyTone = b.isTvReady() ? b.getHdrDyToneStatus() : -1;
-                    next.timestampMs = SystemClock.elapsedRealtime();
-                    TELEMETRY.set(next);
-                } finally {
-                    b.disconnect();
-                }
-            }, "DynEngineStockToggle").start();
-        }
     }
 
     private void applyHardwareDolbyTmaxAsync(final int screenSizeInches, final int screenGainPct) {
@@ -292,23 +280,12 @@ public final class DynamicEngineService extends Service {
         t.start();
     }
 
+    /** With the engine off nothing is written: the loop applies the setting when it starts. */
     private void applyHardwareHdrDtmAsync(final boolean enableDtm) {
-        if (bypassActive) return;
+        if (bypassActive || !workerRunning) return;
         Thread t = new Thread(() -> {
             XgimiHardwareBridge cur = bridge;
-            if (cur != null && cur.isTvReady()) {
-                cur.setHdrDyToneEnabled(enableDtm);
-                return;
-            }
-            XgimiHardwareBridge tmp = new XgimiHardwareBridge();
-            try {
-                tmp.connect();
-                if (tmp.isTvReady()) {
-                    tmp.setHdrDyToneEnabled(enableDtm);
-                }
-            } finally {
-                tmp.disconnect();
-            }
+            if (cur != null && cur.isTvReady()) originals.setTone(cur, enableDtm);
         }, "DynEngineHdrDtm");
         t.setDaemon(true);
         t.start();
@@ -469,7 +446,37 @@ public final class DynamicEngineService extends Service {
             if (dtmChanged && !bypassActive) {
                 applyHardwareHdrDtmAsync(next.hdr10UseNativeDtm);
             }
-            mainHandler.post(() -> applyConfigState(next));
+            mainHandler.post(() -> applyConfigState(activeSettings));
+        }
+
+        @Override
+        public long setDynamics(boolean on) {
+            return DynamicEngineService.this.setDynamics(on);
+        }
+
+        @Override
+        public RestoreReport shutDown() {
+            FutureTask<RestoreReport> task = new FutureTask<>(DynamicEngineService.this::shutDownEngine);
+            mainHandler.post(task);
+            try {
+                return task.get(SHUT_DOWN_WAIT_MS, TimeUnit.MILLISECONDS);
+            } catch (Exception e) {
+                Log.w(TAG, "shutDown failed", e);
+                return RestoreReport.failed("Der Projektor hat nicht rechtzeitig geantwortet.");
+            }
+        }
+
+        @Override
+        public boolean openUninstallDialog() {
+            Intent i = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(i);
+                return true;
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Uninstall dialog not available", e);
+                return false;
+            }
         }
 
         @Override
@@ -548,6 +555,7 @@ public final class DynamicEngineService extends Service {
         super.onCreate();
         sInstance = this;
         configStore = new ConfigStore(this);
+        originals = new ProjectorOriginals(configStore.originalsStore());
         activeSettings = configStore.load();
         ensureNotificationChannel();
         overlay = new OverlayController(this, configStore, new OverlayController.Callback() {
@@ -590,7 +598,7 @@ public final class DynamicEngineService extends Service {
         syncWebServerLocked(next);
         if (next.enabled) {
             startForeground(NOTIF_ID, buildNotification("Active — Laser + 256-pt LUT + FFTB"));
-            if (!workerRunning) startLoop();
+            startLoop();
             overlay.setHudVisible(next.hudEnabled);
         } else {
             overlay.setHudVisible(false);
@@ -690,7 +698,7 @@ public final class DynamicEngineService extends Service {
             overlay.togglePanel();
             if (activeSettings.enabled) {
                 startForeground(NOTIF_ID, buildNotification("Active — Laser + 256-pt LUT + FFTB"));
-                if (!workerRunning) startLoop();
+                startLoop();
                 overlay.setHudVisible(activeSettings.hudEnabled);
             }
             return shouldRunService(activeSettings) ? START_STICKY : START_NOT_STICKY;
@@ -698,11 +706,6 @@ public final class DynamicEngineService extends Service {
 
         if (ACTION_TOGGLE_HUD.equals(action)) {
             overlay.setHudVisible(activeSettings.enabled && activeSettings.hudEnabled);
-            return shouldRunService(activeSettings) ? START_STICKY : START_NOT_STICKY;
-        }
-
-        if (ACTION_TOGGLE_BYPASS.equals(action)) {
-            toggleBypassDirect();
             return shouldRunService(activeSettings) ? START_STICKY : START_NOT_STICKY;
         }
 
@@ -722,9 +725,7 @@ public final class DynamicEngineService extends Service {
         syncWebServerLocked(activeSettings);
         if (activeSettings.enabled) {
             startForeground(NOTIF_ID, buildNotification("Active — Laser + 256-pt LUT + FFTB"));
-            if (!workerRunning) {
-                startLoop();
-            }
+            startLoop();
             overlay.setHudVisible(activeSettings.hudEnabled);
         } else {
             overlay.setHudVisible(false);
@@ -773,17 +774,32 @@ public final class DynamicEngineService extends Service {
         return null;
     }
 
+    /** Turns the engine off for good, always restoring, even if the loop was not running. Main thread only. */
+    private RestoreReport shutDownEngine() {
+        ConfigStore.Settings next = activeSettings.copy();
+        next.enabled = false;
+        configStore.save(next);
+        activeSettings = next;
+        CONFIG_REVISION++;
+        RestoreReport report = stopLoopAndRestore(true);
+        applyConfigState(next);
+        return report;
+    }
+
     private synchronized void startLoop() {
-        if (workerRunning) return;
+        // A loop that gave up after repeated errors leaves a dead thread behind and may start again
+        if (workerRunning && workerThread != null && workerThread.isAlive()) return;
+        originals.allowEngine();
         workerRunning = true;
         measureHold = null; // A request that raced with the last stop must not pin this run
         workerThread = new Thread(this::runControlLoop, "DynEngineLoop");
         workerThread.start();
     }
 
-    private synchronized void stopLoopAndRestore(boolean hidePanelToo) {
+    private synchronized RestoreReport stopLoopAndRestore(boolean hidePanelToo) {
         workerRunning = false;
         measureHold = null;
+        bypassActive = false;
         Thread t = workerThread;
         workerThread = null;
         if (t != null) {
@@ -795,7 +811,8 @@ public final class DynamicEngineService extends Service {
             overlay.setHudVisible(false);
             if (hidePanelToo) overlay.hidePanel();
         }
-        restoreHardwareBaseline();
+        RestoreReport report = restoreHardwareBaseline();
+        originals.giveBack(bridge, report);
         closeCaptureQuietly();
         if (bridge != null) {
             bridge.disconnect();
@@ -803,11 +820,13 @@ public final class DynamicEngineService extends Service {
         }
         TelemetrySnapshot snap = new TelemetrySnapshot();
         snap.serviceRunning = false;
+        snap.revision = CONFIG_REVISION;
         snap.timestampMs = SystemClock.elapsedRealtime();
         TELEMETRY.set(snap);
         if (overlay != null && overlay.isPanelVisible()) {
             overlay.updateTelemetry(snap);
         }
+        return report;
     }
 
     private void stopIoThreads() {
@@ -927,6 +946,7 @@ public final class DynamicEngineService extends Service {
                 closeCaptureQuietly();
                 TelemetrySnapshot snap = new TelemetrySnapshot();
                 snap.lastError = "Engine error: " + t;
+                snap.revision = CONFIG_REVISION;
                 snap.timestampMs = SystemClock.elapsedRealtime();
                 TELEMETRY.set(snap);
                 if (snap.timestampMs - startedMs >= LOOP_HEALTHY_MS) failures = 0;
@@ -992,13 +1012,13 @@ public final class DynamicEngineService extends Service {
             if (bridge.isDisplayReady()) {
                 ensureLaserGateOpen();
                 bridge.setLaserLevel(baselineCeilingLaser);
-                bridge.setDynamicBlackType(XgimiHardwareBridge.DBLE_TYPE_ON);
+                originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_ON);
             }
             if (bridge.isLutReady()) {
                 bridge.restoreIdentityLutOnly();
             }
             if (bridge.isTvReady()) {
-                bridge.setHdrDyToneEnabled(true);
+                originals.setTone(bridge, true);
                 hdrDyTone = bridge.getHdrDyToneStatus();
             }
             nativeDbleType = bridge.isDisplayReady() ? bridge.getDynamicBlackType() : -1;
@@ -1008,7 +1028,7 @@ public final class DynamicEngineService extends Service {
                     SystemClock.elapsedRealtime());
             boolean wantDtm = initCfg != null && initCfg.hdr10UseNativeDtm;
             if (bridge.isTvReady() && (hdrDyTone > 0) != wantDtm) {
-                bridge.setHdrDyToneEnabled(wantDtm);
+                originals.setTone(bridge, wantDtm);
                 hdrDyTone = bridge.getHdrDyToneStatus();
             }
         }
@@ -1052,15 +1072,20 @@ public final class DynamicEngineService extends Service {
 
         long lastSeenConfigRev = CONFIG_REVISION;
         long prevTickStartNs = 0L;
-        boolean prevMeasuring = false;
+        boolean prevHolding = false;
         while (isCurrentWorker()) {
             long tickStartNs = System.nanoTime();
             if (prevTickStartNs != 0L) stats.recordNs(LoopStats.TICK_PERIOD, prevTickStartNs, tickStartNs);
             prevTickStartNs = tickStartNs;
             long nowMs = SystemClock.elapsedRealtime();
+            long curConfigRev = CONFIG_REVISION; // Read before the settings: a snapshot must never claim newer ones
             ConfigStore.Settings cfg = activeSettings;
             if (!cfg.enabled) break;
-            long curConfigRev = CONFIG_REVISION;
+            // Read once per tick: all three inputs may change at any time
+            final MeasureHold measureNow = measureHold;
+            final EngineMode mode = EngineMode.of(cfg, bypassActive, measureNow);
+            final MeasureHold hold = (mode == EngineMode.REFERENCE) ? REFERENCE_HOLD : measureNow;
+            final boolean bypassNow = mode == EngineMode.STOCK;
             if (curConfigRev != lastSeenConfigRev) {
                 lastSeenConfigRev = curConfigRev;
                 jointEngine.releaseStaticHold();
@@ -1081,23 +1106,22 @@ public final class DynamicEngineService extends Service {
                 if (nowHdr != prevHdr) {
                     // Signal mode changed (SDR <-> HDR10): pure RAM-only identity LUT reset (never touch NVRAM gamma)
                     final boolean openGate = fftbEngine.isLaserBlanked() || laserGateNeedsOpenRetry;
-                    final boolean keepStock = bypassActive;
                     fftbEngine.reset();
                     output.runExclusive(() -> {
                         if (openGate) ensureLaserGateOpen();
                         jointEngine.reset();
-                        if (keepStock) {
+                        if (bypassNow) {
                             if (bridge.isDisplayReady()) {
-                                bridge.setDynamicBlackType(XgimiHardwareBridge.DBLE_TYPE_ON);
+                                originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_ON);
                             }
                             if (bridge.isTvReady()) {
-                                bridge.setHdrDyToneEnabled(true);
+                                originals.setTone(bridge, true);
                             }
                         } else {
                             bridge.restoreIdentityLutOnly();
                             boolean wantDtm = cfg.hdr10UseNativeDtm;
                             if (bridge.isTvReady() && (bridge.getHdrDyToneStatus() > 0) != wantDtm) {
-                                bridge.setHdrDyToneEnabled(wantDtm);
+                                originals.setTone(bridge, wantDtm);
                             }
                         }
                         lastAppliedLaser = -1;
@@ -1108,7 +1132,7 @@ public final class DynamicEngineService extends Service {
                     if (bridge.isDisplayReady()) {
                         int[] hdrInfo = bridge.refreshDisplayBounds();
                         int switchedMode = bridge.getRawDlpLumensMode();
-                        if (!keepStock) {
+                        if (!bypassNow) {
                             baselineCeilingLaser = SignalState.ceiling(
                                     hdrInfo, bridge.getMaxLaser(), baselineCeilingLaser, lastEngineLaser > 0);
                         }
@@ -1123,7 +1147,7 @@ public final class DynamicEngineService extends Service {
                         hdrDyTone = bridge.getHdrDyToneStatus();
                     }
                     prevHdr = nowHdr;
-                } else if (!bypassActive && st.lumens != null) {
+                } else if (!bypassNow && st.lumens != null) {
                     // Track user brightness / Eco mode / Eye-Protection changes dynamically
                     int ceiling = SignalState.ceiling(
                             st.lumens, bridge.getMaxLaser(), baselineCeilingLaser, lastEngineLaser > 0);
@@ -1146,7 +1170,7 @@ public final class DynamicEngineService extends Service {
                 activeSignalProfile = curProfile;
                 if (curProfile != prevProfile) {
                     prevProfile = curProfile;
-                    if (!bypassActive && cfg.autoIrisPerFormat) {
+                    if (!bypassNow && cfg.autoIrisPerFormat) {
                         int wantedIris = cfg.irisModeForProfile(curProfile);
                         if (wantedIris != cfg.irisMode) {
                             ConfigStore.Settings synced = cfg.copy();
@@ -1178,7 +1202,7 @@ public final class DynamicEngineService extends Service {
                         }
                     }
                 }
-                if (!bypassActive && cfg.blockNativeDble && isNativeDbleActive(st.dbleType)) {
+                if (!bypassNow && cfg.blockNativeDble && isNativeDbleActive(st.dbleType)) {
                     final int[] dble = { st.dbleType };
                     final long dbleNowMs = nowMs;
                     output.runExclusive(() -> dble[0] = checkAndSuppressNativeDble(true, dbleNowMs));
@@ -1196,8 +1220,6 @@ public final class DynamicEngineService extends Service {
             }
 
             boolean captured = false;
-            final MeasureHold hold = measureHold; // Read once: it may change at any time
-            boolean bypassNow = hold == null && bypassActive;
             // With a calibration only true black may switch the laser off, never dark grey
             final int fftbSensitivity = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser) != null
                     ? ConfigStore.FFTB_STRICT : cfg.fftbSensitivity;
@@ -1264,9 +1286,9 @@ public final class DynamicEngineService extends Service {
                 fftbEngine.reset();
             }
 
-            // Entering or leaving measure mode starts the engine and FFTB from scratch
-            if ((hold != null) != prevMeasuring) {
-                prevMeasuring = hold != null;
+            // Entering or leaving a held laser starts the engine and FFTB from scratch
+            if (mode.holdsLaser() != prevHolding) {
+                prevHolding = mode.holdsLaser();
                 if (fftbEngine.isLaserBlanked() || laserGateNeedsOpenRetry) ensureLaserGateOpen();
                 fftbEngine.reset();
                 output.runExclusive(() -> {
@@ -1305,10 +1327,10 @@ public final class DynamicEngineService extends Service {
                     commitLutAndLaserOrdered(idRgb, baselineCeilingLaser);
                     ensureLaserGateOpen();
                     if (bridge.isDisplayReady()) {
-                        bridge.setDynamicBlackType(XgimiHardwareBridge.DBLE_TYPE_ON);
+                        originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_ON);
                     }
                     if (bridge.isTvReady()) {
-                        bridge.setHdrDyToneEnabled(true);
+                        originals.setTone(bridge, true);
                     }
                     lastAppliedLaser = -1;
                     hasAppliedLut = false;
@@ -1320,10 +1342,10 @@ public final class DynamicEngineService extends Service {
             } else if (!bypassNow && prevBypass) {
                 output.runExclusive(() -> {
                     if (bridge.isDisplayReady()) {
-                        bridge.setDynamicBlackType(XgimiHardwareBridge.DBLE_TYPE_OFF);
+                        originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_OFF);
                     }
                     if (bridge.isTvReady()) {
-                        bridge.setHdrDyToneEnabled(cfg.hdr10UseNativeDtm);
+                        originals.setTone(bridge, cfg.hdr10UseNativeDtm);
                     }
                     jointEngine.reset();
                     fftbEngine.reset();
@@ -1430,9 +1452,11 @@ public final class DynamicEngineService extends Service {
             snap.serviceRunning = true;
             String inactive = LaserCalibration.inactiveReason(cfg, prevHdr, hdrType, baselineCeilingLaser);
             snap.calibrationState = (inactive == null) ? "aktiv" : "inaktiv: " + inactive;
-            snap.measure = (hold != null) ? new MeasureHold(outLaser, heldCompensated) : null;
-            snap.measureWritten = hold != null && lastAppliedLaser == outLaser
-                    && hasAppliedLut && Arrays.equals(lastAppliedLut[1], outLut);
+            snap.mode = mode;
+            snap.revision = curConfigRev;
+            snap.measure = (mode == EngineMode.MEASURE) ? new MeasureHold(outLaser, heldCompensated) : null;
+            snap.outputWritten = bypassNow || lastAppliedLaser > 0 && hasAppliedLut
+                    && (hold == null || lastAppliedLaser == outLaser && Arrays.equals(lastAppliedLut[1], outLut));
             snap.halDisplayReady = bridge.isDisplayReady();
             snap.halTvReady = bridge.isTvReady();
             snap.halLutReady = bridge.isLutReady();
@@ -1455,6 +1479,13 @@ public final class DynamicEngineService extends Service {
             snap.dvPicMode = dvPicMode;
             snap.ceilingLaser = baselineCeilingLaser;
             snap.appliedLaser = outLaser;
+            if (!bypassNow) { // Native DBLE moves the laser itself
+                LaserCalibration light = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
+                snap.lightMeasured = light != null;
+                snap.lightPct = fftbEngine.isLaserBlanked() ? 0.0 : 100.0 * (light != null
+                        ? light.luminanceAt(outLaser)
+                        : DynamicLutSolver.laserToOptical(outLaser, baselineCeilingLaser, cfg.laserCurveMode));
+            }
             snap.targetOpticalRatio = outRatio;
             snap.intraSceneScatterNits = (jointRes != null) ? jointRes.intraSceneScatterNits : 0.0;
             snap.hwCurrentRgb = cachedHwRgb;
@@ -1567,7 +1598,7 @@ public final class DynamicEngineService extends Service {
                 || curType == XgimiHardwareBridge.DBLE_TYPE_PAUSE)) {
             if (lastDbleSuppressAttemptMs < 0L || (nowMs - lastDbleSuppressAttemptMs) >= 1000L) {
                 lastDbleSuppressAttemptMs = nowMs;
-                if (bridge.setDynamicBlackType(XgimiHardwareBridge.DBLE_TYPE_OFF)) {
+                if (originals.setDble(bridge, XgimiHardwareBridge.DBLE_TYPE_OFF)) {
                     dbleSuppressCount++;
                     curType = bridge.getDynamicBlackType();
                     // Re-assert exact engine laser level on next commit in case DBLE-off touched DAC
@@ -1644,34 +1675,41 @@ public final class DynamicEngineService extends Service {
         return false;
     }
 
-    private void restoreHardwareBaseline() {
+    /** Gives laser and LUT back. Native DBLE and tone mapping are left alone: the loop also calls this to retry. */
+    private RestoreReport restoreHardwareBaseline() {
+        RestoreReport report = new RestoreReport();
         try {
             if (bridge == null) {
                 bridge = new XgimiHardwareBridge();
                 bridge.connect();
             }
-            if (bridge.isDisplayReady()) {
-                ensureLaserGateOpen();
-                // Only undo our own dimming, from this run or from one that was killed; a service that
-                // never ran must not push its default level
-                int ceiling = lastEngineLaser > 0 ? baselineCeilingLaser
-                        : configStore.isHardwareSessionDirty() ? SignalState.ceiling(bridge.refreshDisplayBounds(),
-                                bridge.getMaxLaser(), configStore.getSavedCeilingLaser(bridge.getMaxLaser()), true)
-                        : -1;
-                if (ceiling < 0 || bridge.setLaserLevel(ceiling)) {
-                    if (ceiling > 0) lastEngineLaser = ceiling;
+            boolean gateOpen = ensureLaserGateOpen() && bridge.getScreenOnOffState() != 0;
+            report.add("gate", gateOpen ? RestoreReport.State.OK : RestoreReport.State.FAILED, "");
+            if (configStore.isHardwareSessionDirty()) {
+                // The brightness slider may have moved since the engine last ran, so ask for it again
+                int ceiling = SignalState.ceiling(bridge.refreshDisplayBounds(), bridge.getMaxLaser(),
+                        configStore.getSavedCeilingLaser(bridge.getMaxLaser()), true);
+                boolean written = bridge.setLaserLevel(ceiling);
+                int now = written ? bridge.getLaserLevel() : -1;
+                boolean back = written && (now < 0 || now >= ceiling * 0.7); // Reads back about 1.15x the level
+                if (back) {
+                    lastEngineLaser = ceiling;
                     configStore.markHardwareSessionClean();
                 }
+                report.add("laser", back ? RestoreReport.State.OK : RestoreReport.State.FAILED, "" + ceiling);
+            } else {
+                report.add("laser", RestoreReport.State.UNCHANGED, "");
             }
-            if (bridge.isLutReady() || bridge.isTvReady()) {
-                bridge.restoreIdentityLutAndGamma(baselineGammaLevel, baselineGammaWasHdr);
-            }
+            boolean lutBack = bridge.restoreIdentityLutAndGamma(baselineGammaLevel, baselineGammaWasHdr);
+            report.add("lut", lutBack ? RestoreReport.State.OK : RestoreReport.State.FAILED, "");
         } catch (Throwable t) {
             Log.w(TAG, "restoreHardwareBaseline err: " + t.getMessage());
+            report.add("engine", RestoreReport.State.FAILED, "" + t.getMessage());
         }
         lastAppliedLaser = -1;
         hasAppliedLut = false;
         setInverseLut(null);
+        return report;
     }
 
     private void openVssWithFallback() {

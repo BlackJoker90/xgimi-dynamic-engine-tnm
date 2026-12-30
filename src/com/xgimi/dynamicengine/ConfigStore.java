@@ -237,6 +237,8 @@ public final class ConfigStore {
     private static final String KEY_ANSI_CONTRAST_RATIO = "ansi_contrast_ratio";
 
     // Crash/SIGKILL hardware baseline recovery keys
+    private static final String KEY_DYNAMICS_ON = "dynamics_on";
+    private static final String KEY_HW_ORIGINALS = "hw_originals";
     private static final String KEY_HW_DIRTY_SESSION = "hw_dirty_session";
     private static final String KEY_HW_SAVED_CEILING = "hw_saved_ceiling_laser";
     private static final String KEY_HW_SAVED_LUMENS_MODE = "hw_saved_lumens_mode";
@@ -307,7 +309,8 @@ public final class ConfigStore {
         public int fftbSensitivity = FFTB_VIDEO_BLACK;
         public int fftbFadeMode = FFTB_FADE_CINEMA;
         public int subtitleMaskPct = 14;         // 0..25%
-        public boolean hudEnabled = true;
+        public boolean hudEnabled = false;       // A status line in the picture would spoil measuring and A/B
+        public boolean dynamicsOn = true;        // The A/B switch; only ever false while the engine is enabled
         public boolean webUiEnabled = true;
         public int webUiPort = DEFAULT_WEB_UI_PORT;
         public boolean webUiPinEnabled = false;
@@ -593,6 +596,7 @@ public final class ConfigStore {
             s.fftbFadeMode = fftbFadeMode;
             s.subtitleMaskPct = subtitleMaskPct;
             s.hudEnabled = hudEnabled;
+            s.dynamicsOn = dynamicsOn;
             s.webUiEnabled = webUiEnabled;
             s.webUiPort = webUiPort;
             s.webUiPinEnabled = webUiPinEnabled;
@@ -731,7 +735,8 @@ public final class ConfigStore {
         s.fftbFadeMode = clamp(prefs.getInt(KEY_FFTB_FADE_MODE, FFTB_FADE_CINEMA),
                 FFTB_FADE_INSTANT, FFTB_FADE_SLOW);
         s.subtitleMaskPct = clamp(prefs.getInt(KEY_SUBTITLE_MASK_PCT, 14), 0, 25);
-        s.hudEnabled = prefs.getBoolean(KEY_HUD_ENABLED, true);
+        s.hudEnabled = prefs.getBoolean(KEY_HUD_ENABLED, false);
+        s.dynamicsOn = prefs.getBoolean(KEY_DYNAMICS_ON, true);
         s.webUiEnabled = prefs.getBoolean(KEY_WEB_UI_ENABLED, true);
         s.webUiPort = clamp(prefs.getInt(KEY_WEB_UI_PORT, DEFAULT_WEB_UI_PORT), 1024, 65535);
         s.laserCurveMode = clamp(prefs.getInt(KEY_LASER_CURVE_MODE, LASER_CURVE_SOFT_DIODE),
@@ -790,6 +795,7 @@ public final class ConfigStore {
         boolean pinOn = s.webUiPinEnabled && !pin.isEmpty();
         s.webUiPinEnabled = pinOn;
         s.webUiPin = pin;
+        if (!s.enabled) s.dynamicsOn = true; // Turning the engine on again must start with the dynamics
         prefs.edit()
                 .putBoolean(KEY_ENABLED, s.enabled)
                 .putInt(KEY_SDR_DIMMING_FLOOR, clamp(s.sdrDimmingFloor, 3, 300))
@@ -844,6 +850,7 @@ public final class ConfigStore {
                 .putInt(KEY_FFTB_FADE_MODE, clamp(s.fftbFadeMode, FFTB_FADE_INSTANT, FFTB_FADE_SLOW))
                 .putInt(KEY_SUBTITLE_MASK_PCT, clamp(s.subtitleMaskPct, 0, 25))
                 .putBoolean(KEY_HUD_ENABLED, s.hudEnabled)
+                .putBoolean(KEY_DYNAMICS_ON, s.dynamicsOn)
                 .putBoolean(KEY_WEB_UI_ENABLED, s.webUiEnabled)
                 .putInt(KEY_WEB_UI_PORT, clamp(s.webUiPort, 1024, 65535))
                 .putBoolean(KEY_WEB_UI_PIN_ENABLED, pinOn)
@@ -973,6 +980,14 @@ public final class ConfigStore {
         prefs.edit()
                 .putBoolean(KEY_HW_DIRTY_SESSION, false)
                 .apply();
+    }
+
+    /** Kept next to the hardware session, not in Settings: no preset, reset or backup may touch it. */
+    ProjectorOriginals.Store originalsStore() {
+        return new ProjectorOriginals.Store() {
+            @Override public String load() { return prefs.getString(KEY_HW_ORIGINALS, ""); }
+            @Override public void save(String text) { prefs.edit().putString(KEY_HW_ORIGINALS, text).commit(); }
+        };
     }
 
     public synchronized boolean isHardwareSessionDirty() {

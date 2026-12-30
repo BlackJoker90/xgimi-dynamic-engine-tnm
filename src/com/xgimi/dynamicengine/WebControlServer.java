@@ -45,17 +45,21 @@ public final class WebControlServer {
         default ProfilePresets getProfilePresets() { return ProfilePresets.defaults(getSettings()); }
         default void updateProfilePresets(ProfilePresets presets) {}
         default boolean setDolbyVisionPicMode(int mode) { return false; }
+        /** The A/B switch. Returns the revision that telemetry has to reach to confirm it. */
+        default long setDynamics(boolean on) { return 0L; }
+        /** Turns the engine off and gives the projector back everything the engine changed. */
+        default RestoreReport shutDown() { return RestoreReport.failed("Not available"); }
+        /** Asks Android to show its uninstall question on the projector; false if it has no such dialog. */
+        default boolean openUninstallDialog() { return false; }
         /** Enters or (null) leaves measure mode; returns why it cannot, or null. */
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
     }
 
-    static final String VERSION = "1.11.0-tnm.3";
+    static final String VERSION = "1.11.0-tnm.4";
     private static final String COOKIE_NAME = "XGIMI_SID";
     private static final int MAX_SESSIONS = 16;
     private static final long SESSION_TTL_MS = 24L * 60L * 60L * 1000L;
     private static final ThreadLocal<String> CURRENT_ORIGIN = new ThreadLocal<>();
-    private static final String PWA_MANIFEST = "{\"name\":\"XGIMI Titan Noir Dynamic Engine\",\"short_name\":\"Titan Noir\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#080B10\",\"theme_color\":\"#080B10\",\"icons\":[{\"src\":\"/icon.svg\",\"sizes\":\"any\",\"type\":\"image/svg+xml\"}]}";
-    private static final String PWA_ICON_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect width=\"128\" height=\"128\" rx=\"28\" fill=\"#080B10\"/><circle cx=\"64\" cy=\"64\" r=\"40\" fill=\"none\" stroke=\"#25D3B6\" stroke-width=\"8\"/><circle cx=\"64\" cy=\"64\" r=\"16\" fill=\"#25D3B6\"/></svg>";
     private static final int MAX_BAD_ATTEMPTS = 5;
     private static final long LOCKOUT_MS = 60_000L;
     private static final int MAX_REQUEST_BYTES = 16 * 1024;
@@ -187,6 +191,7 @@ public final class WebControlServer {
             String cookieHeader = null;
             String authHeader = null;
             String originHeader = null;
+            String hostHeader = "";
             int headerCount = 0;
             while (true) {
                 String line = readLineAscii(in, MAX_HEADER_LINE_BYTES);
@@ -213,6 +218,8 @@ public final class WebControlServer {
                     authHeader = val;
                 } else if ("origin".equals(name)) {
                     originHeader = val;
+                } else if ("host".equals(name)) {
+                    hostHeader = val;
                 }
             }
             CURRENT_ORIGIN.set(originHeader);
@@ -244,22 +251,13 @@ public final class WebControlServer {
                 body = new String(buf, 0, read, StandardCharsets.UTF_8);
             }
 
-            if ("GET".equals(method) && "/".equals(path)) {
+            if ("GET".equals(method) && "/experte".equals(path)) {
                 sendHtml(out, 200, HTML_PAGE);
                 return;
             }
-            if ("GET".equals(method) && "/messen".equals(path)) {
-                sendHtml(out, 200, MeasurePage.HTML);
-                return;
-            }
-            if ("GET".equals(method) && "/manifest.webmanifest".equals(path)) {
-                sendResponse(out, 200, "application/manifest+json; charset=utf-8",
-                        PWA_MANIFEST.getBytes(StandardCharsets.UTF_8), null);
-                return;
-            }
-            if ("GET".equals(method) && "/icon.svg".equals(path)) {
-                sendResponse(out, 200, "image/svg+xml; charset=utf-8",
-                        PWA_ICON_SVG.getBytes(StandardCharsets.UTF_8), null);
+            WebAssets asset = "GET".equals(method) ? WebAssets.find(path) : null;
+            if (asset != null) {
+                sendResponse(out, 200, asset.contentType, asset.body, null);
                 return;
             }
             if ("GET".equals(method) && "/api/discover".equals(path)) {
@@ -332,6 +330,19 @@ public final class WebControlServer {
                     return;
                 }
                 handleMeasure(out, body);
+                return;
+            }
+            if ("POST".equals(method) && ("/api/dynamics".equals(path) || "/api/remove".equals(path))) {
+                if (!isAuthorized(sid)) {
+                    sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                    return;
+                }
+                if (originHeader != null && !originHeader.endsWith("://" + hostHeader)) {
+                    sendJson(out, 403, "{\"error\":\"Only this page may do that\"}", null);
+                    return;
+                }
+                if ("/api/dynamics".equals(path)) handleDynamics(out, body);
+                else handleRemove(out, body);
                 return;
             }
             if ("POST".equals(method) && "/api/reset".equals(path)) {
@@ -555,6 +566,45 @@ public final class WebControlServer {
         sendJson(out, 200, "{\"ok\":true}", null);
     }
 
+    private static Boolean readFlag(String body, String name) {
+        try {
+            return asBool(parseFlatJsonObject(body).get(name));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private void handleDynamics(OutputStream out, String body) throws IOException {
+        Boolean on = readFlag(body, "on");
+        if (on == null) {
+            sendJson(out, 400, "{\"error\":\"Expected on: true or false\"}", null);
+            return;
+        }
+        sendJson(out, 200, "{\"revision\":" + backend.setDynamics(on) + "}", null);
+    }
+
+    /** Stops and restores; the uninstall question only appears once nothing is left on the projector. */
+    private void handleRemove(OutputStream out, String body) throws IOException {
+        Boolean uninstall = readFlag(body, "uninstall");
+        if (uninstall == null) {
+            sendJson(out, 400, "{\"error\":\"Expected uninstall: true or false\"}", null);
+            return;
+        }
+        RestoreReport report = backend.shutDown();
+        String dialog = !uninstall || !report.complete() ? "none"
+                : backend.openUninstallDialog() ? "requested" : "unavailable";
+        StringBuilder sb = new StringBuilder("{\"complete\":").append(report.complete());
+        sb.append(",\"dialog\":\"").append(dialog).append("\",\"steps\":[");
+        String sep = "";
+        for (RestoreReport.Step s : report.steps) {
+            sb.append(sep).append("{\"part\":\"").append(jsonEscape(s.part)).append("\",\"state\":\"")
+                    .append(s.state.name().toLowerCase(Locale.ROOT)).append("\",\"detail\":\"")
+                    .append(jsonEscape(s.detail)).append("\"}");
+            sep = ",";
+        }
+        sendJson(out, 200, sb.append("]}").toString(), null);
+    }
+
     private void handleResetDefaults(OutputStream out) throws IOException {
         ConfigStore.Settings current = backend.getSettings();
         if (current == null) {
@@ -564,6 +614,7 @@ public final class WebControlServer {
         ConfigStore.Settings def = new ConfigStore.Settings();
         ConfigStore.applyScreenBaselineBoth(def, true);
         def.enabled = current.enabled;
+        def.dynamicsOn = current.dynamicsOn;
         def.webUiEnabled = current.webUiEnabled;
         def.webUiPort = current.webUiPort;
         def.webUiPinEnabled = current.webUiPinEnabled;
@@ -774,6 +825,7 @@ public final class WebControlServer {
             case 204: reason = "No Content"; break;
             case 400: reason = "Bad Request"; break;
             case 401: reason = "Unauthorized"; break;
+            case 403: reason = "Forbidden"; break;
             case 404: reason = "Not Found"; break;
             case 409: reason = "Conflict"; break;
             case 413: reason = "Payload Too Large"; break;
@@ -790,7 +842,8 @@ public final class WebControlServer {
         hdr.append("X-Content-Type-Options: nosniff\r\n");
         hdr.append("X-Frame-Options: DENY\r\n");
         hdr.append("Referrer-Policy: no-referrer\r\n");
-        hdr.append("Cache-Control: no-store\r\n");
+        hdr.append("Cache-Control: ")
+                .append(contentType.startsWith("font/") ? "max-age=31536000, immutable" : "no-store").append("\r\n");
         if (origin != null && !origin.isEmpty()) {
             hdr.append("Access-Control-Allow-Origin: ").append(origin.replaceAll("[\\r\\n]", "")).append("\r\n");
             hdr.append("Access-Control-Allow-Credentials: true\r\n");
@@ -822,11 +875,17 @@ public final class WebControlServer {
     private static void appendTelemetryFields(StringBuilder sb, DynamicEngineService.TelemetrySnapshot t) {
         if (t == null) t = new DynamicEngineService.TelemetrySnapshot();
         sb.append("\"running\":").append(t.serviceRunning);
+        sb.append(",\"mode\":\"").append(t.mode == null ? "off" : t.mode.name().toLowerCase(Locale.ROOT)).append('"');
+        sb.append(",\"written\":").append(t.outputWritten);
+        sb.append(",\"revision\":").append(t.revision);
+        sb.append(",\"configRevision\":").append(DynamicEngineService.CONFIG_REVISION);
+        sb.append(",\"lightPct\":").append(String.format(Locale.US, "%.2f", t.lightPct));
+        sb.append(",\"lightMeasured\":").append(t.lightMeasured);
         DynamicEngineService.MeasureHold hold = t.measure;
         sb.append(",\"calibrationState\":\"").append(jsonEscape(t.calibrationState)).append('"');
         sb.append(",\"measure\":").append(hold == null ? "null"
                 : "{\"laser\":" + hold.laser + ",\"compensated\":" + hold.compensated
-                + ",\"written\":" + t.measureWritten + "}");
+                + ",\"written\":" + t.outputWritten + "}");
         sb.append(",\"halDisplayReady\":").append(t.halDisplayReady);
         sb.append(",\"halTvReady\":").append(t.halTvReady);
         sb.append(",\"halLutReady\":").append(t.halLutReady);
@@ -913,7 +972,7 @@ public final class WebControlServer {
         return sb.toString();
     }
 
-    /** One row per measured level: [laser, R %, G %, B %]. */
+    /** One row per measured level: [laser, R %, G %, B %, luminance %]. */
     private static String calibrationTableJson(String text) {
         LaserCalibration cal = LaserCalibration.forText(text);
         StringBuilder sb = new StringBuilder("[");
@@ -921,7 +980,8 @@ public final class WebControlServer {
             for (int level : cal.levels()) {
                 if (sb.length() > 1) sb.append(',');
                 double[] l = cal.lightAt(level);
-                sb.append(String.format(Locale.US, "[%d,%.1f,%.1f,%.1f]", level, l[0] * 100, l[1] * 100, l[2] * 100));
+                sb.append(String.format(Locale.US, "[%d,%.1f,%.1f,%.1f,%.1f]",
+                        level, l[0] * 100, l[1] * 100, l[2] * 100, cal.luminanceAt(level) * 100));
             }
         }
         return sb.append(']').toString();
@@ -937,6 +997,7 @@ public final class WebControlServer {
         StringBuilder sb = new StringBuilder(5600);
         sb.append("{\"version\":\"").append(VERSION).append("\",\"bypass\":").append(bypassActive).append(",\"settings\":{");
         sb.append("\"enabled\":").append(s.enabled);
+        sb.append(",\"dynamicsOn\":").append(s.dynamicsOn);
         sb.append(",\"bypass\":").append(bypassActive);
         sb.append(",\"webUiPinEnabled\":").append(s.isWebPinActive());
         sb.append(",\"screenSizeInches\":").append(s.hdrScreenSizeInches);
@@ -1350,7 +1411,7 @@ public final class WebControlServer {
             "    </div>\n" +
             "    <div id=\"setupCard\" class=\"card\" style=\"padding:12px;\">\n" +
             "      <div class=\"tab-grp\">Setup &amp; Tools</div>\n" +
-            "      <div class=\"sub\" style=\"margin-bottom:6px;\"><a href=\"/messen\" style=\"color:var(--cyan);\">Messen &amp; Kalibrieren (/messen)</a></div>\n" +
+            "      <div class=\"sub\" style=\"margin-bottom:6px;\"><a href=\"/\" style=\"color:var(--cyan);\">Zur deutschen Oberfl&auml;che (A/B, Kalibrieren, Entfernen)</a></div>\n" +
             "      <div class=\"tab-grid-3\">\n" +
             "        <button id=\"tabGlobal\" class=\"on\" onclick=\"selectTab('global',false)\">General</button>\n" +
             "        <button id=\"tabPresets\" onclick=\"selectTab('presets',false)\">Presets</button>\n" +
@@ -2164,7 +2225,7 @@ public final class WebControlServer {
             "  if(followTv&&cfgState&&editProf!==liveProfileFromTel(t)){renderCfg(cfgState);return;}\n" +
             "  const lp=t.ceil>0?Math.round(100*t.laser/t.ceil):0;\n" +
             "  const sig=t.hdrLabel||(t.hdr?'HDR10':'SDR');\n" +
-            "  const modeStr=t.measure?'Measure mode, laser held (/messen)':t.bypass?'Stock Mode':(t.running?'App Active':'Engine Off');\n" +
+            "  const modeStr=t.measure?'Measure mode, laser held':t.mode==='reference'?'A/B: dynamics off, full laser':t.bypass?'Stock Mode':(t.running?'App Active':'Engine Off');\n" +
             "  const vs=$('vSigState');if(vs){vs.textContent=sig+' • '+modeStr;vs.style.color=t.bypass?'var(--amber)':(t.running?'var(--cyan)':'var(--muted)');}\n" +
             "  const vl=$('vLaser');if(vl){vl.textContent=t.bypass?('Native DBLE (Base '+(t.ceil||1000)+')'):(t.blanked?'Blackout (0%)':(t.ceil>0?(lp+'% ('+t.laser+'/'+t.ceil+')'):'--'));vl.style.color=t.bypass?'var(--amber)':'var(--acc)';}\n" +
             "  const sbs=$('sbSig');if(sbs)sbs.textContent=sig+(t.bypass?' • STOCK':'');\n" +

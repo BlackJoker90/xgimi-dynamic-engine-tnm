@@ -150,7 +150,7 @@ public final class RemoteHotkeyService extends AccessibilityService {
                 if (lastMuteDownMs > 0L && (now - lastMuteDownMs) <= DOUBLE_TAP_WINDOW_MS) {
                     lastMuteDownMs = 0L;
                     // Pass 2nd MUTE through so mute state toggles back to unmuted
-                    toggleBypass();
+                    toggleDynamics();
                 } else {
                     lastMuteDownMs = now;
                 }
@@ -255,14 +255,14 @@ public final class RemoteHotkeyService extends AccessibilityService {
         }
     }
 
-    private void toggleBypass() {
+    private void toggleDynamics() {
         sTriggerCount++;
         try {
-            DynamicEngineService.toggleBypass(this);
+            DynamicEngineService.toggleDynamics();
             sLastTriggerError = "";
         } catch (Throwable t) {
             sLastTriggerError = t.getClass().getSimpleName() + ": " + t.getMessage();
-            Log.w(TAG, "toggleBypass err: " + sLastTriggerError);
+            Log.w(TAG, "toggleDynamics err: " + sLastTriggerError);
         }
     }
 

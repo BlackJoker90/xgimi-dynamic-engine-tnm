@@ -1,0 +1,289 @@
+package com.xgimi.dynamicengine;
+
+import java.io.DataInputStream;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
+/** The A/B switch, giving the projector's own settings back, and the removal over the web page. */
+final class AbAndRemovalTests {
+    private AbAndRemovalTests() {}
+
+    static void run() {
+        try {
+            testEngineMode();
+            testOriginalsAreGivenBack();
+            testOriginalsPerPictureMode();
+            testOriginalsRefuseWhatCannotBeUndone();
+            testEndpoints();
+            testSwitchSurvivesOtherWrites();
+        } catch (Exception e) {
+            e.printStackTrace(System.out);
+            check("AbAndRemovalTests ran without an exception: " + e, false);
+        }
+    }
+
+    private static void check(String name, boolean cond) { DynamicEngineUnitTests.check(name, cond); }
+
+    private static void testEngineMode() {
+        ConfigStore.Settings on = new ConfigStore.Settings();
+        ConfigStore.Settings off = new ConfigStore.Settings();
+        off.dynamicsOn = false;
+        DynamicEngineService.MeasureHold hold = new DynamicEngineService.MeasureHold(200, false);
+        check("Measuring wins over stock mode and the A/B switch, stock mode over the A/B switch",
+                EngineMode.of(on, false, null) == EngineMode.DYNAMICS
+                        && EngineMode.of(off, false, null) == EngineMode.REFERENCE
+                        && EngineMode.of(on, true, null) == EngineMode.STOCK
+                        && EngineMode.of(off, true, null) == EngineMode.STOCK
+                        && EngineMode.of(off, true, hold) == EngineMode.MEASURE);
+    }
+
+    /** A projector that stores DBLE and tone mapping per picture mode, as the firmware does. */
+    private static final class FakeProjector implements ProjectorOriginals.Hardware {
+        int pictureMode = 3;
+        boolean hdr;
+        boolean ignoresWrites;
+        boolean unreadable;
+        final Map<String, Integer> dble = new HashMap<>();
+        final Map<String, Integer> tone = new HashMap<>();
+        int writes;
+
+        private String mode() { return pictureMode + (hdr ? "H" : "S"); }
+        @Override public int getPictureMode() { return pictureMode; }
+        @Override public boolean isPlayingHdr() { return hdr; }
+        @Override public int getDynamicBlackType() { return unreadable ? -1 : dble.getOrDefault(mode(), 0); }
+        @Override public boolean setDynamicBlackType(int type) {
+            writes++;
+            if (!ignoresWrites) dble.put(mode(), type);
+            return true;
+        }
+        @Override public int getHdrDyToneStatus() { return unreadable ? -1 : tone.getOrDefault(mode(), 0); }
+        @Override public boolean setHdrDyToneEnabled(boolean on) {
+            writes++;
+            if (!ignoresWrites) tone.put(mode(), on ? 1 : 0);
+            return true;
+        }
+    }
+
+    private static final class MemoryStore implements ProjectorOriginals.Store {
+        String text = "";
+        @Override public String load() { return text; }
+        @Override public void save(String next) { text = next; }
+    }
+
+    private static RestoreReport giveBack(ProjectorOriginals originals, FakeProjector projector) {
+        RestoreReport r = new RestoreReport();
+        originals.giveBack(projector, r);
+        return r;
+    }
+
+    private static String states(RestoreReport r) {
+        StringBuilder sb = new StringBuilder();
+        for (RestoreReport.Step s : r.steps) sb.append(s.part).append('=').append(s.state).append(' ');
+        return sb.toString().trim();
+    }
+
+    private static void testOriginalsAreGivenBack() {
+        FakeProjector tv = new FakeProjector();
+        MemoryStore store = new MemoryStore();
+        tv.dble.put("3S", XgimiHardwareBridge.DBLE_TYPE_PAUSE);
+        tv.tone.put("3S", 1);
+        ProjectorOriginals o = new ProjectorOriginals(store);
+        o.allowEngine();
+        o.setDble(tv, XgimiHardwareBridge.DBLE_TYPE_OFF);
+        o.setTone(tv, false);
+        o.setDble(tv, XgimiHardwareBridge.DBLE_TYPE_ON);
+        o.setDble(tv, XgimiHardwareBridge.DBLE_TYPE_OFF);
+        check("The engine's own DBLE and tone mapping writes reach the projector",
+                tv.dble.get("3S") == 0 && tv.tone.get("3S") == 0);
+
+        ProjectorOriginals afterKill = new ProjectorOriginals(store);
+        RestoreReport r = giveBack(afterKill, tv);
+        check("Originals survive a killed app and are given back: " + states(r),
+                tv.dble.get("3S") == XgimiHardwareBridge.DBLE_TYPE_ON && tv.tone.get("3S") == 1
+                        && "dble=OK tone=OK".equals(states(r)) && r.complete() && store.text.isEmpty());
+
+        int writes = tv.writes;
+        check("Giving back twice changes nothing more",
+                "dble=UNCHANGED tone=UNCHANGED".equals(states(giveBack(afterKill, tv))) && tv.writes == writes);
+        check("Nothing can write after the originals are back, until the engine starts again",
+                !afterKill.setDble(tv, 0) && !afterKill.setTone(tv, false) && tv.writes == writes);
+
+        FakeProjector untouched = new FakeProjector();
+        MemoryStore empty = new MemoryStore();
+        ProjectorOriginals p = new ProjectorOriginals(empty);
+        p.allowEngine();
+        p.setDble(untouched, XgimiHardwareBridge.DBLE_TYPE_OFF);
+        check("DBLE that was already off is nothing to remember",
+                empty.text.isEmpty() && giveBack(p, untouched).complete());
+    }
+
+    private static void testOriginalsPerPictureMode() {
+        FakeProjector tv = new FakeProjector();
+        MemoryStore store = new MemoryStore();
+        tv.dble.put("3S", 1);
+        tv.dble.put("5S", 1);
+        ProjectorOriginals o = new ProjectorOriginals(store);
+        o.allowEngine();
+        o.setDble(tv, 0);
+        tv.pictureMode = 5;
+        o.setDble(tv, 0);
+        RestoreReport r = giveBack(o, tv);
+        check("A picture mode that is not active is named, not forgotten: " + states(r),
+                tv.dble.get("5S") == 1 && tv.dble.get("3S") == 0 && !r.complete()
+                        && "dble=OK dble=OTHER_MODE tone=UNCHANGED".equals(states(r))
+                        && "3 SDR".equals(r.steps.get(1).detail));
+        tv.pictureMode = 3;
+        r = giveBack(o, tv);
+        check("Switching to that picture mode and trying again completes it: " + states(r),
+                tv.dble.get("3S") == 1 && r.complete() && store.text.isEmpty());
+    }
+
+    private static void testOriginalsRefuseWhatCannotBeUndone() {
+        FakeProjector tv = new FakeProjector();
+        MemoryStore store = new MemoryStore();
+        tv.dble.put("3S", 1);
+        ProjectorOriginals o = new ProjectorOriginals(store);
+        o.allowEngine();
+        tv.unreadable = true;
+        check("A setting that cannot be read is not changed",
+                !o.setDble(tv, 0) && !o.setTone(tv, true) && tv.writes == 0);
+        tv.unreadable = false;
+        o.setDble(tv, 0);
+        tv.ignoresWrites = true;
+        RestoreReport r = giveBack(o, tv);
+        check("A write the projector ignores is reported and kept for the next try: " + states(r),
+                !r.complete() && r.steps.get(0).state == RestoreReport.State.FAILED && !store.text.isEmpty());
+        tv.ignoresWrites = false;
+        check("The next try succeeds", giveBack(o, tv).complete() && tv.dble.get("3S") == 1);
+    }
+
+    private static final class FakeBackend implements WebControlServer.Backend {
+        ConfigStore.Settings settings = new ConfigStore.Settings();
+        PresetBook presets = PresetBook.starter(settings);
+        ProfilePresets profilePresets = ProfilePresets.defaults(settings);
+        RestoreReport report = new RestoreReport();
+        String calls = "";
+
+        @Override public ConfigStore.Settings getSettings() { return settings; }
+        @Override public void updateSettings(ConfigStore.Settings next) { settings = next; }
+        @Override public DynamicEngineService.TelemetrySnapshot getTelemetry() {
+            DynamicEngineService.TelemetrySnapshot t = new DynamicEngineService.TelemetrySnapshot();
+            t.mode = EngineMode.REFERENCE;
+            t.revision = 41;
+            t.outputWritten = true;
+            t.lightPct = 12.5;
+            return t;
+        }
+        @Override public boolean isBypassActive() { return false; }
+        @Override public void setBypassActive(boolean bypass) {}
+        @Override public PresetBook getPresets() { return presets; }
+        @Override public void updatePresets(PresetBook book) { presets = book; }
+        @Override public ProfilePresets getProfilePresets() { return profilePresets; }
+        @Override public void updateProfilePresets(ProfilePresets next) { profilePresets = next; }
+        @Override public long setDynamics(boolean on) { calls += on ? "on " : "off "; return 42; }
+        @Override public RestoreReport shutDown() { calls += "shutDown "; return report; }
+        @Override public boolean openUninstallDialog() { calls += "dialog "; return true; }
+    }
+
+    /** HttpURLConnection drops an Origin header, so this speaks HTTP itself. Returns the status code. */
+    private static int postFrom(int port, String path, String origin) throws Exception {
+        String body = "{\"on\":true,\"uninstall\":true}";
+        try (Socket s = new Socket("127.0.0.1", port)) {
+            s.getOutputStream().write(("POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nOrigin: " + origin
+                    + "\r\nContent-Length: " + body.length() + "\r\n\r\n" + body).getBytes(StandardCharsets.US_ASCII));
+            byte[] status = new byte[12]; // "HTTP/1.1 200"
+            new DataInputStream(s.getInputStream()).readFully(status);
+            return Integer.parseInt(new String(status, 9, 3, StandardCharsets.US_ASCII));
+        }
+    }
+
+    private static void testEndpoints() throws Exception {
+        FakeBackend b = new FakeBackend();
+        WebControlServer server = new WebControlServer(0, b);
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getPort();
+            DynamicEngineUnitTests.HttpResp r = DynamicEngineUnitTests.httpCall(url, "POST", "/api/dynamics", "{\"on\":false}", null);
+            check("The A/B switch answers with the revision to wait for",
+                    r.code == 200 && r.body.contains("\"revision\":42") && "off ".equals(b.calls));
+            check("A missing or wrong flag changes nothing",
+                    DynamicEngineUnitTests.httpCall(url, "POST", "/api/dynamics", "{\"on\":1}", null).code == 400
+                            && DynamicEngineUnitTests.httpCall(url, "POST", "/api/remove", "{}", null).code == 400
+                            && "off ".equals(b.calls));
+            String t = DynamicEngineUnitTests.httpCall(url, "GET", "/api/telemetry", null, null).body;
+            check("Telemetry carries mode, confirmation, revision and light",
+                    t.contains("\"mode\":\"reference\"") && t.contains("\"written\":true")
+                            && t.contains("\"revision\":41") && t.contains("\"lightPct\":12.50"));
+
+            b.calls = "";
+            b.report.add("laser", RestoreReport.State.OK, "300");
+            b.report.add("dble", RestoreReport.State.FAILED, "an");
+            r = DynamicEngineUnitTests.httpCall(url, "POST", "/api/remove", "{\"uninstall\":true}", null);
+            check("With something left on the projector the uninstall question is not shown",
+                    r.body.contains("\"complete\":false") && r.body.contains("\"dialog\":\"none\"")
+                            && r.body.contains("{\"part\":\"dble\",\"state\":\"failed\",\"detail\":\"an\"}")
+                            && "shutDown ".equals(b.calls));
+            b.calls = "";
+            b.report = new RestoreReport();
+            b.report.add("laser", RestoreReport.State.OK, "300");
+            r = DynamicEngineUnitTests.httpCall(url, "POST", "/api/remove", "{\"uninstall\":false}", null);
+            check("Ending the app only restores", r.body.contains("\"complete\":true") && "shutDown ".equals(b.calls));
+            b.calls = "";
+            r = DynamicEngineUnitTests.httpCall(url, "POST", "/api/remove", "{\"uninstall\":true}", null);
+            check("With everything restored the uninstall question is requested after it",
+                    r.body.contains("\"dialog\":\"requested\"") && "shutDown dialog ".equals(b.calls));
+
+            b.calls = "";
+            check("Another website cannot switch or remove anything",
+                    postFrom(server.getPort(), "/api/dynamics", "http://example.com") == 403
+                            && postFrom(server.getPort(), "/api/remove", "http://example.com") == 403
+                            && b.calls.isEmpty() && postFrom(server.getPort(), "/api/dynamics", url) == 200);
+
+            check("The page and its files are served, and nothing else",
+                    DynamicEngineUnitTests.httpCall(url, "GET", "/", null, null).body.contains("Dynamic Engine")
+                            && DynamicEngineUnitTests.httpCall(url, "GET", "/ui/app.css", null, null).code == 200
+                            && DynamicEngineUnitTests.httpCall(url, "GET", "/ui/jost-latin.woff2", null, null).code == 200
+                            && DynamicEngineUnitTests.httpCall(url, "GET", "/ui/Jost-OFL.txt", null, null).code == 404
+                            && DynamicEngineUnitTests.httpCall(url, "GET", "/ui/../AndroidManifest.xml", null, null).code == 404);
+
+            b.settings.webUiPinEnabled = true;
+            b.settings.webUiPin = "2468";
+            b.calls = "";
+            check("With a PIN set, switching and removing need a login",
+                    DynamicEngineUnitTests.httpCall(url, "POST", "/api/dynamics", "{\"on\":true}", null).code == 401
+                            && DynamicEngineUnitTests.httpCall(url, "POST", "/api/remove", "{\"uninstall\":true}", null).code == 401
+                            && b.calls.isEmpty());
+        } finally {
+            server.stop();
+        }
+    }
+
+    /** Settings, reset, presets and backups must not flip the A/B switch behind the viewer's back. */
+    private static void testSwitchSurvivesOtherWrites() throws Exception {
+        FakeBackend b = new FakeBackend();
+        b.settings.enabled = true;
+        b.settings.dynamicsOn = false;
+        WebControlServer server = new WebControlServer(0, b);
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getPort();
+            String backup = DynamicEngineUnitTests.httpCall(url, "GET", "/api/backup", null, null).body;
+            String preset = b.presets.names().iterator().next();
+            String[][] writes = {
+                    { "/api/config", "{\"sdrDimmingFloor\":50}" },
+                    { "/api/presets", "{\"action\":\"apply\",\"name\":\"" + preset + "\"}" },
+                    { "/api/profile-presets", "{\"action\":\"apply\",\"profile\":\"sdr\",\"slot\":1}" },
+                    { "/api/backup", backup },
+                    { "/api/reset", "{}" },
+            };
+            for (String[] w : writes) {
+                int code = DynamicEngineUnitTests.httpCall(url, "POST", w[0], w[1], null).code;
+                check(w[0] + " keeps the A/B switch off (HTTP " + code + ")", code == 200 && !b.settings.dynamicsOn);
+            }
+        } finally {
+            server.stop();
+        }
+    }
+}

@@ -16,11 +16,13 @@ final class LaserCalibration {
     private final double gamma;
     private final int[] levels;       // ascending, the last one is the reference
     private final double[][] light;   // [level][R, G, B]
+    private final double[] luminance; // [level], measured Y relative to the reference
 
-    private LaserCalibration(double gamma, int[] levels, double[][] light) {
+    private LaserCalibration(double gamma, int[] levels, double[][] light, double[] luminance) {
         this.gamma = gamma;
         this.levels = levels;
         this.light = light;
+        this.luminance = luminance;
     }
 
     double gamma() { return gamma; }
@@ -30,14 +32,27 @@ final class LaserCalibration {
 
     /** R, G, B light at a laser level, linear between measurements and held beyond them. */
     double[] lightAt(int laser) {
-        int hi = 0;
-        while (hi < levels.length - 1 && levels[hi] < laser) hi++;
-        int lo = Math.max(0, hi - 1);
-        double t = (hi == lo) ? 0.0
-                : Math.max(0.0, Math.min(1.0, (double) (laser - levels[lo]) / (levels[hi] - levels[lo])));
+        int hi = upperLevel(laser);
+        double t = share(laser, hi);
         double[] out = new double[3];
-        for (int c = 0; c < 3; c++) out[c] = light[lo][c] + t * (light[hi][c] - light[lo][c]);
+        for (int c = 0; c < 3; c++) out[c] = light[hi - 1][c] + t * (light[hi][c] - light[hi - 1][c]);
         return out;
+    }
+
+    /** Measured luminance at a laser level, 1 at the reference. Black falls by the same factor. */
+    double luminanceAt(int laser) {
+        int hi = upperLevel(laser);
+        return luminance[hi - 1] + share(laser, hi) * (luminance[hi] - luminance[hi - 1]);
+    }
+
+    private int upperLevel(int laser) {
+        int hi = 1;
+        while (hi < levels.length - 1 && levels[hi] < laser) hi++;
+        return hi;
+    }
+
+    private double share(int laser, int hi) {
+        return Math.max(0.0, Math.min(1.0, (double) (laser - levels[hi - 1]) / (levels[hi] - levels[hi - 1])));
     }
 
     /** The light of the weakest channel: the brightness all three can deliver in calibrated balance. */
@@ -185,10 +200,13 @@ final class LaserCalibration {
 
         int[] levels = new int[measured.size()];
         double[][] light = new double[measured.size()][3];
+        double[] luminance = new double[measured.size()];
+        double referenceY = measured.lastEntry().getValue().xyz[1];
         int i = 0;
         for (Map.Entry<Integer, Level> e : measured.entrySet()) {
             double[] w = e.getValue().xyz;
             levels[i] = e.getKey();
+            luminance[i] = w[1] / referenceY;
             light[i][0] = det(w, primaries[1], primaries[2]) / det;
             light[i][1] = det(primaries[0], w, primaries[2]) / det;
             light[i][2] = det(primaries[0], primaries[1], w) / det;
@@ -211,7 +229,7 @@ final class LaserCalibration {
                 require(l > 0.5 * share, measured.get(levels[i]).line, "viel zu wenig Licht für diese Laserstufe");
             }
         }
-        return new LaserCalibration(gamma, levels, light);
+        return new LaserCalibration(gamma, levels, light, luminance);
     }
 
     private static void require(boolean ok, int line, String message) {

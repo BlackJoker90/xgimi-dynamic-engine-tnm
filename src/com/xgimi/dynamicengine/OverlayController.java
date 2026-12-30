@@ -56,7 +56,7 @@ public final class OverlayController {
     private TextView panelTele;
     private TextView panelWebPin;
     private Button pBtnEngine;
-    private Button pBtnBypass;
+    private Button pBtnAb;
     private Button pBtnProfile;
     private Button pBtnFloor;
     private Button pBtnStrength;
@@ -212,6 +212,7 @@ public final class OverlayController {
                                 snap.ceilingLaser, dbleLbl, dtmLbl));
                     } else {
                         StringBuilder flags = new StringBuilder();
+                        if (snap.mode == EngineMode.REFERENCE) flags.append(" [A/B: OFF]");
                         if (snap.staticUiHold) flags.append(" [HOLD]");
                         if (snap.varianceAntiPumpFactor > 0.35) flags.append(" [AP]");
                         if (snap.fastCutActive) flags.append(" [CUT]");
@@ -384,8 +385,8 @@ public final class OverlayController {
                 callback.onConfigChanged();
                 refreshPanelLabels();
             });
-            pBtnBypass = makePanelBtn(uiCtx, v -> {
-                DynamicEngineService.toggleBypass(uiCtx);
+            pBtnAb = makePanelBtn(uiCtx, v -> {
+                DynamicEngineService.toggleDynamics();
                 refreshPanelLabels();
             });
             pBtnProfile = makePanelBtn(uiCtx, v -> {
@@ -517,7 +518,7 @@ public final class OverlayController {
             pBtnClose = makePanelBtn(uiCtx, v -> hidePanelInternal());
 
             Button[] btns = {
-                    pBtnEngine, pBtnBypass, pBtnPreset, pBtnProfile,
+                    pBtnEngine, pBtnAb, pBtnPreset, pBtnProfile,
                     pBtnFloor, pBtnStrength, pBtnLutComp, pBtnSdrCurve, pBtnKnee, pBtnLowEndLift,
                     pBtnLaserCurve, pBtnBrightenSpeed, pBtnDimSpeed, pBtnScatterGuard, pBtnIrisMode,
                     pBtnFftb, pBtnFftbFade, pBtnHud, pBtnBlockDble, pBtnClose
@@ -574,7 +575,6 @@ public final class OverlayController {
     private void refreshPanelLabels() {
         if (!panelVisible) return;
         ConfigStore.Settings cfg = config.load();
-        boolean bypass = DynamicEngineService.isBypassActive();
         boolean liveHdr = DynamicEngineService.TELEMETRY.get().isHdr;
         String tag = panelTargetHdr ? "HDR" : "SDR";
         if (panelTitle != null) {
@@ -595,8 +595,8 @@ public final class OverlayController {
         }
         pBtnEngine.setText("Engine: " + (cfg.enabled ? "ON" : "OFF"));
         pBtnEngine.setTextColor(Color.parseColor(cfg.enabled ? "#4ADE80" : "#F87171"));
-        pBtnBypass.setText(bypass ? "A/B: STOCK (DBLE+DTM ON)" : "A/B: APP (DBLE+DTM OFF)");
-        pBtnBypass.setTextColor(Color.parseColor(bypass ? "#FBBF24" : "#F1F5F9"));
+        pBtnAb.setText(DynamicEngineService.abLabel(cfg));
+        pBtnAb.setTextColor(Color.parseColor(cfg.enabled && cfg.dynamicsOn ? "#F1F5F9" : "#FBBF24"));
         pBtnProfile.setText(String.format(Locale.US, "Editing Profile: %s (TV: %s)",
                 panelTargetHdr ? "HDR10" : "SDR", liveHdr ? "HDR10" : "SDR"));
         pBtnProfile.setTextColor(Color.parseColor("#38BDF8"));
