@@ -57,7 +57,7 @@ public final class DynamicEngineUnitTests {
         testUsabilityUpgradesPwaCorsAutoIrisAndHdr10Presets();
         testMadVrInspiredSceneStability();
         testDynamicContrastActiveAreaAndSpecularCap();
-        testAntiClipToggleAndElbowLogic();
+        testAntiClipToggle();
         testPerModeScreenSizeAndGain();
         LightTests.run();
         AbAndRemovalTests.run();
@@ -1978,15 +1978,12 @@ public final class DynamicEngineUnitTests {
         // 1. Horizontal camera pan rejection (120 px/frame = 1 block/frame shift across 10 frames)
         VssLumaCapture vssPan = new VssLumaCapture();
         boolean panFalseCut = false;
-        boolean panFalseDissolve = false;
         for (int f = 0; f < 10; f++) {
             fillPanningStripes(buf, f * 120);
             vssPan.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
             if (m.shotCutDetected) panFalseCut = true;
-            if (m.dissolveActive || m.dissolveEnded) panFalseDissolve = true;
         }
-        check("Pan rejection: 120px/frame horizontal pan produces zero cuts and zero dissolves",
-                !panFalseCut && !panFalseDissolve);
+        check("Pan rejection: 120px/frame horizontal pan produces zero cuts", !panFalseCut);
 
         // 2. Partial foreground motion rejection (~15% of blocks changed)
         VssLumaCapture vssFg = new VssLumaCapture();
@@ -2029,13 +2026,11 @@ public final class DynamicEngineUnitTests {
         check("Multi-frame flash return-to-scene sets flashReturnDetected and suppresses shotCutDetected",
                 m.flashReturnDetected && !m.shotCutDetected);
 
-        // 5. Slow 16-frame linear dissolve detection (Scene A -> Scene B + 6 steady frames)
+        // 5. A slow 16-frame dissolve is no cut (Scene A -> Scene B + 6 steady frames)
         VssLumaCapture vssDis = new VssLumaCapture();
         for (int f = 0; f < 6; f++) {
             vssDis.analyzeFrameForTest(sceneA, m, true, 14, false, 0, false, 170);
         }
-        boolean sawDissolveActive = false;
-        boolean sawDissolveEnded = false;
         boolean dissolveFalseCut = false;
         for (int f = 1; f <= 16; f++) {
             float alpha = f / 16.0f;
@@ -2047,18 +2042,13 @@ public final class DynamicEngineUnitTests {
                 buf[i + 3] = (byte) 255;
             }
             vssDis.analyzeFrameForTest(buf, m, true, 14, false, 0, false, 170);
-            if (m.dissolveActive) sawDissolveActive = true;
-            if (m.dissolveEnded) sawDissolveEnded = true;
             if (m.shotCutDetected) dissolveFalseCut = true;
         }
         for (int f = 0; f < 6; f++) {
             vssDis.analyzeFrameForTest(sceneB, m, true, 14, false, 0, false, 170);
-            if (m.dissolveActive) sawDissolveActive = true;
-            if (m.dissolveEnded) sawDissolveEnded = true;
             if (m.shotCutDetected) dissolveFalseCut = true;
         }
-        check("Slow 16-frame dissolve triggers dissolveActive & dissolveEnded with zero false cuts",
-                sawDissolveActive && sawDissolveEnded && !dissolveFalseCut);
+        check("A slow 16-frame dissolve gives no false cut", !dissolveFalseCut);
     }
 
     private static void testUsabilityUpgradesPwaCorsAutoIrisAndHdr10Presets() {
@@ -2351,48 +2341,10 @@ public final class DynamicEngineUnitTests {
         }
         check("Symmetric pillarbox latches 16 cols and excludes black sidebars from APL/mean",
                 fm.pillarboxLeftCols == 16 && fm.pillarboxRightCols == 16 && fm.meanLumaPct > 50.0);
-
-        // 3. avgHighlightLinearPct stays far below p995 on a 99%-dark + 1%-white HDR frame
-        Arrays.fill(buf, (byte) 20);
-        for (int y = 468; y < 612; y++) {
-            int rowBase = y * 1920 * 4;
-            for (int x = 888; x < 1032; x++) {
-                buf[rowBase + x * 4] = (byte) 250;
-                buf[rowBase + x * 4 + 1] = (byte) 250;
-                buf[rowBase + x * 4 + 2] = (byte) 250;
-            }
-        }
-        VssLumaCapture vssSpec = new VssLumaCapture();
-        vssSpec.analyzeFrameForTest(buf, fm, true, 0, false, 0, true, 170);
-        check("VSS avgHighlightLinearPct stays much lower than p995 on tiny 1% specular",
-                fm.p995LumaPct > 90.0 && fm.avgHighlightLinearPct > 1.0 && fm.avgHighlightLinearPct < 25.0);
     }
 
-    private static void testAntiClipToggleAndElbowLogic() {
-        // 1. Top-1% CDF geometric elbow detector on 256-bin PQ histogram
-        int[] tinyHist = new int[256];
-        tinyHist[20] = 94800;  // dark body
-        tinyHist[162] = 5000;  // ~350-400 nit mid-highlight body (5%)
-        tinyHist[226] = 200;   // tiny 0.2% ~4,000 nit specular spike
-        double tinyElbow = VssLumaCapture.computeHdrElbowPeakNits(tinyHist, 100000);
-        check("TN CDF elbow trims tiny 0.2% 4000-nit specular spike (< 1500 nits)",
-                tinyElbow > 100.0 && tinyElbow < 1500.0);
-
-        int[] broadHist = new int[256];
-        broadHist[20] = 97000;
-        broadHist[218] = 3000; // broad 3% ~3,000 nit highlight (clouds/sky)
-        double broadElbow = VssLumaCapture.computeHdrElbowPeakNits(broadHist, 100000);
-        check("TN CDF elbow preserves broad 3% 3000-nit highlight (> 2500 nits)",
-                broadElbow > 2500.0 && broadElbow <= 4000.0);
-
-        int[] extremeHist = new int[256];
-        extremeHist[20] = 95000;
-        extremeHist[255] = 5000; // broad 10,000 nit outlier -> capped at 4,000 nits
-        double extremeElbow = VssLumaCapture.computeHdrElbowPeakNits(extremeHist, 100000);
-        check("TN CDF elbow caps 10,000-nit outlier at <= 4,000 nits",
-                extremeElbow > 3900.0 && extremeElbow <= 4000.0);
-
-        // 2. ConfigStore default, SettingsCodec backup round-trip, and WebControlServer toggle + HTML
+    private static void testAntiClipToggle() {
+        // ConfigStore default, SettingsCodec backup round-trip, and WebControlServer toggle + HTML
         ConfigStore.Settings def = new ConfigStore.Settings();
         check("TN hdrAntiClipEnabled defaults to false", !def.hdrAntiClipEnabled);
         ConfigStore.Settings withAc = def.copy();
@@ -2426,7 +2378,7 @@ public final class DynamicEngineUnitTests {
             }
         } catch (Exception e) {
             failed++;
-            System.out.println("FAIL: testAntiClipToggleAndElbowLogic exception: " + e);
+            System.out.println("FAIL: testAntiClipToggle exception: " + e);
             e.printStackTrace(System.out);
         }
     }

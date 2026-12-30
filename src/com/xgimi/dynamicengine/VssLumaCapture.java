@@ -67,7 +67,6 @@ public final class VssLumaCapture implements AutoCloseable {
 
     private static final double[] LUT_LINEAR_PCT = new double[256];
     private static final double[] LUT_LINEAR_PQ_NITS = new double[256];
-    private static final double[] LUT_CIE_LSTAR = new double[256];
     private static final int[] LUT_RGB_Q4 = new int[256];
     private static final int[] LUT_LUMA_Q16 = new int[256];
 
@@ -83,9 +82,6 @@ public final class VssLumaCapture implements AutoCloseable {
             double lin = Math.pow(norm, 2.2);
             LUT_LINEAR_PCT[i] = lin * 100.0;
             LUT_LINEAR_PQ_NITS[i] = pqCodeToNits(norm);
-            LUT_CIE_LSTAR[i] = (lin > 0.008856)
-                    ? (116.0 * Math.cbrt(lin) - 16.0)
-                    : (903.3 * lin);
             LUT_RGB_Q4[i] = (i <= 22) ? 0 : (i <= 62 ? 1 : (i <= 135 ? 2 : 3));
             LUT_LUMA_Q16[i] = Math.min(15, (int) (Math.sqrt(norm) * 16.0));
         }
@@ -99,87 +95,6 @@ public final class VssLumaCapture implements AutoCloseable {
         double num = Math.max(0.0, ep - PQ_C1);
         double den = Math.max(1e-6, PQ_C2 - PQ_C3 * ep);
         return 10000.0 * Math.pow(num / den, 1.0 / PQ_M1);
-    }
-
-    /**
-     * Top-1% CDF geometric elbow detector (madVR-inspired dynamic clipping).
-     * Trims tiny (<0.5%) specular spikes back toward the elbow luminance while leaving
-     * broad (>0.5%) bright highlights untouched, capped at 4,000 nits.
-     */
-    static double computeHdrElbowPeakNits(int[] hist256, int sampleCount) {
-        if (hist256 == null || hist256.length < 256 || sampleCount <= 0) return 0.0;
-        double[] cdf = new double[256];
-        double inv = 100.0 / (double) sampleCount;
-        long acc = 0L;
-        int peakBin = 0;
-        double cdfAt75 = 0.0;
-        for (int i = 0; i < 256; i++) {
-            int c = hist256[i];
-            if (c > 0) {
-                acc += c;
-                peakBin = i;
-            }
-            cdf[i] = acc * inv;
-            if (LUT_LINEAR_PQ_NITS[i] <= 75.0) {
-                cdfAt75 = cdf[i];
-            }
-        }
-        double peakNits = LUT_LINEAR_PQ_NITS[peakBin];
-        if (peakNits <= 100.0) return peakNits;
-
-        int tailStart = 0;
-        for (int i = peakBin; i >= 0; i--) {
-            if (cdf[i] <= 99.0 || LUT_LINEAR_PQ_NITS[i] <= 100.0) {
-                tailStart = i;
-                break;
-            }
-        }
-        double spanCdf = Math.max(1e-6, cdf[peakBin] - cdf[tailStart]);
-        double startNits = LUT_LINEAR_PQ_NITS[tailStart];
-        double spanNits = Math.max(1.0, peakNits - startNits);
-
-        int bestBin = -1;
-        double bestAngle = 180.0;
-        for (int b = tailStart + 1; b < peakBin; b++) {
-            if (hist256[b] == 0) continue;
-            double bNits = LUT_LINEAR_PQ_NITS[b];
-            double dx1 = (cdf[b] - cdf[tailStart]) / spanCdf;
-            double dy1 = (bNits - startNits) / spanNits;
-            double dx2 = (cdf[peakBin] - cdf[b]) / spanCdf;
-            double dy2 = (peakNits - bNits) / spanNits;
-            if (dy2 * dx1 <= dy1 * dx2) continue;
-            double len1 = Math.sqrt(dx1 * dx1 + dy1 * dy1);
-            double len2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
-            if (len1 <= 1e-9 || len2 <= 1e-9) continue;
-            double cosA = (dx1 * dx2 + dy1 * dy2) / (len1 * len2);
-            if (cosA < -1.0) cosA = -1.0;
-            if (cosA > 1.0) cosA = 1.0;
-            double angleDeg = 180.0 - Math.toDegrees(Math.acos(cosA));
-            if (angleDeg < bestAngle) {
-                bestAngle = angleDeg;
-                bestBin = b;
-            }
-        }
-        double cappedPeak = Math.min(4000.0, peakNits);
-        if (bestBin >= 0 && bestAngle < 160.0) {
-            double elbowNits = Math.max(100.0, LUT_LINEAR_PQ_NITS[bestBin]);
-            double tailPct = Math.max(0.0, 100.0 - cdf[bestBin]);
-            double wArea = (0.50 - tailPct) / 0.20;
-            if (wArea < 0.0) wArea = 0.0;
-            else if (wArea > 1.0) wArea = 1.0;
-            double bodyPct = Math.max(0.0, cdf[bestBin] - cdfAt75);
-            double wCtx;
-            if (tailPct <= 1e-6) {
-                wCtx = 1.0;
-            } else {
-                wCtx = ((bodyPct / tailPct) - 5.0) / 5.0;
-                if (wCtx < 0.0) wCtx = 0.0;
-                else if (wCtx > 1.0) wCtx = 1.0;
-            }
-            double blend = wArea * wCtx;
-            return Math.min(4000.0, peakNits - (peakNits - elbowNits) * blend);
-        }
-        return cappedPeak;
     }
 
     private static final String[] CANDIDATE_JARS = {
@@ -226,7 +141,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private final int[] colMaxLuma = new int[GRID_COLS];
     private final int[] colLitCount = new int[GRID_COLS];
     private final int[] curGrid = new int[GRID_SIZE];
-    private final int[] prevGrid = new int[GRID_SIZE];
     private final int[] curGridRgb = new int[GRID_SIZE];
     private final int[] hist256 = new int[256];
     private final int[] histPeakRgb256 = new int[256];
@@ -235,10 +149,8 @@ public final class VssLumaCapture implements AutoCloseable {
 
     private final float[] curRgbHist = new float[64];
     private final float[] prevRgbHist = new float[64];
-    private final float[] anchorRgbHist = new float[64];
     private final float[] curLuma16 = new float[16];
     private final float[] prevLuma16 = new float[16];
-    private final float[] anchorLuma16 = new float[16];
     private final float[] curLuma64 = new float[64];
     private final float[] prevLuma64 = new float[64];
     private final float[] warpedLuma64 = new float[64];
@@ -252,7 +164,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private final int[] blkCnt = new int[BLK_COUNT];
     private final float[] curBlkY = new float[BLK_COUNT];
     private final float[] prevBlkY = new float[BLK_COUNT];
-    private final float[] anchorBlkY = new float[BLK_COUNT];
     private final float[] curBlkR = new float[BLK_COUNT];
     private final float[] prevBlkR = new float[BLK_COUNT];
     private final float[] curBlkG = new float[BLK_COUNT];
@@ -260,7 +171,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private final float[] curBlkB = new float[BLK_COUNT];
     private final float[] prevBlkB = new float[BLK_COUNT];
     private final boolean[] curBlkActive = new boolean[BLK_COUNT];
-    private final DissolveDetector dissolves = new DissolveDetector();
     private final float[] preCutRgbHist = new float[64];
     private final float[] preCutLuma16 = new float[16];
     private final float[] preCutBlkY = new float[BLK_COUNT];
@@ -269,7 +179,6 @@ public final class VssLumaCapture implements AutoCloseable {
     private final double[] cutScoreSort = new double[CUT_HIST_WIN];
     private int cutScoreCount = 0;
     private int cutScorePos = 0;
-    private boolean hasAnchor = false;
     private boolean hasPrevGrid;
     private int stableLetterboxRows;
     private int letterboxCandidateRows;
@@ -293,20 +202,6 @@ public final class VssLumaCapture implements AutoCloseable {
     public String getLastError() { return lastError; }
     public boolean isOpen() { return opened && vssInstance != null; }
     public String getBackendLabel() { return "VSS(MON_OUT)"; }
-
-    public synchronized void latchSceneAnchor() {
-        if (!hasPrevGrid) return;
-        System.arraycopy(prevRgbHist, 0, anchorRgbHist, 0, 64);
-        System.arraycopy(prevLuma16, 0, anchorLuma16, 0, 16);
-        System.arraycopy(prevBlkY, 0, anchorBlkY, 0, BLK_COUNT);
-        hasAnchor = true;
-    }
-
-    public synchronized void clearSceneAnchor() {
-        hasAnchor = false;
-        dissolves.reset();
-        preCutFramesLeft = 0;
-    }
 
     public synchronized void open() throws IOException {
         if (opened) return;
@@ -380,7 +275,6 @@ public final class VssLumaCapture implements AutoCloseable {
             mGetFrameBuffer = vssClass.getMethod("getframeBuffer", byte[].class);
             opened = true;
             hasPrevGrid = false;
-            hasAnchor = false;
             prevMeanLuma = -1.0;
             prevSpatialDist = 0.0;
             prevColorHistDist = 0.0;
@@ -471,8 +365,6 @@ public final class VssLumaCapture implements AutoCloseable {
         long t2 = SystemClock.elapsedRealtimeNanos();
 
         out.valid = true;
-        out.pixelExact = true;
-        out.backendName = getBackendLabel();
         out.timestampMs = SystemClock.elapsedRealtime();
         out.captureMs = (t1 - t0) / 1_000_000f;
         out.analyzeMs = (t2 - t1) / 1_000_000f;
@@ -495,8 +387,6 @@ public final class VssLumaCapture implements AutoCloseable {
         }
         analyzeFrame(buf, out, letterboxDetect, subtitleMaskPct, exactBlack, excludeTopPx, isHdr, measuredPeakNits);
         out.valid = true;
-        out.pixelExact = true;
-        out.backendName = "TEST";
     }
 
     private void analyzeFrame(
@@ -656,10 +546,7 @@ public final class VssLumaCapture implements AutoCloseable {
         Arrays.fill(blkSumB, 0);
         Arrays.fill(blkCnt, 0);
         long lumaSum = 0;
-        long diffSum = 0;
-        int darkCount = 0;
         int nearBlackDetailCount = 0;
-        int highlightCount = 0;
         int sampleCount = 0;
 
         for (int row = eblStartRow; row < eblEndRow; row++) {
@@ -688,13 +575,7 @@ public final class VssLumaCapture implements AutoCloseable {
                 blkSumG[bIdx] += g;
                 blkSumB[bIdx] += b;
                 blkCnt[bIdx]++;
-                if (y <= 32) darkCount++;
                 if (y >= 18 && y <= 56) nearBlackDetailCount++;
-                if (y >= 192) highlightCount++;
-                if (hasPrevGrid) {
-                    int d = y - prevGrid[idx];
-                    diffSum += (d < 0 ? -d : d);
-                }
                 sampleCount++;
             }
         }
@@ -730,7 +611,6 @@ public final class VssLumaCapture implements AutoCloseable {
 
             boolean isHardCut = false;
             boolean flashReturn = false;
-            boolean dissolveEnded = false;
             if (hadPrev) {
                 double rgbHistL1 = computeRgbHistDistance(curRgbHist, prevRgbHist);
                 double warpedLumaDist = (prevMeanLuma >= 0.0)
@@ -791,16 +671,7 @@ public final class VssLumaCapture implements AutoCloseable {
                     cutScorePos = (cutScorePos + 1) % CUT_HIST_WIN;
                     if (cutScoreCount < CUT_HIST_WIN) cutScoreCount++;
                 }
-
-                if (hasAnchor) {
-                    double aColor = computeHistDistance(curRgbHist, anchorRgbHist, curLuma16, anchorLuma16);
-                    double aSpatial = computeSpatialCorrDist(curBlkY, anchorBlkY, curBlkActive);
-                    out.anchorDissolveScore = Math.min(1.0, Math.max(0.0, 0.50 * aSpatial + 0.50 * aColor));
-                } else {
-                    out.anchorDissolveScore = 0.0;
-                }
             } else {
-                dissolves.reset();
                 preCutFramesLeft = 0;
                 prevSpatialDist = 0.0;
                 prevColorHistDist = 0.0;
@@ -809,14 +680,9 @@ public final class VssLumaCapture implements AutoCloseable {
                 out.cutChangedBlockFrac = 0.0;
                 out.cutCombinedScore = 0.0;
                 out.cutAdaptiveRatio = 0.0;
-                out.anchorDissolveScore = 0.0;
                 out.shotCutDetected = false;
                 out.flashReturnDetected = false;
             }
-
-            dissolveEnded = dissolves.add(curBlkY, curBlkActive, isHardCut);
-            out.dissolveEnded = dissolveEnded;
-            out.dissolveActive = dissolves.isActive();
 
             System.arraycopy(curRgbHist, 0, prevRgbHist, 0, 64);
             System.arraycopy(curLuma16, 0, prevLuma16, 0, 16);
@@ -826,39 +692,22 @@ public final class VssLumaCapture implements AutoCloseable {
             System.arraycopy(curBlkR, 0, prevBlkR, 0, BLK_COUNT);
             System.arraycopy(curBlkG, 0, prevBlkG, 0, BLK_COUNT);
             System.arraycopy(curBlkB, 0, prevBlkB, 0, BLK_COUNT);
-            if (!hasAnchor || ((isHardCut || dissolveEnded) && !flashReturn)) {
-                System.arraycopy(curRgbHist, 0, anchorRgbHist, 0, 64);
-                System.arraycopy(curLuma16, 0, anchorLuma16, 0, 16);
-                System.arraycopy(curBlkY, 0, anchorBlkY, 0, BLK_COUNT);
-                hasAnchor = true;
-            }
         }
 
-        System.arraycopy(curGrid, 0, prevGrid, 0, GRID_SIZE);
         hasPrevGrid = true;
 
         if (sampleCount > 0) {
             out.meanLumaPct = (lumaSum * 100.0) / (sampleCount * 255.0);
-            out.darkFraction = (double) darkCount / sampleCount;
             out.nearBlackDetailFrac = (double) nearBlackDetailCount / sampleCount;
-            out.highlightFraction = (double) highlightCount / sampleCount;
-            out.sceneDiffPct = hadPrev ? (diffSum * 100.0) / (sampleCount * 255.0) : 0.0;
 
-            int t10 = Math.max(1, (int) (sampleCount * 0.10));
             int t50 = Math.max(1, (int) (sampleCount * 0.50));
-            int t75 = Math.max(1, (int) (sampleCount * 0.75));
             int t90 = Math.max(1, (int) (sampleCount * 0.90));
             int t95 = Math.max(1, (int) (sampleCount * 0.95));
-            int t99 = Math.max(1, (int) (sampleCount * 0.99));
             int t995 = Math.max(1, (int) (sampleCount * 0.995));
-            int top10Start = sampleCount - Math.max(1, (int) (sampleCount * 0.10));
             int accum = 0;
             double linSum = 0.0;
-            double top10LinSum = 0.0;
-            int top10Count = 0;
-            double lstarSum = 0.0;
             double peakNits = Math.max(15.0, (double) measuredPeakNits);
-            int p10 = -1, p50 = -1, p75 = -1, p90 = -1, p95 = -1, p99 = -1, p995 = -1;
+            int p50 = -1, p90 = -1, p95 = -1, p995 = -1;
             for (int i = 0; i < 256; i++) {
                 int c = hist256[i];
                 if (c == 0) continue;
@@ -866,29 +715,16 @@ public final class VssLumaCapture implements AutoCloseable {
                         ? Math.min(100.0, (LUT_LINEAR_PQ_NITS[i] / peakNits) * 100.0)
                         : LUT_LINEAR_PCT[i];
                 linSum += c * linPct;
-                lstarSum += c * LUT_CIE_LSTAR[i];
-                int prevAccum = accum;
                 accum += c;
-                if (accum > top10Start) {
-                    int inTop = accum - Math.max(prevAccum, top10Start);
-                    top10LinSum += inTop * linPct;
-                    top10Count += inTop;
-                }
-                if (p10 < 0 && accum >= t10) p10 = i;
                 if (p50 < 0 && accum >= t50) p50 = i;
-                if (p75 < 0 && accum >= t75) p75 = i;
                 if (p90 < 0 && accum >= t90) p90 = i;
                 if (p95 < 0 && accum >= t95) p95 = i;
-                if (p99 < 0 && accum >= t99) p99 = i;
                 if (p995 < 0 && accum >= t995) p995 = i;
             }
-            if (p10 < 0) p10 = 0;
-            if (p50 < 0) p50 = p10;
-            if (p75 < 0) p75 = p50;
-            if (p90 < 0) p90 = p75;
+            if (p50 < 0) p50 = 0;
+            if (p90 < 0) p90 = p50;
             if (p95 < 0) p95 = p90;
-            if (p99 < 0) p99 = p95;
-            if (p995 < 0) p995 = p99;
+            if (p995 < 0) p995 = p95;
 
             int peakAccum = 0;
             int p95Peak = -1, p995Peak = -1;
@@ -925,32 +761,13 @@ public final class VssLumaCapture implements AutoCloseable {
             System.arraycopy(wfColMaxRgb, 0, out.wfPeakRgb64, 0, FrameMetrics.WF_COLS);
 
             out.linearAplPct = linSum / sampleCount;
-            out.avgHighlightLinearPct = (top10Count > 0) ? (top10LinSum / top10Count) : out.linearAplPct;
-            if (isHdr) {
-                out.elbowPeakNits = computeHdrElbowPeakNits(hist256, sampleCount);
-                int broadHighCount = 0;
-                for (int i = 0; i < 256; i++) {
-                    if (LUT_LINEAR_PQ_NITS[i] >= 240.0) broadHighCount += hist256[i];
-                }
-                out.broadHighFrac = (double) broadHighCount / sampleCount;
-            } else {
-                out.elbowPeakNits = 0.0;
-                out.broadHighFrac = 0.0;
-            }
-            out.meanCieLStar = lstarSum / sampleCount;
-            out.p10LumaPct = (p10 * 100.0) / 255.0;
             out.medianLumaPct = (p50 * 100.0) / 255.0;
-            out.p75LumaPct = (p75 * 100.0) / 255.0;
             out.p90LumaPct = (p90 * 100.0) / 255.0;
             out.p95LumaPct = (p95 * 100.0) / 255.0;
-            out.p99LumaPct = (p99 * 100.0) / 255.0;
             out.p995LumaPct = (p995 * 100.0) / 255.0;
             out.p95PeakRgbPct = (p95Peak * 100.0) / 255.0;
             out.p995PeakRgbPct = (p995Peak * 100.0) / 255.0;
             out.exactUpToPct = exactUpTo(histPeakRgb256, sampleCount) * 100.0 / 255.0;
-
-            double dynSpan = Math.max(0.0, Math.min(1.0, (out.p99LumaPct - out.p10LumaPct) / 100.0));
-            out.bimodalScore = dynSpan * out.darkFraction;
         } else {
             out.reset();
         }
