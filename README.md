@@ -15,15 +15,19 @@ moves the picture away from the calibrated state.
   count, so that subtitles do not move the laser; set the subtitle mask to 0 % to include it. The full-frame
   blackout then reacts to true black only. The calibration applies when its highest level equals the current laser
   ceiling. Without it, dimming behaves as upstream.
-- **A new web page** on port 8787, in German: the A/B switch, the settings with what each one does, a guided
+- **A new web page** on port 8787, in German and English with a flag switch: the A/B switch, the settings with what each one does, a guided
   calibration (also at `/messen`), and ending or removing the app. The upstream page with every setting, HDR
   included, is at `/experte`.
 - **A clean A/B comparison.** "Aus" holds the laser at the ceiling with an identity LUT and keeps native DBLE off,
-  whatever the picture shows. The page reports a switch as done only once the projector has confirmed it.
+  whatever the picture shows, even if the expert page lets native DBLE run. The page reports a switch as done only
+  once laser and LUT are written, the laser output is open and native DBLE reads back as off.
   Double-pressing MUTE on the remote does the same.
 - **The projector gets its own settings back.** Before the app changes native DBLE or HDR tone mapping, it stores
-  the original value for that picture mode. Ending or removing the app writes laser, LUT and those values back,
-  reads them back, and names each part that did not take. The upstream app leaves DBLE off.
+  the original value for that picture mode and signal. Ending or removing the app writes laser, LUT and those values
+  back, reads them back, and names each part that did not take. A value stored during HDR can only go back while HDR
+  plays; the page says so. Iris and Dolby Vision, set on the expert page, stay as set. The upstream app leaves DBLE off.
+- **Only this page controls the projector.** The app answers only when opened by IP address, and takes no change from
+  another website. Upstream answers every website.
 - The status line in the picture is off by default.
 - Removed: the in-app updater, the low-laser RGB trim, the Windows scripts, and the write of the Dolby Vision
   Tmax setting at engine start.
@@ -61,11 +65,22 @@ The signing key is created in `KEY_DIR` on the first build. Keep it: an update n
 
 ## Install
 
+The firmware of the Titan Noir Max hides the developer options, and its file manager opens only files that end in
+`.apk1`. So the first installation needs a USB stick (FAT32 or exFAT) once. No way without one is documented for this
+model. Two routes:
+
+1. **The app itself.** Copy `build/XgimiDynamicEngine-v….apk1` to the stick, open it in the projector's file manager
+   and start the app once. That starts the web page; not yet tried on the projector. Double-pressing MUTE and the status line in the picture do not:
+   they need permissions that only ADB can grant.
+2. **Network ADB first.** Put SystemUI Tuner on the stick, also renamed to `.apk1`, and use it to switch on Network ADB
+   (see the [upstream README](https://github.com/lawguyman/XgimiDynamicEngine)). After that the stick is no longer
+   needed: this installs the app, grants the permissions, and installs every later version over the network:
+
 ```
 ./install-mac.sh <projector-ip>
 ```
 
-Needs `adb` and Network ADB enabled on the projector. A copy signed with another key (the upstream release) has to
+It needs `adb` on the Mac (`brew install android-platform-tools`). A copy signed with another key (the upstream release) has to
 be uninstalled first. The projector does not check ADB keys: turn Network ADB off again after installing, and never
 forward port 5555 on the router.
 

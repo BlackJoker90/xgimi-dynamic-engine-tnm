@@ -14,6 +14,7 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
   `simulator/run.sh check`, and `simulator/run.sh page` when the page or its endpoints changed. The page check needs
   Chrome, which does not start inside the Claude Code sandbox.
 - **The simulator is not the projector.** A claim about the picture needs a measurement at the screen.
-- The page is plain HTML, CSS and JavaScript in `web/ui`, dark only, in the Calibration-Solutions design. Every
-  number it shows comes from the app or is labelled as estimated.
+- The page is plain HTML, CSS and JavaScript in `web/ui`, dark only, in the Calibration-Solutions design. German stands
+  in the source, English in `web/ui/sprache.js`; a missing translation fails the page check. Every number it shows
+  comes from the app or is labelled as estimated.
 - `WebControlServer.java` has CRLF line endings. Keep them.

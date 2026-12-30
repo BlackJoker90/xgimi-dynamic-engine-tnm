@@ -26,4 +26,5 @@ V=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
 "$J/java" -jar "$SDK_BT/lib/apksigner.jar" sign --ks "$KEY_DIR/key.jks" --ks-key-alias tnm --ks-pass "file:$KEY_DIR/password.txt" --out "$B/XgimiDynamicEngine-v$V.apk" $B/aligned.apk
 for f in web/ui/*(.); do unzip -p "$B/XgimiDynamicEngine-v$V.apk" "ui/${f:t}" | cmp - "$f"; done
 "$J/java" -jar "$SDK_BT/lib/apksigner.jar" verify --print-certs "$B/XgimiDynamicEngine-v$V.apk" | grep SHA-256
+cp "$B/XgimiDynamicEngine-v$V.apk" "$B/XgimiDynamicEngine-v$V.apk1"   # the projector's file manager opens only this ending
 echo "BUILT $PWD/$B/XgimiDynamicEngine-v$V.apk"
