@@ -251,6 +251,9 @@ final class LightTests {
         @Override
         public int full() { return 300; }
 
+        @Override
+        public boolean isReady() { return true; }
+
         /** Like a Binder call, it does not notice an interrupt. */
         private static void sleep(long ms) {
             for (long end = System.nanoTime() + ms * 1_000_000L; System.nanoTime() < end; ) Thread.onSpinWait();

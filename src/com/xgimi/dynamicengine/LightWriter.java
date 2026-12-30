@@ -23,6 +23,8 @@ final class LightWriter {
         /** Runs onSend right before the call goes out. False if the projector did not take the level. */
         boolean laser(int level, Runnable onSend);
         boolean curves(char[][] rgb);
+        /** Whether both of its services are there. */
+        boolean isReady();
         /** The level the projector has without this app. */
         int full();
     }
@@ -62,7 +64,10 @@ final class LightWriter {
     void close() { second.shutdown(); }
 
     /** Both or neither: if the projector refuses one part, it gets the other part of the old light back. */
-    void write(char[][] rgb, int level) { complete = level == laser ? writeCurves(rgb) : writeBoth(rgb, level); }
+    void write(char[][] rgb, int level) {
+        // While one of its services restarts, the old light may be unknown here, but it is still on the screen
+        complete = projector.isReady() && (level == laser ? writeCurves(rgb) : writeBoth(rgb, level));
+    }
 
     private boolean writeBoth(char[][] rgb, int level) {
         final int laserBefore = laser > 0 ? laser : projector.full();

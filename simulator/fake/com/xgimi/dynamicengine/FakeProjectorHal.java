@@ -4,7 +4,7 @@ import android.os.*; import java.util.*; import java.util.concurrent.*;
 public final class FakeProjectorHal {
   public static volatile int slider=3, pictureMode=3, iris=40, gamma=4, hdrType=0; public static volatile boolean gate=true;
   public static volatile int laser=300; public static volatile char[][] lut={id(),id(),id()};
-  public static volatile boolean dead, tvDead, ignoreDble, gateStuck, noLaser, noLut, crash, slow; public static volatile int dbleWrites, laserWrites, lutRefused, toneWrites, highestLaser;
+  public static volatile boolean dead, tvDead, lutDead, ignoreDble, gateStuck, noLaser, noLut, crash, slow; public static volatile int dbleWrites, laserWrites, lutRefused, toneWrites, highestLaser;
   /** Counts service restarts: a connection from an earlier life never comes back, as with a real binder. */
   public static volatile int life;
   static final Map<String,Integer> dble=new ConcurrentHashMap<>(), tone=new ConcurrentHashMap<>();
@@ -14,7 +14,7 @@ public final class FakeProjectorHal {
   static boolean lutIdentity(){ char[] ref=DynamicLutSolver.buildIdentityLut(); return Arrays.equals(lut[0],ref)&&Arrays.equals(lut[1],ref)&&Arrays.equals(lut[2],ref);}
   /** What a power cycle does. */
   static void reboot(){laser=slider*100;lut=new char[][]{id(),id(),id()};gate=true;}
-  public static IBinder service(String name){ boolean isTv=name.contains("IGmTvManager"); final int born=life; return new IBinder(){ public boolean isBinderAlive(){ if(crash&&loopAsks())throw new IllegalStateException("simulated crash"); return !dead&&born==life&&!(tvDead&&isTv);} public boolean transact(int c,Parcel d,Parcel r,int f){ if(dead||born!=life||tvDead&&isTv)return false; d.rewind(); boolean ok=name.contains("IDisplayManager")?dm(c,d,r):isTv?tv(c,d,r):name.contains("Factory")&&name.contains("xgimi")?fac(c,d,r):lut(c,d,r); r.rewind(); return ok; } }; }
+  public static IBinder service(String name){ boolean isTv=name.contains("IGmTvManager"), isLut=!isTv&&!name.contains("xgimi"); final int born=life; return new IBinder(){ public boolean isBinderAlive(){ if(crash&&loopAsks())throw new IllegalStateException("simulated crash"); return !dead&&born==life&&!(tvDead&&isTv)&&!(lutDead&&isLut);} public boolean transact(int c,Parcel d,Parcel r,int f){ if(dead||born!=life||tvDead&&isTv||lutDead&&isLut)return false; d.rewind(); boolean ok=name.contains("IDisplayManager")?dm(c,d,r):isTv?tv(c,d,r):name.contains("Factory")&&name.contains("xgimi")?fac(c,d,r):lut(c,d,r); r.rewind(); return ok; } }; }
   /** Only the control loop itself fails, not the restore that follows. */
   static boolean loopAsks(){return StackWalker.getInstance().walk(s->s.skip(2).limit(2).map(f->f.getMethodName()).collect(java.util.stream.Collectors.joining(","))).equals("isDisplayReady,runControlLoopBody");}
   static void sleep(long ms){try{Thread.sleep(ms);}catch(InterruptedException e){Thread.currentThread().interrupt();}}

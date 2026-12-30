@@ -196,6 +196,9 @@ public final class DynamicEngineService extends Service {
         public boolean curves(char[][] rgb) { return sendCurves(rgb); }
 
         @Override
+        public boolean isReady() { return bridge.isDisplayReady() && bridge.isLutReady(); }
+
+        @Override
         public int full() { return baselineCeilingLaser; }
     });
     private final FrameMetrics metrics = new FrameMetrics();
