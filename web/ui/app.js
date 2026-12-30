@@ -94,6 +94,7 @@ function offline() {
   text($('leitung'), 'Der Projektor antwortet nicht. Ist er an und im selben WLAN?');
   $('leitung').hidden = false;
   $('schalter').disabled = true;
+  $('schalter').setAttribute('data-weder', '');
   text($('lage'), 'Keine Verbindung');
   text($('lage-text'), 'Ich versuche es weiter.');
   for (const id of ['hinweise', 'bestaetigt']) { $(id).replaceChildren(); $(id).dataset.stand = ''; }

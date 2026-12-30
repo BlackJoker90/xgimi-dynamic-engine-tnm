@@ -15,7 +15,16 @@ moves the picture away from the calibrated state.
   count, so that subtitles do not move the laser; set the subtitle mask to 0 % to include it. The full-frame
   blackout then reacts to true black only. The calibration applies when its highest level equals the current laser
   ceiling. Without it, dimming behaves as upstream.
-- **`/messen`** on the web remote: hold the laser at a level (raw or corrected) and paste the measurements.
+- **A new web page** on port 8787, in German: the A/B switch, the settings with what each one does, a guided
+  calibration (also at `/messen`), and ending or removing the app. The upstream page with every setting, HDR
+  included, is at `/experte`.
+- **A clean A/B comparison.** "Aus" holds the laser at the ceiling with an identity LUT and keeps native DBLE off,
+  whatever the picture shows. The page reports a switch as done only once the projector has confirmed it.
+  Double-pressing MUTE on the remote does the same.
+- **The projector gets its own settings back.** Before the app changes native DBLE or HDR tone mapping, it stores
+  the original value for that picture mode. Ending or removing the app writes laser, LUT and those values back,
+  reads them back, and names each part that did not take. The upstream app leaves DBLE off.
+- The status line in the picture is off by default.
 - Removed: the in-app updater, the low-laser RGB trim, the Windows scripts, and the write of the Dolby Vision
   Tmax setting at engine start.
 
@@ -30,8 +39,8 @@ blau 0.1365 0.0462
 200 0.3130 0.3270 17.30
 ```
 
-Gamma and primaries come from the raw profile of 2026-12-14; the level rows only show the format. The first row's
-level must be the laser ceiling that `/messen` shows. If "korrigiert" measures too bright at the lower levels,
+The page writes this text. Gamma and primaries come from the raw profile of 2026-12-14; the level rows only show
+the format. The first row's level must be the laser ceiling that the page shows. If "korrigiert" measures too bright at the lower levels,
 raise gamma; if it measures too dark, lower it.
 
 ## Build
@@ -48,8 +57,20 @@ The signing key is created in `KEY_DIR` on the first build. Keep it: an update n
 
 ```
 ./install-mac.sh <projector-ip>
-./install-mac.sh <projector-ip> --uninstall
 ```
 
 Needs `adb` and Network ADB enabled on the projector. A copy signed with another key (the upstream release) has to
-be uninstalled first. The projector does not check ADB keys, so never forward port 5555 on the router.
+be uninstalled first. The projector does not check ADB keys: turn Network ADB off again after installing, and never
+forward port 5555 on the router.
+
+## Remove
+
+On the page: Einstellungen, "App entfernen". The app restores the projector first and asks for the uninstall only
+when every part is confirmed. Do not uninstall it in the Android settings instead: Android gives the app no chance to
+put DBLE and tone mapping back.
+
+`./install-mac.sh <projector-ip> --uninstall` does the same over Network ADB and stops if a part is not restored.
+
+## Fonts
+
+DM Sans and Jost are under the SIL Open Font License, see `web/ui/*-OFL.txt`.

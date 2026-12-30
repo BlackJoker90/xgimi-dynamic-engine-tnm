@@ -35,38 +35,35 @@ set_accessibility() {
   fi
 }
 
-# Only the running service can give laser and LUT back, and adb may not stop it: ask it over the web remote.
-engine_off() {
-  local url=http://$IP:8787 jar pin status_json
+# Laser, LUT, DBLE and tone mapping can only be given back by the app itself. Ask it over the web remote.
+restore_projector() {
+  local url=http://$IP:8787 jar code pin report
   jar=$(mktemp)
   trap "rm -f '$jar'" EXIT
-  if [[ $(curl -s -m 5 -o /dev/null -w '%{http_code}' "$url/api/status" || true) == 401 ]]; then
+  for _ in {1..10}; do
+    code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$url/api/status" || true)
+    [[ $code == 000 ]] || break
+    sleep 1
+  done
+  if [[ $code == 401 ]]; then
     read -rs "pin?Web remote PIN: "; print
     curl -sf -m 5 -c "$jar" -H 'Content-Type: application/json' -d "{\"pin\":\"$pin\"}" "$url/api/login" >/dev/null \
       || die "The web remote refused the PIN. Nothing was uninstalled."
   fi
-  curl -sf -m 10 -b "$jar" -H 'Content-Type: application/json' -d '{"enabled":false}' "$url/api/config" >/dev/null \
-    || return 1
-  for _ in {1..10}; do
-    sleep 0.5
-    status_json=$(curl -sf -m 5 -b "$jar" "$url/api/status") || return 1
-    [[ $status_json == *'"running":false'* ]] && return 0
-  done
-  return 1
+  report=$(curl -s -m 20 -b "$jar" -H 'Content-Type: application/json' -d '{"uninstall":false}' "$url/api/remove" || true)
+  print -r -- "${report:-No answer from $url}"
+  [[ $report == *'"complete":true'* ]]
 }
 
 if [[ ${2:-} == --uninstall ]]; then
-  services=$(adb -s "$DEV" shell dumpsys activity services $PKG)
-  if [[ $services == *DynamicEngineService* ]]; then
-    engine_off || die "Could not turn the engine off over http://$IP:8787, so nothing was uninstalled.
-In the app on the projector, turn on the Web Remote (port 8787), or turn off both the engine and the Web Remote,
-then run this again."
-    print "Engine off, laser and LUT restored."
-  else
-    print "The service is not running. If the picture stays dim, move the brightness slider or restart the projector."
-  fi
+  [[ "$(adb -s "$DEV" shell pm path $PKG)" == package:* ]] || die "$PKG is not installed."
+  adb -s "$DEV" shell am start -n $PKG/.MainActivity >/dev/null   # The app holds the original values, so it has to run
+  restore_projector || die "The projector is not fully restored, so nothing was uninstalled. The line above names the part.
+Open http://$IP:8787, Einstellungen, \"App entfernen\": it explains what to do. If the page does not open,
+turn on the Web Remote in the app on the projector."
   set_accessibility
   adb -s "$DEV" uninstall $PKG
+  print "Laser, LUT, DBLE and tone mapping are as before the app. Now turn off Network ADB on the projector."
   exit 0
 fi
 
@@ -89,4 +86,4 @@ done
 set_accessibility $HOTKEY
 adb -s "$DEV" shell settings put secure accessibility_enabled 1
 adb -s "$DEV" shell am start -n $PKG/.MainActivity >/dev/null
-print "Installed $V. Web remote: http://$IP:8787 (measuring: http://$IP:8787/messen)"
+print "Installed $V. Open http://$IP:8787 on your phone. Now turn off Network ADB on the projector."
