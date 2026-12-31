@@ -6,7 +6,6 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel); typeset -aU commits
 while read -r ref sha rest; do
   [[ $sha == *[^0]* ]] || continue                                                   # a branch is deleted
-  [[ -z $(git for-each-ref --count=1 --contains $sha refs/remotes) ]] || continue    # already out there
   commits+=$sha
 done
 (( $#commits )) || exit 0
