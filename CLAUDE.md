@@ -14,6 +14,10 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
 - **Checks after a change:** the `verify` skill, `.claude/skills/verify/SKILL.md`. `verify.sh all` runs the unit tests,
   the simulated projector and the page at once; `verify.sh tv drive` runs the real app on a virtual TV. Chrome and the TV
   do not start inside the Claude Code sandbox. When a feature changes, its file in `features/` changes with it.
+- **After a change to the light** (`LightControl`, `LightWriter`, `LaserCalibration`, `LaserCurrents`, `VssLumaCapture`):
+  `simulator/run.sh films`, with `SDK_BT` and `SDK_JAR` as in `verify.sh`, prints black, jumps and flutter next to the
+  published values in 20 s. Report what moved, as calculated. If the change stays, update the table in
+  `docs/measurements.md` and its twin.
 - **The simulator is not the projector.** A claim about the picture needs a measurement at the screen. Every line under
   "What is better" in the README names what it is compared with and how it is known: measured, calculated, estimated or
   seen. Readings go into `docs/measurements.md` and its German twin first.

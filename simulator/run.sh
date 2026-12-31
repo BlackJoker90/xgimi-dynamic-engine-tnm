@@ -4,6 +4,8 @@
 #   simulator/run.sh page [name…]  drives the page in headless Chrome, screenshots in build/page (Node 22+, Chrome); or only these checks
 #   simulator/run.sh try           runs simulator/page/try.mjs, a check of your own that is not kept
 #   simulator/run.sh pictures      draws the pictures of the README into docs/images
+#   simulator/run.sh films         calculates black, jumps and flutter over eight films, next to docs/measurements.md. FILMS is the
+#                                  folder with their pictures (simulator/films/FilmBench.java says which), not part of this repository
 #   simulator/run.sh serve [port]  the page at http://127.0.0.1:18787, the scene at port+1, e.g. /?scene=cellar&dble=1
 # SIM_PORT is the first of the ports it may use (18800), so that two copies of this folder can run at once.
 setopt no_bg_nice; set -euo pipefail
@@ -28,7 +30,7 @@ assert s.count(a) == 1
 s = s.replace(a, a + '\n        Scenes.opened++; if (Scenes.blocked) throw new IOException("Capture blocked (simulated)");\n        opened = true; vssInstance = new Object(); if (true) return;')
 open(p, 'w').write(s)
 PY
-"$J/javac" -nowarn -Xlint:-deprecation -encoding UTF-8 -cp "$SDK_JAR" -sourcepath "" -d $B/out $(find simulator/fake simulator/run $B/src $B/gen -name '*.java') 2>&1 | grep -v '^Note\|^Hinweis\|^Picked\|warning' || true
+"$J/javac" -nowarn -Xlint:-deprecation -encoding UTF-8 -cp "$SDK_JAR" -sourcepath "" -d $B/out $(find simulator/fake simulator/run simulator/films $B/src $B/gen -name '*.java') 2>&1 | grep -v '^Note\|^Hinweis\|^Picked\|warning' || (( pipestatus[1] == 0 ))   # grep finding nothing is fine, an error is not
 what=${1:-check}; (( $# )) && shift
 case $what in
   check) (( $# )) || set -- A B C D E F G H I J
@@ -42,6 +44,9 @@ case $what in
     for n; do grep -qh "^[okFAIL]* *$n: " build/page/{states,keyboard}.txt || { echo "FAIL no check is called $n"; rc=1; }; done; exit $rc;;
   try) mkdir -p build/page; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=$SIM_PORT node simulator/page/try.mjs;;
   pictures) mkdir -p build/page docs/images; SIM_JAVA=$J/java SIM_CP=$CP SIM_PORT=$SIM_PORT node simulator/page/pictures.mjs;;
+  films) : "${FILMS:=$(git rev-parse --path-format=absolute --git-common-dir)/../.verify/bench-2026-12-30/films}"
+    [[ -d $FILMS ]] || { echo "MISS  the pictures of the films: set FILMS to their folder. simulator/films/FilmBench.java says what is in it"; exit 1; }
+    exec "$J/java" -Xmx6g -cp $CP $P.FilmBench $FILMS simulator/films/films.txt docs/measurements.md;;
   serve) exec "$J/java" -Dport=${1:-18787} -cp $CP $P.Desktop serve;;
-  *) sed -n 2,9p "$0"; exit 2;;
+  *) sed -n 2,11p "$0"; exit 2;;
 esac

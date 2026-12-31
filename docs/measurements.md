@@ -101,8 +101,9 @@ back. Where they came from is open.
 
 The app's own code watched 83 minutes from eight films: Tears of Steel, Sintel, Charge, Cosmos Laundromat, Spring, Sprite
 Fright, Night of the Living Dead and The Last Man on Earth. The same was done with the original, v1.11.0. A model of the
-projector turned the laser levels and curves of both into light. Done on 30 December 2026 with 2.0.0-beta.9. The tool is
-not part of this repository.
+projector turned the laser levels and curves of both into light. Done on 30 December 2026 with 2.0.0-beta.9.
+`simulator/run.sh films` calculates the columns of this app again. The pictures of the films and the run with the original
+are not part of this repository.
 
 | | Unit A: this app | Unit A: original | Unit B: this app | Unit B: original |
 |---|---|---|---|---|
