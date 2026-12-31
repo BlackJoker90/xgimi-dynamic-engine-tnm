@@ -364,9 +364,10 @@ final class LightTests {
     }
 
     private static void onlyBlackSwitchesOff() {
-        check("Noise on black counts as black", touchesTheLaser(BlackPicture.BLACK, 700, 500));
-        check("One single pixel above it keeps the laser as it is, in the picture and in the subtitle band",
-                !touchesTheLaser(BlackPicture.BLACK + 1, 701, 501) && !touchesTheLaser(BlackPicture.BLACK + 1, 960, 1060));
+        // Numbers, not BlackPicture.BLACK: a test that follows the constant lets any other value pass
+        check("Noise on black counts as black, up to code 2", touchesTheLaser(2, 700, 500));
+        check("One single pixel of code 3 keeps the laser as it is, in the picture and in the subtitle band",
+                !touchesTheLaser(3, 701, 501) && !touchesTheLaser(3, 960, 1060));
     }
 
 
