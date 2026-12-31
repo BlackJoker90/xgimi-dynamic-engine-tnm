@@ -18,6 +18,8 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
   `simulator/run.sh films`, with `SDK_BT` and `SDK_JAR` as in `verify.sh`, prints black, jumps and flutter next to the
   published values in 20 s. Report what moved, as calculated. If the change stays, update the table in
   `docs/measurements.md` and its twin.
+- **A push** runs `verify.sh all` on the commits that go out (`hooks/pre-push`) and is refused if anything fails. Push
+  outside the sandbox. Never use `--no-verify` without the owner's word.
 - **The simulator is not the projector.** A claim about the picture needs a measurement at the screen. Every line under
   "What is better" in the README names what it is compared with and how it is known: measured, calculated, estimated or
   seen. Readings go into `docs/measurements.md` and its German twin first.
