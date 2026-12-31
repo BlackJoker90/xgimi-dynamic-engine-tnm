@@ -1,0 +1,22 @@
+#!/bin/zsh
+# Lets a push through only after verify.sh all has passed on exactly the commits that go out, whatever lies in the
+# working tree. Once per clone:  git config core.hooksPath hooks
+# Chrome has to start. In the sandbox of Claude Code it does not, so push outside it.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel); typeset -aU commits
+while read -r ref sha rest; do
+  [[ $sha == *[^0]* ]] || continue                                                   # a branch is deleted
+  [[ -z $(git for-each-ref --count=1 --contains $sha refs/remotes) ]] || continue    # already out there
+  commits+=$sha
+done
+(( $#commits )) || exit 0
+unset $(git rev-parse --local-env-vars)   # git tells a hook where its folders are, and verify.sh would look there
+copy=$(mktemp -d "${${TMPDIR:-/tmp}%/}/pre-push.XXXXXX"); trap 'rm -rf -- "${copy:?}"' EXIT; trap 'exit 130' INT TERM
+git clone -q --shared --no-checkout $root $copy; mkdir -p $root/.verify/evidence
+for sha in $commits; do
+  git -C $copy checkout -q --detach $sha
+  print "pre-push: verify.sh all on $(git -C $copy log -1 --format='%h %s'), about a minute"
+  rc=0; $copy/.claude/skills/verify/verify.sh all | grep -v '^evidence:' || rc=1
+  cp -R $copy/.verify/evidence/*(N) $root/.verify/evidence/; print "pre-push: evidence in $root/.verify/evidence"
+  (( rc == 0 )) || { print "pre-push: REFUSED, nothing was pushed. If Chrome did not start, push outside the sandbox"; exit 1; }
+done

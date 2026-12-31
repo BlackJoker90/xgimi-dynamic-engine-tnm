@@ -316,6 +316,9 @@ The simulator runs the real service against a simulated projector. It needs `SDK
 [`.claude/skills/verify`](.claude/skills/verify/SKILL.md) puts these together with a virtual Android TV and lists for every feature how
 to prove that it works.
 
+`git config core.hooksPath hooks`, once per clone, lets a push through only after all checks have passed on the commits
+that go out. That takes about a minute.
+
 </details>
 
 <details>

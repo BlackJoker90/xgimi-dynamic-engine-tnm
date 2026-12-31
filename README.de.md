@@ -328,6 +328,9 @@ Der Simulator führt den echten Dienst an einem simulierten Projektor aus. Er br
 [`.claude/skills/verify`](.claude/skills/verify/SKILL.md) verbindet das mit einem virtuellen Android-Fernseher und führt für jede
 Funktion auf, wie man beweist, dass sie geht.
 
+`git config core.hooksPath hooks`, einmal je Klon, lässt einen Push erst durch, wenn alle Prüfungen auf den Commits bestanden
+sind, die hinausgehen. Das dauert etwa eine Minute.
+
 </details>
 
 <details>
