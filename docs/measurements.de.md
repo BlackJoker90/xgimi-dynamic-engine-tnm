@@ -102,8 +102,9 @@ abgedeckt. Die 2,3 und 2,8 kamen nicht wieder. Woher sie kamen, ist offen.
 
 Der Code der App hat 83 Minuten aus acht Filmen gesehen: Tears of Steel, Sintel, Charge, Cosmos Laundromat, Spring, Sprite
 Fright, Night of the Living Dead und The Last Man on Earth. Dasselbe lief mit dem Original, v1.11.0. Ein Modell des
-Projektors hat aus den Laserstufen und Kurven beider das Licht berechnet. Stand 30. Dezember 2026, 2.0.0-beta.9. Das
-Werkzeug gehört nicht zu diesem Repository.
+Projektors hat aus den Laserstufen und Kurven beider das Licht berechnet. Stand 30. Dezember 2026, 2.0.0-beta.9.
+`simulator/run.sh films` berechnet die Spalten dieser App neu. Die Bilder der Filme und der Lauf mit dem Original gehören
+nicht zu diesem Repository.
 
 | | Gerät A: diese App | Gerät A: Original | Gerät B: diese App | Gerät B: Original |
 |---|---|---|---|---|

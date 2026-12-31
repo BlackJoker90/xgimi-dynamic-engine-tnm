@@ -323,6 +323,7 @@ Der Simulator führt den echten Dienst an einem simulierten Projektor aus. Er br
 | `simulator/run.sh check` | spielt die Abläufe durch: Umschalten, Zurückstellen, Fehler |
 | `simulator/run.sh page` | bedient die Seite in Chrome, in beiden Sprachen |
 | `simulator/run.sh pictures` | zeichnet die Bilder dieser Seite neu |
+| `simulator/run.sh films` | berechnet Schwarz, Springen und Flattern über acht Filme, neben den [veröffentlichten Werten](docs/measurements.de.md#berechnet). Er braucht kleine Bilder der Filme, die nicht in diesem Repository liegen: [Format](simulator/films/FilmBench.java) |
 
 [`.claude/skills/verify`](.claude/skills/verify/SKILL.md) verbindet das mit einem virtuellen Android-Fernseher und führt für jede
 Funktion auf, wie man beweist, dass sie geht.
