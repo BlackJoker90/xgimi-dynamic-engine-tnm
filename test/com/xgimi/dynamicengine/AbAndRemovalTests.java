@@ -333,7 +333,10 @@ final class AbAndRemovalTests {
         }
     }
 
-    /** Sends a request with these headers and this much of its body, and returns the status code, 0 without an answer. */
+    /**
+     * Sends a request with these headers and this much of its body, and returns the status code, 0 without an answer.
+     * What the server refuses by its headers goes without a body: it hangs up at once, which breaks off a body on its way.
+     */
     private static int send(int port, String headers, byte[] body) throws Exception {
         try (Socket s = new Socket("127.0.0.1", port)) {
             s.getOutputStream().write(("POST " + headers + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
@@ -363,7 +366,7 @@ final class AbAndRemovalTests {
                     .equals("{\"error\":\"This file belongs to another app.\"}"));
             b.received = null;
             check("Another website can neither send nor install one",
-                    send(port, to + file.length + "\r\nOrigin: http://example.com", file) == 403
+                    send(port, to + file.length + "\r\nOrigin: http://example.com", new byte[0]) == 403
                             && postFrom(port, "/api/install", "http://example.com") == 403 && b.received == null && b.calls.isEmpty());
             try (Socket slow = new Socket("127.0.0.1", port)) {
                 slow.getOutputStream().write(("POST " + to + file.length + "\r\n\r\nP").getBytes(StandardCharsets.US_ASCII));
@@ -377,7 +380,7 @@ final class AbAndRemovalTests {
             b.settings.webUiPinEnabled = true;
             b.settings.webUiPin = "2468";
             b.received = null;
-            check("With a PIN set, both need a login", send(port, to + file.length, file) == 401
+            check("With a PIN set, both need a login", send(port, to + file.length, new byte[0]) == 401
                     && DynamicEngineUnitTests.httpCall(url, "POST", "/api/install", "{}", null).code == 401
                     && b.received == null && b.calls.equals("install "));
         } finally {
