@@ -23,7 +23,7 @@ final class SettingsCodec {
             "hudEnabled", "blockNativeDble",
             "opticalScatterGuardEnabled", "irisMode", "autoIrisPerFormat",
             "sdrIrisMode", "hdrIrisMode", "hdr10pIrisMode", "dvIrisMode",
-            "nativeContrastRatio", "ansiContrastRatio", "laserCalibration"));
+            "nativeContrastRatio", "ansiContrastRatio", "laserCalibration", "lookaheadNasUrl"));
 
     private SettingsCodec() {}
 
@@ -99,6 +99,7 @@ final class SettingsCodec {
         m.put("hudEnabled", s.hudEnabled);
         m.put("blockNativeDble", s.blockNativeDble);
         m.put("laserCalibration", s.laserCalibration);
+        m.put("lookaheadNasUrl", s.lookaheadNasUrl);
         m.put("opticalScatterGuardEnabled", s.opticalScatterGuardEnabled);
         m.put("irisMode", s.irisMode);
         m.put("autoIrisPerFormat", s.autoIrisPerFormat);
@@ -608,6 +609,16 @@ final class SettingsCodec {
                 }
             }
             next.laserCalibration = text.trim().isEmpty() ? "" : text;
+        }
+        if (json.containsKey("lookaheadNasUrl")) {
+            Object v = json.get("lookaheadNasUrl");
+            if (!(v instanceof String)) return "Invalid lookaheadNasUrl";
+            String url = ((String) v).trim();
+            while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
+            if (!url.isEmpty() && (url.length() > 200 || (!url.startsWith("http://") && !url.startsWith("https://")))) {
+                return "Invalid NAS address. Use http://<ip>:8788.";
+            }
+            next.lookaheadNasUrl = url;
         }
         if (json.containsKey("transitionSpeed")) {
             Integer v = asInt(json.get("transitionSpeed"));

@@ -1,0 +1,715 @@
+#!/usr/bin/env python3
+"""
+NAS Lookahead Scanner for XGIMI Dynamic Engine (v2.0.0-beta.19+).
+
+Scans MKV/MP4/M2TS/AVI movies & TV episodes on your NAS with ffmpeg at 4 Hz (128x72)
+and writes compact ~260 KB .deng (DENG2) film lookahead maps WITH embedded JPEG cover art
+(automatically picked up from *-poster.jpg, season*-poster.jpg, poster.jpg, or a video frame).
+
+Features:
+- madVR-Envy-invariant 64-bit spatial structure hash matching VssLumaCapture.computeSpatialHash()
+- Automatic HDR10 (PQ) detection via ffprobe with smooth SDR Gamma 2.4 roll-off estimation
+- Fast -skip_frame bidir decoding (100% lock accuracy verified, ~3x faster on 4K Remuxes)
+- Smart Blu-ray BDMV handling (scans only the main feature .m2ts, skips tiny menu clips)
+- Skips files still being written (mtime < 60s), atomic .tmp -> .deng writes, newest-first order
+- Optional parallel workers (--workers), projector upload (--upload), and NAS matcher reload (--notify-matcher)
+
+Zero external Python dependencies (uses only Python 3 stdlib + ffmpeg/ffprobe).
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+MAGIC_V1 = b"DENG1\x00"
+MAGIC_V2 = b"DENG2\x00"
+COLS = 128
+ROWS = 72
+FRAME_BYTES = COLS * ROWS * 3
+BUCKET_MS = 250
+HIGHLIGHTS = 0.0006
+VIDEO_EXTS = {".mkv", ".mp4", ".m2ts", ".ts", ".mov", ".avi", ".webm"}
+MIN_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB minimum (skip trailers/samples/BDMV menu clips)
+MIN_AGE_SECONDS = 60                # skip files currently being copied to the NAS
+MAX_COVER_BYTES = 200 * 1024
+
+LIGHT_LUT = [(i / 255.0) ** 2.4 for i in range(256)]
+
+
+def build_pq_to_sdr_lut(target_nits: float = 100.0) -> list[int]:
+    m1 = 2610.0 / 16384.0
+    m2 = 2523.0 / 32.0
+    c1 = 3424.0 / 4096.0
+    c2 = 2413.0 / 128.0
+    c3 = 2392.0 / 128.0
+    lut = [0] * 256
+    for i in range(256):
+        v = i / 255.0
+        vp = v ** (1.0 / m2)
+        num = max(0.0, vp - c1)
+        den = c2 - c3 * vp
+        nits = 10000.0 * ((num / den) ** (1.0 / m1)) if den > 1e-9 else 10000.0
+        rel = nits / max(20.0, target_nits)
+        sdr_lin = rel / (1.0 + rel * 0.55) if rel > 0.5 else rel * (1.0 / 1.275)
+        sdr_lin = max(0.0, min(1.0, sdr_lin))
+        lut[i] = min(255, max(0, int(round((sdr_lin ** (1.0 / 2.4)) * 255.0))))
+    return lut
+
+
+def probe_video_info(path: Path, ffprobe_bin: str) -> tuple[str, float]:
+    """Returns (color_transfer, duration_sec)."""
+    try:
+        out = subprocess.check_output(
+            [
+                ffprobe_bin, "-v", "error",
+                "-select_streams", "v:0",
+                "-show_entries", "stream=color_transfer:format=duration",
+                "-of", "json",
+                str(path),
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=30,
+        )
+        info = json.loads(out)
+        streams = info.get("streams") or []
+        transfer = (streams[0].get("color_transfer") or "").strip().lower() if streams else ""
+        dur = float((info.get("format") or {}).get("duration") or 0.0)
+        return transfer, dur
+    except Exception:
+        return "", 0.0
+
+
+def find_cover_image(vid: Path, title_dir: Path) -> Path | None:
+    """Finds existing Kodi/Zidoo/TMM poster art next to a movie or TV episode."""
+    stem = vid.stem
+    parent = vid.parent
+    candidates: list[Path] = [
+        parent / f"{stem}-poster.jpg",
+        parent / f"{stem}-poster.jpeg",
+        parent / f"{stem}-poster.png",
+        parent / f"{stem}.jpg",
+        parent / f"{stem}-thumb.jpg",
+        title_dir / f"{title_dir.name}-poster.jpg",
+    ]
+    # TV series season poster (e.g. Staffel 1 -> season1-poster.jpg / season01-poster.jpg)
+    m = re.search(r"(?:staffel|season)\s*0*(\d+)", parent.name, re.IGNORECASE)
+    if m:
+        num = int(m.group(1))
+        for base_dir in (parent, parent.parent):
+            candidates.extend([
+                base_dir / f"season{num}-poster.jpg",
+                base_dir / f"season{num:02d}-poster.jpg",
+                base_dir / f"season{num}-poster.png",
+            ])
+    for base_dir in (parent, title_dir, parent.parent):
+        for fn in ("poster.jpg", "poster.jpeg", "poster.png", "folder.jpg", "cover.jpg"):
+            candidates.append(base_dir / fn)
+
+    seen: set[Path] = set()
+    for cand in candidates:
+        if cand in seen:
+            continue
+        seen.add(cand)
+        if cand.is_file() and cand.stat().st_size > 1024:
+            return cand
+    return None
+
+
+def build_cover_jpeg(vid: Path, title_dir: Path, duration_sec: float, ffmpeg_bin: str) -> bytes:
+    """Resizes local poster art (or extracts a video frame fallback) to a compact ~12 KB JPEG."""
+    poster = find_cover_image(vid, title_dir)
+    if poster is not None:
+        cmd = [
+            ffmpeg_bin, "-v", "error", "-y",
+            "-i", str(poster),
+            "-vf", "scale=180:-2",
+            "-frames:v", "1",
+            "-q:v", "5",
+            "-f", "image2pipe", "-vcodec", "mjpeg",
+            "pipe:1",
+        ]
+        try:
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+            if res.returncode == 0 and 500 < len(res.stdout) <= MAX_COVER_BYTES:
+                return res.stdout
+        except Exception:
+            pass
+
+    # Fallback: grab a clean frame at ~20% into the video
+    seek = max(10.0, min(600.0, duration_sec * 0.20 if duration_sec > 0 else 60.0))
+    cmd = [
+        ffmpeg_bin, "-v", "error", "-y",
+        "-ss", f"{seek:.1f}",
+        "-an", "-sn", "-dn",
+        "-i", str(vid),
+        "-vf", "scale=240:-2",
+        "-frames:v", "1",
+        "-q:v", "6",
+        "-f", "image2pipe", "-vcodec", "mjpeg",
+        "pipe:1",
+    ]
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
+        if res.returncode == 0 and 500 < len(res.stdout) <= MAX_COVER_BYTES:
+            return res.stdout
+    except Exception:
+        pass
+    return b""
+
+
+def compute_spatial_hash(luma: list[int], row_start: int, row_end: int, col_start: int, col_end: int) -> int:
+    rows = max(1, row_end - row_start)
+    cols = max(1, col_end - col_start)
+    blk = [0.0] * 48
+    for br in range(6):
+        r0 = row_start + (br * rows) // 6
+        r1 = min(row_end, max(r0 + 1, row_start + ((br + 1) * rows) // 6))
+        for bc in range(8):
+            c0 = col_start + (bc * cols) // 8
+            c1 = min(col_end, max(c0 + 1, col_start + ((bc + 1) * cols) // 8))
+            s = 0
+            cnt = 0
+            for r in range(r0, r1):
+                base = r * COLS
+                for c in range(c0, c1):
+                    s += luma[base + c]
+                    cnt += 1
+            blk[br * 8 + bc] = s / cnt if cnt > 0 else 0.0
+
+    bits = 0
+    bit = 0
+    for r in range(6):
+        row_off = r * 8
+        for c in range(7):
+            if blk[row_off + c] > blk[row_off + c + 1]:
+                bits |= 1 << bit
+            bit += 1
+    for r in range(5):
+        if bit >= 64:
+            break
+        step = 2 if r < 3 else 1
+        row_off = r * 8
+        next_off = (r + 1) * 8
+        for c in range(0, 8, step):
+            if bit >= 64:
+                break
+            if blk[row_off + c] > blk[next_off + c]:
+                bits |= 1 << bit
+            bit += 1
+    return bits
+
+
+def analyze_frame(frame: bytes, pq_lut: list[int] | None, state: dict) -> tuple[int, int, int]:
+    """Returns (hash64, needCode 0..255, aplSqrt 0..255) matching VssLumaCapture.java."""
+    luma = [0] * (COLS * ROWS)
+    peak_rgb = [0] * (COLS * ROWS)
+    row_max = [0] * ROWS
+    row_lit = [0] * ROWS
+    row_outer = [0] * ROWS
+    col_max = [0] * COLS
+    col_lit = [0] * COLS
+    grid_max_rgb = 0
+
+    idx = 0
+    for row in range(ROWS):
+        r_max = 0
+        r_lit = 0
+        r_outer = 0
+        base = row * COLS
+        for col in range(COLS):
+            r = frame[idx]
+            g = frame[idx + 1]
+            b = frame[idx + 2]
+            idx += 3
+            if pq_lut is not None:
+                r = pq_lut[r]
+                g = pq_lut[g]
+                b = pq_lut[b]
+            y = (54 * r + 183 * g + 19 * b) >> 8
+            px_max = r if r >= g and r >= b else (g if g >= b else b)
+            g_idx = base + col
+            luma[g_idx] = y
+            peak_rgb[g_idx] = px_max
+            if y > r_max:
+                r_max = y
+            if y > 20:
+                r_lit += 1
+            if (col < 26 or col >= COLS - 26) and y > r_outer:
+                r_outer = y
+            if y > col_max[col]:
+                col_max[col] = y
+            if y > 20:
+                col_lit[col] += 1
+            if px_max > grid_max_rgb:
+                grid_max_rgb = px_max
+        row_max[row] = r_max
+        row_lit[row] = r_lit
+        row_outer[row] = r_outer
+
+    detected_rows = 0
+    for i in range(13):
+        bi = ROWS - 1 - i
+        top_black = row_max[i] <= 18 or (row_outer[i] <= 18 and row_lit[i] <= 28)
+        bot_black = row_max[bi] <= 18 or (row_outer[bi] <= 18 and row_lit[bi] <= 28)
+        if top_black and bot_black:
+            detected_rows = i + 1
+        else:
+            break
+    releasing = detected_rows < state["lb_rows"]
+    if releasing or grid_max_rgb > 28:
+        if detected_rows == state["lb_cand"]:
+            state["lb_cnt"] = min(8, state["lb_cnt"] + 1)
+            if state["lb_cnt"] >= (3 if releasing else 5):
+                state["lb_rows"] = detected_rows
+        else:
+            state["lb_cand"] = detected_rows
+            state["lb_cnt"] = 1
+
+    detected_cols = 0
+    for i in range(22):
+        ri = COLS - 1 - i
+        if (col_max[i] <= 18 or col_lit[i] <= 2) and (col_max[ri] <= 18 or col_lit[ri] <= 2):
+            detected_cols = i + 1
+        else:
+            break
+    rel_col = detected_cols < state["pb_cols"]
+    if rel_col or grid_max_rgb > 28:
+        if detected_cols == state["pb_cand"]:
+            state["pb_cnt"] = min(8, state["pb_cnt"] + 1)
+            if state["pb_cnt"] >= (3 if rel_col else 5):
+                state["pb_cols"] = detected_cols
+        else:
+            state["pb_cand"] = detected_cols
+            state["pb_cnt"] = 1
+
+    top_crop = state["lb_rows"]
+    bot_crop = state["lb_rows"]
+    col_start = state["pb_cols"]
+    col_end = max(col_start + 16, COLS - state["pb_cols"])
+    sub_rows = (ROWS * 14) // 100
+    ebl_start = top_crop
+    ebl_end = max(ebl_start + 4, ROWS - max(bot_crop, sub_rows))
+
+    if bot_crop == 0 and sub_rows > 0 and ebl_end < ROWS:
+        band_total = (ROWS - ebl_end) * (col_end - col_start)
+        band_lit = 0
+        for row in range(ebl_end, ROWS):
+            base = row * COLS
+            for col in range(col_start, col_end):
+                if luma[base + col] > 48:
+                    band_lit += 1
+        if band_total > 0:
+            thresh = 18 if state["unmasked"] else 24
+            state["unmasked"] = (band_lit * 100) > (band_total * thresh)
+            if state["unmasked"]:
+                ebl_end = ROWS
+    else:
+        state["unmasked"] = False
+
+    peaks = [0] * 256
+    lin_sum = 0.0
+    sample_count = 0
+    for row in range(ebl_start, ebl_end):
+        base = row * COLS
+        for col in range(col_start, col_end):
+            g_idx = base + col
+            lin_sum += LIGHT_LUT[luma[g_idx]]
+            peaks[peak_rgb[g_idx]] += 1
+            sample_count += 1
+
+    if sample_count <= 0:
+        return 0, 0, 0
+
+    h64 = compute_spatial_hash(luma, ebl_start, ebl_end, col_start, col_end)
+
+    missing = 0.0
+    up_to = 0.0
+    brighter = 0
+    for code in range(254, -1, -1):
+        brighter += peaks[code + 1]
+        more = brighter * (LIGHT_LUT[code + 1] - LIGHT_LUT[code]) / sample_count
+        if missing <= HIGHLIGHTS < missing + more:
+            up_to = code + 1 - (HIGHLIGHTS - missing) / more
+            break
+        missing += more
+
+    need_code = max(0, min(255, int(round(up_to))))
+    apl = max(0.0, min(1.0, lin_sum / sample_count))
+    apl_sqrt = max(0, min(255, int(round(math.sqrt(apl) * 255.0))))
+    return h64, need_code, apl_sqrt
+
+
+def encode_deng(title: str, records: list[tuple[int, int, int]], cover_jpeg: bytes = b"") -> bytes:
+    title_bytes = title.strip().encode("utf-8")[:256]
+    if cover_jpeg:
+        header = (
+            MAGIC_V2
+            + struct.pack(">H", len(title_bytes))
+            + title_bytes
+            + struct.pack(">HII", BUCKET_MS, len(records), len(cover_jpeg))
+            + cover_jpeg
+        )
+    else:
+        header = MAGIC_V1 + struct.pack(">H", len(title_bytes)) + title_bytes + struct.pack(">HI", BUCKET_MS, len(records))
+    body = bytearray(len(records) * 10)
+    off = 0
+    for h64, need_code, apl_sqrt in records:
+        struct.pack_into(">QBB", body, off, h64 & 0xFFFFFFFFFFFFFFFF, need_code & 0xFF, apl_sqrt & 0xFF)
+        off += 10
+    return header + bytes(body)
+
+
+def scan_movie(
+    src: Path,
+    title: str,
+    title_dir: Path,
+    target_nits: float,
+    ffmpeg_bin: str,
+    ffprobe_bin: str,
+    fast_bidir: bool,
+) -> tuple[str, bytes, bool, bool]:
+    transfer, duration_sec = probe_video_info(src, ffprobe_bin)
+    is_pq = transfer == "smpte2084"
+    pq_lut = build_pq_to_sdr_lut(target_nits) if is_pq else None
+    cover_jpeg = build_cover_jpeg(src, title_dir, duration_sec, ffmpeg_bin)
+
+    cmd = [ffmpeg_bin, "-v", "error"]
+    if fast_bidir:
+        cmd += ["-skip_frame", "noref"]
+    cmd += [
+        "-an", "-sn", "-dn",
+        "-i", str(src),
+        "-vf", f"fps={1000 // BUCKET_MS},scale={COLS}:{ROWS}:flags=fast_bilinear",
+        "-pix_fmt", "rgb24",
+        "-f", "rawvideo",
+        "pipe:1",
+    ]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert proc.stdout is not None
+    state = {"lb_rows": 0, "lb_cand": 0, "lb_cnt": 0, "pb_cols": 0, "pb_cand": 0, "pb_cnt": 0, "unmasked": False}
+    records: list[tuple[int, int, int]] = []
+    while True:
+        chunk = proc.stdout.read(FRAME_BYTES)
+        if len(chunk) < FRAME_BYTES:
+            break
+        records.append(analyze_frame(chunk, pq_lut, state))
+    proc.stdout.close()
+    err = proc.stderr.read().decode("utf-8", errors="replace").strip() if proc.stderr else ""
+    rc = proc.wait()
+    if rc != 0 and len(records) < 40:
+        # Retry once without -skip_frame bidir in case of exotic codec
+        if fast_bidir:
+            return scan_movie(src, title, title_dir, target_nits, ffmpeg_bin, ffprobe_bin, False)
+        raise RuntimeError(f"ffmpeg failed ({rc}): {err[:200]}")
+    if len(records) < 40:
+        raise RuntimeError(f"video too short ({len(records) * BUCKET_MS / 1000:.1f} s, need >= 10 s)")
+    return title, encode_deng(title, records, cover_jpeg), is_pq, bool(cover_jpeg)
+
+
+def collect_scan_jobs(roots: list[Path], out_dir: Path | None, min_bytes: int, min_age: int) -> list[tuple[Path, Path, str, Path, float]]:
+    """
+    Returns list of (video_path, dst_deng_path, title, cover_search_dir, mtime).
+    Handles regular MKV/MP4/AVI files AND Blu-ray BDMV folders cleanly.
+    """
+    jobs: list[tuple[Path, Path, str, Path, float]] = []
+    now = time.time()
+
+    for root in roots:
+        if root.is_file():
+            dst = (out_dir / (root.stem + ".deng")) if out_dir else root.with_suffix(".deng")
+            jobs.append((root, dst, root.stem, root.parent, root.stat().st_mtime))
+            continue
+
+        for dirpath, dirnames, filenames in os.walk(root):
+            # Skip hidden, Synology metadata, recycle bins, and extras
+            dirnames[:] = [
+                d for d in sorted(dirnames)
+                if not d.startswith(".") and not d.startswith("#") and d not in ("@eaDir", "CERTIFICATE", "Extras", "Featurettes")
+            ]
+            dp = Path(dirpath)
+
+            # Blu-ray BDMV disc folder: pick ONLY the largest main feature .m2ts
+            if "BDMV" in dirnames:
+                dirnames.remove("BDMV")
+                stream_dir = dp / "BDMV" / "STREAM"
+                if stream_dir.is_dir():
+                    best_m2ts: Path | None = None
+                    best_sz = 0
+                    for m2 in stream_dir.glob("*.m2ts"):
+                        try:
+                            st = m2.stat()
+                            if st.st_size > best_sz and st.st_size >= 1024 * 1024 * 1024:
+                                best_sz = st.st_size
+                                best_m2ts = m2
+                        except OSError:
+                            pass
+                    if best_m2ts is not None:
+                        st = best_m2ts.stat()
+                        if min_age <= 0 or (now - st.st_mtime) >= min_age:
+                            title = dp.name
+                            dst = (out_dir / (title + ".deng")) if out_dir else (dp / (title + ".deng"))
+                            jobs.append((best_m2ts, dst, title, dp, st.st_mtime))
+                continue
+
+            for fn in sorted(filenames):
+                if fn.startswith(".") or "sample" in fn.lower():
+                    continue
+                p = dp / fn
+                if p.suffix.lower() not in VIDEO_EXTS:
+                    continue
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                if st.st_size < min_bytes:
+                    continue
+                if min_age > 0 and (now - st.st_mtime) < min_age:
+                    continue
+                dst = (out_dir / (p.stem + ".deng")) if out_dir else p.with_suffix(".deng")
+                jobs.append((p, dst, p.stem, dp, st.st_mtime))
+
+    return jobs
+
+
+def login_if_needed(base_url: str, pin: str | None) -> str | None:
+    if not pin:
+        return None
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/api/login",
+        data=json.dumps({"pin": pin}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return data.get("token")
+
+
+def upload_deng(base_url: str, token: str | None, filename: str, payload: bytes) -> None:
+    headers = {"Content-Type": "application/octet-stream", "X-Film-Name": filename}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/api/lookahead",
+        data=payload,
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"HTTP {resp.status}")
+
+
+def notify_matcher(matcher_url: str) -> None:
+    try:
+        req = urllib.request.Request(f"{matcher_url.rstrip('/')}/api/reload", data=b"{}", method="POST")
+        with urllib.request.urlopen(req, timeout=5):
+            pass
+    except Exception:
+        pass
+
+
+def find_fast_bin(explicit: str | None) -> str | None:
+    if explicit:
+        return explicit if os.path.isfile(explicit) and os.access(explicit, os.X_OK) else None
+    candidates = [
+        Path(__file__).resolve().parent / "deng-fast",
+        Path.home() / ".local" / "share" / "xgimi-deng" / "deng-fast",
+    ]
+    for c in candidates:
+        if c.is_file() and os.access(c, os.X_OK):
+            return str(c)
+    found = shutil.which("deng-fast")
+    return found
+
+
+def scan_movie_fast(
+    fast_bin: str,
+    src: Path,
+    dst: Path,
+    title: str,
+    title_dir: Path,
+    target_nits: float,
+    threads: int,
+    full_decode: bool,
+    ffmpeg_bin: str,
+    ffprobe_bin: str,
+) -> tuple[bool, bool, int]:
+    """Runs native C deng-fast (VideoToolbox HW + multi-threaded C) and embeds cover art."""
+    _, duration_sec = probe_video_info(src, ffprobe_bin)
+    cover_jpeg = build_cover_jpeg(src, title_dir, duration_sec, ffmpeg_bin)
+    tmp_cover: Path | None = None
+    try:
+        cmd = [fast_bin, str(src), str(dst), title]
+        if cover_jpeg:
+            fd, tname = tempfile.mkstemp(prefix="deng_cov_", suffix=".jpg")
+            os.close(fd)
+            tmp_cover = Path(tname)
+            tmp_cover.write_bytes(cover_jpeg)
+            cmd.append(str(tmp_cover))
+        cmd += ["--target-nits", f"{target_nits:.1f}", "--threads", str(max(1, threads))]
+        if full_decode:
+            cmd += ["--mode", "full"]
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if res.returncode != 0 or not dst.is_file():
+            err = (res.stderr or res.stdout or "").strip()
+            raise RuntimeError(f"deng-fast failed ({res.returncode}): {err[:220]}")
+        out = res.stdout.strip()
+        is_pq = "pq=1" in out
+        has_cover = bool(cover_jpeg) and ("cover=0" not in out)
+        m_hw = re.search(r"\bhw=(\w+)", out)
+        hw_tag = m_hw.group(1) if m_hw else "fast"
+        return is_pq, has_cover, dst.stat().st_size, hw_tag
+    finally:
+        if tmp_cover is not None:
+            try:
+                tmp_cover.unlink()
+            except OSError:
+                pass
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Scan NAS movies/series into compact .deng (v2 + Cover Art) lookahead maps.")
+    ap.add_argument("sources", nargs="+", help="One or more movie files or folders (e.g. /Volumes/Media/Filme /Volumes/Media/Serien)")
+    ap.add_argument("--out", help="Output folder for .deng files (defaults next to each video)")
+    ap.add_argument("--upload", help="Projector web UI URL, e.g. http://192.168.1.50:8787")
+    ap.add_argument("--pin", help="Web UI PIN (if enabled)")
+    ap.add_argument("--notify-matcher", help="Optional NAS matcher URL to ping /api/reload when new maps are created")
+    ap.add_argument("--target-nits", type=float, default=160.0, help="Target SDR reference nits for HDR10 PQ roll-off (default: 160)")
+    ap.add_argument("--workers", type=int, default=0, help="Parallel file workers (default: 1 with deng-fast, 2 with Python fallback)")
+    ap.add_argument("--threads", type=int, default=4, help="Parallel chunk threads inside deng-fast (default: 4)")
+    ap.add_argument("--fast-bin", help="Path to native C deng-fast binary (auto-detected if omitted)")
+    ap.add_argument("--no-fast", action="store_true", help="Disable native C deng-fast and use pure Python fallback")
+    ap.add_argument("--newest-first", action="store_true", help="Scan newest files first")
+    ap.add_argument("--max-files", type=int, default=0, help="Stop after scanning at most N new files (0 = unlimited)")
+    ap.add_argument("--min-mb", type=int, default=50, help="Minimum video file size in MB (default: 50, 0 for tiny test clips)")
+    ap.add_argument("--min-age", type=int, default=MIN_AGE_SECONDS, help="Minimum file age in seconds before scanning (default: 60)")
+    ap.add_argument("--full-decode", action="store_true", help="Decode all frames instead of -skip_frame noref")
+    ap.add_argument("--ffmpeg", default="ffmpeg", help="Path to ffmpeg binary")
+    ap.add_argument("--ffprobe", default="ffprobe", help="Path to ffprobe binary")
+    ap.add_argument("--force", action="store_true", help="Re-scan even if .deng already exists")
+    ap.add_argument("--error-report", help="Write failed items (one per line) to this file if any errors occur")
+    args = ap.parse_args()
+
+    fast_bin = None if args.no_fast else find_fast_bin(args.fast_bin)
+    workers = args.workers if args.workers > 0 else (1 if fast_bin else 2)
+
+    roots = [Path(s) for s in args.sources]
+    missing_roots = [str(r) for r in roots if not r.exists()]
+    if missing_roots:
+        msg = f"Path(s) not found: {', '.join(missing_roots)}"
+        print(f"Error: {msg}", file=sys.stderr)
+        if args.error_report:
+            Path(args.error_report).write_text(msg + "\n", encoding="utf-8")
+        return 2
+
+    out_dir = Path(args.out) if args.out else None
+    if out_dir:
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+    all_jobs = collect_scan_jobs(roots, out_dir, args.min_mb * 1024 * 1024, args.min_age)
+    if args.newest_first:
+        all_jobs.sort(key=lambda j: j[4], reverse=True)
+
+    todo = [j for j in all_jobs if args.force or not j[1].exists()]
+    skipped = len(all_jobs) - len(todo)
+    if args.max_files > 0:
+        todo = todo[: args.max_files]
+
+    if not todo:
+        print(f"All up to date ({skipped} existing .deng maps).")
+        return 0
+
+    token = None
+    if args.upload:
+        try:
+            token = login_if_needed(args.upload, args.pin)
+        except Exception as e:
+            print(f"Error: could not sign in to {args.upload}: {e}", file=sys.stderr)
+            return 1
+
+    engine = f"deng-fast (C+HW, {args.threads}t)" if fast_bin else "python+ffmpeg"
+    print(f"Found {len(all_jobs)} videos ({skipped} already have .deng, {len(todo)} to scan, workers={workers}, engine={engine})...", flush=True)
+
+    ok = 0
+    errors: list[str] = []
+
+    def process_one(job: tuple[Path, Path, str, Path, float]) -> tuple[str, bool, str]:
+        vid, dst, title, title_dir, _ = job
+        t0 = time.time()
+        try:
+            if not args.force and dst.exists():
+                return str(vid), True, f"{dst.name} (already exists)"
+            if fast_bin:
+                is_pq, has_cover, size_bytes, hw_tag = scan_movie_fast(
+                    fast_bin, vid, dst, title, title_dir, args.target_nits,
+                    args.threads, args.full_decode, args.ffmpeg, args.ffprobe
+                )
+                if args.upload:
+                    upload_deng(args.upload, token, dst.name, dst.read_bytes())
+            else:
+                hw_tag = "py"
+                _, data, is_pq, has_cover = scan_movie(
+                    vid, title, title_dir, args.target_nits, args.ffmpeg, args.ffprobe, not args.full_decode
+                )
+                tmp = dst.with_suffix(".deng.tmp")
+                tmp.write_bytes(data)
+                os.replace(tmp, dst)
+                size_bytes = len(data)
+                if args.upload:
+                    upload_deng(args.upload, token, dst.name, data)
+            dt = time.time() - t0
+            tag = "HDR10->SDR" if is_pq else "SDR"
+            cov = "+cover" if has_cover else "no-cover"
+            return str(vid), True, f"{dst.name} ({tag}, {hw_tag}, {cov}, {size_bytes//1024} KB, {dt:.1f}s)"
+        except Exception as e:
+            try:
+                tmp = dst.with_suffix(".deng.tmp")
+                if tmp.exists():
+                    tmp.unlink()
+            except OSError:
+                pass
+            return str(vid), False, str(e)
+
+    workers = max(1, workers)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = [ex.submit(process_one, j) for j in todo]
+        for idx, fut in enumerate(concurrent.futures.as_completed(futs), 1):
+            vid_path, success, detail = fut.result()
+            if success:
+                ok += 1
+                print(f"[{idx}/{len(todo)}] OK: {detail}", flush=True)
+                if args.notify_matcher and (ok % 5 == 0 or ok == 1):
+                    notify_matcher(args.notify_matcher)
+            else:
+                line = f"{vid_path}: {detail}"
+                errors.append(line)
+                print(f"[{idx}/{len(todo)}] FAIL: {line}", file=sys.stderr, flush=True)
+
+    if ok > 0 and args.notify_matcher:
+        notify_matcher(args.notify_matcher)
+
+    if args.error_report and errors:
+        Path(args.error_report).write_text("\n".join(errors) + "\n", encoding="utf-8")
+
+    print(f"\nFinished: {ok} created, {skipped} skipped, {len(errors)} failed.", flush=True)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

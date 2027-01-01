@@ -33,13 +33,13 @@ unter [Messungen](docs/measurements.de.md).
 
 | | Diese App | Verglichen mit | Woher man es weiß |
 |---|---|---|---|
-| **Tiefstes Schwarz** | 0,011 cd/m², 2,4-mal dunkler | 0,027 bei Dynamik aus | **gemessen**, Laser auf der kleinsten Stufe gehalten, die die App nutzt |
+| **Tiefstes Schwarz** | 0,011 cd/m² auf Stufe 25 (2,4-mal dunkler), bis 34,8 % Licht auf Stufe 3 | 0,027 bei Dynamik aus | **gemessen**, Laser auf Stufe 25 gehalten (Tabelle 3) und 30 % Grau auf Stufe 3 (Tabelle 1) |
 | **Schwarzes Fenster im dunklen Bild** | 0,014 cd/m², 2,1-mal dunkler | 0,029 bei Dynamik aus, 0,012 mit DBLE von XGIMI | **gemessen**, 10 % Grau ringsum. In heller Umgebung gewinnt keins von beiden |
 | **Farbe im Vergleich zu DBLE von XGIMI** | ΔE2000 0,5 in derselben Messreihe | 9,2 mit DBLE High: Grün fehlt | **gemessen**, 30 % Grau |
 | **Grau bleibt kalibriert** | ΔE2000 im Mittel 0,6 auf der kleinsten Laserstufe | 0,6 bei Dynamik aus, so viel schwankt der Projektor selbst | **gemessen**, 30 % Grau, bis zu 6 Minuten auf dieser Stufe |
-| **Schwarz in dunklen Szenen, im Mittel** | 57 % des Lichts bleiben | 81 % beim Original | berechnet aus acht Filmen |
-| **Grau springt um mehr als 3 %** | 0,2-mal pro Minute | 8,2-mal beim Original | berechnet, schlechtester Fall |
-| **Grau flattert um mehr als 1 %** | 1 % der Zeit | 11 % beim Original | berechnet, schlechtester Fall |
+| **Schwarz in dunklen Szenen, im Mittel** | 56 % reaktiv (55 % mit Vorausschau + Max) | 81 % beim Original | berechnet aus acht Filmen |
+| **Grau springt um mehr als 3 %** | 0,2-mal/Min. reaktiv, 0,02-mal/Min. mit Vorausschau | 8,2-mal beim Original | berechnet, schlechtester Fall |
+| **Grau flattert um mehr als 1 %** | 1,3 % reaktiv, 0,02 % mit Vorausschau (kalibriert) | 11 % beim Original | berechnet, schlechtester Fall |
 | **Farbe von Weiß auf jeder Stufe** | nach deinen Messwerten korrigiert, ΔE2000 höchstens 0,5, nachdem die kleinste angepasst war | etwa 5,7 auf der kleinsten Stufe ohne Kalibrierung | **gemessen**; die 5,7 sind aus den Messwerten berechnet |
 | **Pumpen und Schwarz, mit dem Auge** | kein Pumpen mehr sichtbar, deutlich tieferes Schwarz | frühere Versionen dieser App | vom Besitzer gesehen am 30. Dezember 2026 |
 
@@ -50,9 +50,9 @@ Versionen sind nicht verglichen, weil ihr Quelltext nicht veröffentlicht ist.
 
 Was es kostet:
 
-- Nach einem Schnitt von sehr dunkel auf sehr hell braucht das Bild etwa drei Sekunden für sein volles Licht. Eine kleine
-  Lampe im dunklen Bild braucht bis zu etwa 20 Sekunden.
-- Die hellsten Stellen sind 9 % der Zeit mehr als 10 % zu dunkel, beim Original 6 % (berechnet).
+- Ohne Filmkarte (reaktiver Betrieb) braucht das Bild nach einem Schnitt von sehr dunkel auf sehr hell etwa drei Sekunden
+  für sein volles Licht (hellste Stellen 9 % der Zeit mehr als 10 % zu dunkel, beim Original 6 %, berechnet). Mit einer
+  NAS-Filmkarte sinkt dieser Wert auf 4,4 %, während das feine Flattern über 0,5 % um mehr als das Vierfache fällt.
 - HDR wird nicht gedimmt. Das Original kann das.
 
 ## Aus und An
@@ -87,7 +87,7 @@ ist Grau auf der kleinsten Stufe damit etwa 7 % zu hell (berechnet) und etwas r�
 
 1. Halte eine Laserstufe über die Seite. Der Laser bleibt dort, bis du ihn freigibst.
 2. Miss ein graues Testbild und trage x, y und Y ein, oder füge alle drei auf einmal ein.
-3. Wiederhole das für fünf Stufen und speichere. Die Werte dazwischen rechnet die App selbst.
+3. Wiederhole das für sechs Stufen (inkl. Stufe 3 für das tiefste Schwarz) und speichere. Die Werte dazwischen rechnet die App selbst.
 4. Wechsle auf **Prüfen** und miss noch einmal mit eingeschalteter Korrektur.
 
 Unter [Messungen](docs/measurements.de.md#so-misst-du) steht jeder Schritt genau.
@@ -103,6 +103,22 @@ wieder her.
 
 Die Seite lässt sich mit einer PIN schützen. Es gibt sie auf Deutsch und Englisch, der Umschalter mit den Flaggen sitzt
 oben rechts.
+
+### Film-Vorausschau (NAS + madVR Envy)
+
+Liegen deine Filme auf einem NAS (auch HDR10-Filme, die ein madVR Envy nach SDR konvertiert), kannst du sie in kompakte
+ca. 250 KB große `.deng`-Filmkarten inklusive Cover-Art scannen – entweder mit `tools/scan-nas.py` oder per
+hardwarebeschleunigtem nativem C-Scanner `tools/deng-fast.c` (Apple VideoToolbox unter macOS, Intel QuickSync VAAPI unter
+Linux/Synology).
+
+Du kannst einzelne `.deng`-Dateien unter **Einstellungen → Film-Vorausschau** hochladen oder den 24/7-LAN-Matcher
+(`tools/nas-matcher.py` bzw. fertiger QuickSync-Docker-Stack unter `tools/docker/`) starten und einmalig
+`http://<nas-ip>:8788` unter **Einstellungen → Film-Vorausschau → NAS-Adresse** speichern (ein Live-Status-Badge zeigt
+sofort Verbindung und Filmanzahl).
+
+Während der Wiedergabe erkennt die App den Film über einen tonwert-invarianten 64-Bit-Struktur-Fingerabdruck innerhalb von
+ca. 5 Sekunden, zeigt Cover-Art, Titel, Laufzeit (sowie **Pausiert** bei Pause) auf **Steuern** und plant den Laser 10
+Sekunden voraus – bei unverändertem 12-Hz-Takt. Ohne Filmkarte läuft nahtlos die bewährte reaktive Regel weiter.
 
 ## Installieren
 
@@ -241,11 +257,11 @@ bestimmten Aufbau: Iris f/4, Laserstufe 3 (300 von 1000), ein madVR Envy, der SD
   beide: [diese](https://www.laurentwillen.com/en/test-reviews/projectors-tests-reviews/xgimi-titan-noir-max-test-review/)
   auf 5 % genau bis Stufe 500, [diese](https://us.xgimi.com/blogs/buying-guide/titan-noir-max-review-test-on-contrast-noise-calibration)
   auf 3 %. Die Farbe wird nicht korrigiert. Das Original arbeitet mit einer festen Tabelle.
-- **Das Licht gleitet.** Es steigt, sobald das Bild mehr braucht, und sinkt langsam, wenn eine Sekunde lang kein Bild mehr
-  gebraucht hat. Auch ein Schnitt ist keine Ausnahme: Das Licht einer Stufe und der Moment, in dem es wechselt, sind nie
-  genau bekannt, darum blitzt bei einem großen Schritt das Grau. Je mehr Licht im Bild fehlt, desto schneller steigt es,
-  und es fährt weich an und wendet weich. Der Preis: Nach einem Schnitt von sehr dunkel auf sehr hell braucht das Bild
-  etwa drei Sekunden für sein volles Licht, eine kleine Lampe im dunklen Bild länger, bis zu etwa 20 Sekunden. Regler für das Tempo gibt es nicht.
+- **Das Licht gleitet mit 12 Hz – und schaut mit Filmkarte 10 Sekunden voraus.** Ohne Filmkarte steigt es nur, solange das
+  aktuelle Bild mehr braucht, hält bei kurzen Einbrüchen kurz an (0,4 s bzw. 1 s bei kurzem Schwarz) und sinkt weich bis
+  Stufe 25 (oder Hardware-Stufe 3 mit **Max**). Mit einer vorab gescannten NAS-`.deng`-Karte schaut ein
+  Dynamic-Programming-Planer bei identischem 12-Hz-Takt 10 Sekunden voraus – er zieht den Laser vor hellen Schnitten
+  sanft hoch und bleibt in dunklen Szenen ruhiger und tiefer. Regler für das Tempo gibt es nicht.
 - **Laser und Kurven wechseln gemeinsam.** Sie werden gleichzeitig geschrieben. Nacheinander, wie im Original, blitzt
   Grau bei jedem Lichtwechsel kurz auf oder sackt ab.
 - **Die unteren 14 %** des Bildes zählen nicht mit, damit Untertitel den Laser nicht bewegen. Ganz aus geht der Laser

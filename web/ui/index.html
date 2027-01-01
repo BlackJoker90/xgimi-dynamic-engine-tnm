@@ -21,6 +21,7 @@
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/></symbol>
   <symbol id="i-calibrate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
   <symbol id="i-cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 </svg>
 
@@ -63,6 +64,14 @@
       </button>
       <p id="confirmation" class="confirmation" role="status"></p>
       <div id="notices" class="notices"></div>
+      <div id="lookahead-card" class="lookahead-card" hidden>
+        <img id="lookahead-cover" class="lookahead-cover" alt="" hidden>
+        <div class="lookahead-meta">
+          <span id="lookahead-badge" class="lookahead-badge"><svg class="check" aria-hidden="true"><use href="#i-check"/></svg><span>Film lookahead active</span></span>
+          <strong id="lookahead-title"></strong>
+          <span id="lookahead-time" class="quiet digits"></span>
+        </div>
+      </div>
       <p id="tip" class="tip" hidden></p>
     </div>
 
@@ -115,6 +124,20 @@
         <p id="new-pin-error" class="error" role="alert"></p>
       </form>
     </div>
+
+    <section class="row lookahead-row" aria-labelledby="t-lookahead">
+      <div><h2 id="t-lookahead">Film lookahead</h2><p id="lookahead-state">With a pre-scanned film map from your NAS, the laser glides ahead of bright cuts with deeper black and steadier grey.</p><p id="nas-status" class="nas-status" hidden></p><p id="lookahead-error" class="error" role="alert"></p></div>
+      <div class="lookahead-actions">
+        <form id="nas-form" class="nas-form" novalidate>
+          <label for="nas-url" class="sr-only">NAS address</label>
+          <input id="nas-url" class="field" type="url" autocomplete="off" spellcheck="false" placeholder="http://nas:8788" aria-describedby="lookahead-error">
+          <button class="button">Save NAS</button>
+        </form>
+        <button id="lookahead-upload" class="button" type="button">Load film map</button>
+        <input id="lookahead-file" type="file" accept=".deng" hidden>
+      </div>
+      <ul id="lookahead-list" class="lookahead-list" hidden></ul>
+    </section>
 
     <section class="row history" aria-labelledby="t-history">
       <div><h2 id="t-history">When the app was gone</h2><p id="history-state"></p></div>

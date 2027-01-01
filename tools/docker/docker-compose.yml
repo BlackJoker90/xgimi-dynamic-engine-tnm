@@ -1,0 +1,29 @@
+services:
+  xgimi-deng:
+    build: .
+    image: xgimi-deng:latest
+    container_name: xgimi-deng
+    restart: unless-stopped
+    user: "${PUID:-1026}:${PGID:-100}"
+    group_add:
+      - "${VIDEO_GID:-937}"
+    devices:
+      - /dev/dri:/dev/dri
+    ports:
+      - "8788:8788"
+    environment:
+      - LIBVA_DRIVER_NAME=i965
+      - DENG_VAAPI_DEVICE=/dev/dri/renderD128
+      - DENG_THREADS=2
+      - DENG_TARGET_NITS=160
+      - DENG_IDLE_SLEEP=120
+    volumes:
+      - /volume1/Media/Filme:/media/Filme
+      - /volume1/Media/Serien:/media/Serien
+      - ./data:/data
+      - ./config:/config:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8788/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

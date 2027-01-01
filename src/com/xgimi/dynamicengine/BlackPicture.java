@@ -7,7 +7,7 @@ package com.xgimi.dynamicengine;
 final class BlackPicture {
     /** Codes up to this are black with a little noise. Dark grey is a picture. */
     static final int BLACK = 2;
-    private static final long WAIT_MS = 1000L;
+    static final long WAIT_MS = 1000L;
 
     private boolean black;
     private long sinceMs;

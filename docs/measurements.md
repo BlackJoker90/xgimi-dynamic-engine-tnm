@@ -26,7 +26,8 @@ is calculated from the readings, with white at 160 cd/m².
 | 10 | 0.3253 | 0.3218 | 3.281 | 37.0% | – |
 | 3 | 0.3270 | 0.3210 | 3.093 | 34.8% | – |
 
-Level 25 is the lowest one that the app uses while it dims. The shares hold for laser step 3; with another one they differ.
+Level 25 is the default lowest level the app uses while it dims; **Max** in Settings allows going down to level 3 if your
+calibration covers it. The shares hold for laser step 3; with another one they differ.
 
 **2. The same grey with the correction on.** It should not change.
 
@@ -101,21 +102,36 @@ back. Where they came from is open.
 
 The app's own code watched 83 minutes from eight films: Tears of Steel, Sintel, Charge, Cosmos Laundromat, Spring, Sprite
 Fright, Night of the Living Dead and The Last Man on Earth. The same was done with the original, v1.11.0. A model of the
-projector turned the laser levels and curves of both into light. Done on 30 December 2026 with 2.0.0-beta.9.
-`simulator/run.sh films` calculates the columns of this app again. The pictures of the films and the run with the original
-are not part of this repository.
+projector turned the laser levels and curves of both into light. Updated on 1 January 2027 with 2.0.0.
+`simulator/run.sh films` calculates the reactive columns of this app again. The pictures of the films and the run with the
+original are not part of this repository.
+
+**Reactive (without a film lookahead map, default floor 25, 12 Hz):**
 
 | | Unit A: this app | Unit A: original | Unit B: this app | Unit B: original |
 |---|---|---|---|---|
-| Black in pictures that need less than 80% of the light (1 = not dimmed) | **0.57** | 0.81 | **0.68** | 0.89 |
-| At the lowest laser level, share of the time | **12.4%** | 0.5% | **42.1%** | 0.5% |
+| Black in pictures that need less than 80% of the light (1 = not dimmed) | **0.56** | 0.81 | **0.67** | 0.89 |
+| At the lowest laser level, share of the time | **13.1%** | 0.5% | **43.5%** | 0.5% |
 | Grey jumps by more than 3% within 0.2 s, times a minute | **0.2** | 8.2 | **0.0** | 3.9 |
-| Grey flutters by more than 1%, share of the time | **1.1%** | 11.3% | **0.1%** | 4.2% |
-| Grey flutters by more than 0.5%, share of the time | 18.6% | 18.4% | **4.3%** | 9.0% |
-| The brightest parts are more than 10% too dark, share of the time | 9.2% | **6.4%** | 4.3% | **2.4%** |
-| Light missing over all films | 0.76% | **0.58%** | 0.32% | **0.23%** |
+| Grey flutters by more than 1%, share of the time | **1.3%** | 11.3% | **0.2%** | 4.2% |
+| Grey flutters by more than 0.5%, share of the time | 18.5% | 18.4% | **5.5%** | 9.0% |
+| The brightest parts are more than 10% too dark, share of the time | 9.0% | **6.4%** | 4.3% | **2.4%** |
+| Light missing over all films | 0.77% | **0.58%** | 0.34% | **0.23%** |
 
-- **Both apps** go down to the same lowest level, 25. Up to 30 counts as reached.
+**With a pre-scanned NAS film map (10 s lookahead, 12 Hz, Unit A calibrated, calculated):**
+
+| | Reactive (floor 25) | Lookahead (floor 25) | Lookahead (Max, floor 3) |
+|---|---|---|---|
+| Black in dark scenes (1 = not dimmed) | 0.564 | **0.562** | **0.553** |
+| Grey flutters by more than 1%, share of the time | 0.69% | **0.02%** | **0.04%** |
+| Grey flutters by more than 0.5%, share of the time | 11.32% | **2.48%** | **2.58%** |
+| The brightest parts are more than 10% too dark, share of the time | 8.50% | **4.42%** | **5.31%** |
+| Light missing over all films | 0.751% | **0.562%** | **0.644%** |
+
+- **Reactive mode** uses level 25 by default (matching beta.10); up to level 30 counts as reached in the first table.
+- **Lookahead mode** runs at the exact same 12 Hz hardware rate (no extra Binder writes) and improves black depth,
+  grey flutter, and highlight headroom simultaneously. Uncalibrated Unit A and calibrated/uncalibrated Unit B show the same
+  direction across all columns (calculated).
 - **Units A and B** are two real projectors whose laser currents differ. A is the one of the rig above.
 - **Jumps and flutter** are the worst of 21 cases: the laser changes 0.05 s before to 0.1 s after its curves, and starts to
   shine at a current up to 15% lower or higher than assumed. How late it really is has not been measured.

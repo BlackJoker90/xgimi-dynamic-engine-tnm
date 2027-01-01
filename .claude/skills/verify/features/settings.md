@@ -28,4 +28,4 @@ Preconditions: none beyond the baseline.
 ## Gotchas
 
 - Numbers follow the language: `16%` in English, `16 %` in German.
-- What the user has to find belongs on the first screen. Look at `settings-1-fresh.png` in the size of a window, not as the whole page.
+- Inspect `settings-1-fresh.png` at window height, not as a full-page screenshot.

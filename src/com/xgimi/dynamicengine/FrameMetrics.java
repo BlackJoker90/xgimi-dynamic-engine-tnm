@@ -31,6 +31,8 @@ public final class FrameMetrics {
 
     // Unmasked full-frame FFTB metrics
     public int maxRgb;
+    /** 64-bit tone-map-invariant spatial gradient hash of the active picture (for NAS film lookahead matching). */
+    public long spatialHash;
 
     // Detected letterbox bars (rows in 72-row grid) and pillarbox bars (cols in 128-col grid)
     public int letterboxTopRows;
@@ -65,6 +67,7 @@ public final class FrameMetrics {
         Arrays.fill(wfPeakRgb64, 0);
         nearBlackDetailFrac = 0.0;
         maxRgb = 0;
+        spatialHash = 0L;
         letterboxTopRows = 0;
         letterboxBottomRows = 0;
         pillarboxLeftCols = 0;

@@ -92,8 +92,9 @@ final class FilmBench {
             boolean wasOff = black.isOff();
             black.next(picture.maxRgb <= BlackPicture.BLACK, ms);
             if (wasOff || black.isOff()) light.reset();
-            LightControl.Light next = light.next(LaserCalibration.forDimming(cfg, false, 0, FULL, currents), picture, ms,
-                    Math.max(cfg.dimmingFloor(ConfigStore.PROFILE_SDR), currents.lowest(FULL)), FULL);
+            LaserCalibration cal = LaserCalibration.forDimming(cfg, false, 0, FULL, currents);
+            int floor = Math.max(cfg.dimmingFloor(ConfigStore.PROFILE_SDR), currents.lowest(FULL));
+            LightControl.Light next = light.next(cal, picture, ms, floor, FULL);
             if (next.laser == level && Arrays.equals(next.curve.lut, curve)) return;
             level = next.laser;
             curve = next.curve.lut;

@@ -23,7 +23,7 @@ const strip = (name, light, bold, more) => { const floor = 6 + 44 * Math.sqrt(li
 
 await Promise.all(Object.entries(TEXTS).map(([language, w]) => run('pictures-' + language, async h => {
   mkdirSync(DOCS + language, { recursive: true });
-  await h.post('/api/config', { laserCalibration: h.CAL }); await h.rig('scene=night&dble=1'); await h.post('/api/dynamics', { on: true });
+  await h.post('/api/config', { laserCalibration: h.CAL + '3 0.3280 0.3000 6.4\n' }); await h.rig('scene=night&dble=1'); await h.post('/api/dynamics', { on: true });
   const phone = await h.phone('/', { width: 430, height: 899, language, calm: true }), desk = await h.page('/#calibrate', { width: 1120, height: 728, scale: 2, language, calm: true });
   const shot = async (x, name) => 'data:image/png;base64,' + readFileSync(await x.picture(`${h.folder}raw-${language}-${name}.png`, false)).toString('base64');
   await wait(6000); const on = await shot(phone, 'on');

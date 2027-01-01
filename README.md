@@ -34,13 +34,13 @@ own screen are in [Measurements](docs/measurements.md).
 
 | | This app | Compared with | How it is known |
 |---|---|---|---|
-| **Deepest black** | 0.011 cd/m², 2.4 times darker | 0.027 with dimming off | **measured**, laser held at the lowest level the app uses |
+| **Deepest black** | 0.011 cd/m² at level 25 (2.4 times darker), down to 34.8% light at level 3 | 0.027 with dimming off | **measured**, laser held at level 25 (table 3) and 30% grey at level 3 (table 1) |
 | **Black window in a dark picture** | 0.014 cd/m², 2.1 times darker | 0.029 with dimming off, 0.012 with XGIMI's DBLE | **measured**, 10% grey around it. With a bright surround neither gains anything |
 | **Colour against XGIMI's DBLE** | ΔE2000 0.5 in the same series | 9.2 with DBLE High: green is missing | **measured**, 30% grey |
 | **Grey stays calibrated** | ΔE2000 0.6 on average at the lowest laser level | 0.6 with dimming off, the projector's own drift | **measured**, 30% grey, up to 6 minutes at that level |
-| **Black in dark scenes, on average** | 57% of the light left | 81% with the original | calculated from eight films |
-| **Grey jumps by more than 3%** | 0.2 times a minute | 8.2 times with the original | calculated, worst case |
-| **Grey flutters by more than 1%** | 1% of the time | 11% with the original | calculated, worst case |
+| **Black in dark scenes, on average** | 56% reactive (55% with lookahead + Max) | 81% with the original | calculated from eight films |
+| **Grey jumps by more than 3%** | 0.2/min reactive, 0.02/min with lookahead | 8.2/min with the original | calculated, worst case |
+| **Grey flutters by more than 1%** | 1.3% reactive, 0.02% with lookahead (calibrated) | 11% with the original | calculated, worst case |
 | **Colour of white at each level** | corrected by your own readings, ΔE2000 0.5 or less after adjusting the lowest one | about 5.7 at the lowest level without calibration | **measured**; the 5.7 is calculated from the readings |
 | **Pumping and black, by eye** | none visible any more, clearly deeper black | earlier versions of this app | seen by the owner on 30 December 2026 |
 
@@ -51,9 +51,9 @@ because their source is not published.
 
 What it costs:
 
-- After a cut from very dark to very bright the picture needs about three seconds to reach its full light. A small lamp in a
-  dark picture can take up to about 20 seconds.
-- The brightest parts are more than 10% too dark for 9% of the time, 6% with the original (calculated).
+- Without a film map (reactive mode), after a cut from very dark to very bright the picture needs about three seconds for
+  its full light (brightest parts more than 10% too dark 9% of the time, 6% with the original, calculated). With a NAS film
+  lookahead map that drops to 4.4% while cutting fine flutter >0.5% more than fourfold.
 - HDR is not dimmed. The original does that.
 
 ## Off and On
@@ -85,7 +85,7 @@ about 7% too bright at the lowest level (calculated) and slightly reddish. The p
 
 1. Hold a laser level from the page. The laser stays there until you release it.
 2. Measure a grey test pattern and enter x, y and Y, or paste all three at once.
-3. Repeat this for five levels and save. The app works out the levels in between.
+3. Repeat this for six levels (including level 3 for the deepest black) and save. The app works out the levels in between.
 4. Switch to **Check** and measure again with the correction on.
 
 [Measurements](docs/measurements.md#how-to-measure) has every step in detail.
@@ -99,6 +99,20 @@ Every setting says what it does and shows it in a small picture. One button brin
 </p>
 
 The page can be locked with a PIN. It comes in English and German; the flag switch is at the top right.
+
+### Film lookahead (NAS + madVR Envy)
+
+If your films live on a NAS (including HDR10 files tone-mapped to SDR by a madVR Envy), you can pre-scan them into compact
+~250 KB `.deng` maps (with embedded JPEG cover art) using `tools/scan-nas.py` — or the hardware-accelerated native C
+scanner `tools/deng-fast.c` (Apple VideoToolbox on macOS, Intel QuickSync VAAPI on Linux/Synology).
+
+You can either upload individual `.deng` maps under **Settings → Film lookahead**, or run the 24/7 LAN matcher
+(`tools/nas-matcher.py` or the ready-made QuickSync stack in `tools/docker/`) and enter `http://<nas-ip>:8788` once under
+**Settings → Film lookahead → NAS address** (a live status badge confirms the connection and indexed film count).
+
+During playback the app locks onto the film within ~5 seconds via a tone-map-invariant 64-bit spatial fingerprint, shows
+the movie poster, title, playback time (and **Paused** state when paused) on **Control**, and plans the laser 10 seconds
+ahead at the same 12 Hz rate. Without a map it falls back seamlessly to the reactive rule.
 
 ## Install
 
@@ -233,11 +247,11 @@ The list compares it with that version. The original has moved on since.
   [this one](https://www.laurentwillen.com/en/test-reviews/projectors-tests-reviews/xgimi-titan-noir-max-test-review/)
   within 5% up to level 500, [this one](https://us.xgimi.com/blogs/buying-guide/titan-noir-max-review-test-on-contrast-noise-calibration)
   within 3%. No colour is corrected. The original works with a fixed table.
-- **The light glides.** It rises as soon as the picture needs more and sinks slowly after a second in which it did not. A
-  cut is no exception: the light of a level and the moment it changes are never known exactly, so a large step flashes in
-  grey. The more light is missing in the picture, the faster it rises, and it starts and turns gently. The price: after a
-  cut from very dark to very bright the picture needs about three seconds to reach its full light, and a small lamp in a
-  dark picture longer, up to about 20 seconds. There are no speed settings.
+- **The light glides at 12 Hz — and looks 10 seconds ahead with a film map.** Without a film map it rises only while the
+  current picture needs more, holds briefly across short dips (0.4 s, or 1 s on short black), and sinks smoothly down to
+  level 25 (or hardware level 3 with **Max**). When locked onto a pre-scanned NAS `.deng` map, a receding-horizon
+  dynamic-programming planner previews the next 10 seconds at the same 12 Hz rate — raising the laser gently ahead of
+  bright cuts while sinking deeper and calmer in dark scenes. There are no speed settings.
 - **Laser and curves change together.** They are written at the same time. One after the other, as in the original, grey
   flashes or dips for a moment whenever the light changes.
 - **The bottom 14%** of the picture does not count, so that subtitles do not move the laser. The laser switches off after

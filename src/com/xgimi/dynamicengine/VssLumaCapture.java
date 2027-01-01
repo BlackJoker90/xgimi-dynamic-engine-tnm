@@ -145,6 +145,7 @@ public final class VssLumaCapture implements AutoCloseable {
     private int stablePillarboxCols;
     private int pillarboxCandidateCols;
     private int pillarboxCandidateCount;
+    private boolean bottomBandUnmasked;
 
     private String lastError = "";
 
@@ -237,6 +238,7 @@ public final class VssLumaCapture implements AutoCloseable {
             stablePillarboxCols = 0;
             pillarboxCandidateCols = 0;
             pillarboxCandidateCount = 0;
+            bottomBandUnmasked = false;
             Log.i(TAG, "Opened " + getBackendLabel() + " via " + sLoadedJarPath);
         } catch (Throwable t) {
             Throwable root = t;
@@ -462,8 +464,9 @@ public final class VssLumaCapture implements AutoCloseable {
         int subRows = (GRID_ROWS * subtitleMaskPct) / 100;
         int eblStartRow = topCrop;
         int eblEndRow = Math.max(eblStartRow + 4, GRID_ROWS - Math.max(bottomCrop, subRows));
-        // On 16:9 full-frame content with broad lit imagery (>22% of bottom band > luma 48, vs <12% for
-        // sparse subtitle text), unmask the bottom band so bright ground/horizons are not clipped.
+        // On 16:9 full-frame content with broad lit imagery (>24% of bottom band > luma 48, vs <12% for
+        // sparse subtitle text), unmask the bottom band with hysteresis (<18% to re-mask) so bright
+        // ground/horizons are not clipped and borderline scenes never chatter.
         if (bottomCrop == 0 && subRows > 0 && eblEndRow < GRID_ROWS) {
             int bandRows = GRID_ROWS - eblEndRow;
             int bandTotal = bandRows * (colEnd - colStart);
@@ -474,9 +477,13 @@ public final class VssLumaCapture implements AutoCloseable {
                     if (curGrid[base + col] > 48) bandLit++;
                 }
             }
-            if (bandTotal > 0 && (bandLit * 100) > (bandTotal * 22)) {
-                eblEndRow = GRID_ROWS;
+            if (bandTotal > 0) {
+                int threshold = bottomBandUnmasked ? 18 : 24;
+                bottomBandUnmasked = (bandLit * 100) > (bandTotal * threshold);
+                if (bottomBandUnmasked) eblEndRow = GRID_ROWS;
             }
+        } else {
+            bottomBandUnmasked = false;
         }
 
         Arrays.fill(hist256, 0);
@@ -575,6 +582,7 @@ public final class VssLumaCapture implements AutoCloseable {
             out.p995LumaPct = (p995 * 100.0) / 255.0;
             out.p95PeakRgbPct = (p95Peak * 100.0) / 255.0;
             out.p995PeakRgbPct = (p995Peak * 100.0) / 255.0;
+            out.spatialHash = computeSpatialHash(curGrid, eblStartRow, eblEndRow, colStart, colEnd);
             findHighlights(peaks, readPeaks(buf, eblStartRow, eblEndRow, colStart, colEnd), out);
         } else {
             out.reset();
@@ -585,6 +593,52 @@ public final class VssLumaCapture implements AutoCloseable {
         out.pillarboxRightCols = rightCrop;
 
         out.maxRgb = exactBlack && gridMaxRgb <= BlackPicture.BLACK ? brightestPixel(buf) : gridMaxRgb;
+    }
+
+    /**
+     * 64-bit tone-map-invariant spatial structure hash over the active picture (excluding letterbox and subtitles).
+     * Divides the active area into an 8x6 block grid and encodes 42 horizontal + 22 vertical neighbor comparisons,
+     * so any monotonic tone curve (madVR Envy HDR->SDR DTM, 3D LUT, gamma) leaves the signature intact.
+     */
+    static long computeSpatialHash(int[] grid, int rowStart, int rowEnd, int colStart, int colEnd) {
+        int rows = Math.max(1, rowEnd - rowStart);
+        int cols = Math.max(1, colEnd - colStart);
+        double[] blk = new double[48];
+        for (int br = 0; br < 6; br++) {
+            int r0 = rowStart + (br * rows) / 6;
+            int r1 = Math.max(r0 + 1, rowStart + ((br + 1) * rows) / 6);
+            if (r1 > rowEnd) r1 = rowEnd;
+            for (int bc = 0; bc < 8; bc++) {
+                int c0 = colStart + (bc * cols) / 8;
+                int c1 = Math.max(c0 + 1, colStart + ((bc + 1) * cols) / 8);
+                if (c1 > colEnd) c1 = colEnd;
+                long sum = 0;
+                int cnt = 0;
+                for (int r = r0; r < r1; r++) {
+                    int base = r * GRID_COLS;
+                    for (int c = c0; c < c1; c++) {
+                        sum += grid[base + c];
+                        cnt++;
+                    }
+                }
+                blk[br * 8 + bc] = cnt > 0 ? (double) sum / cnt : 0.0;
+            }
+        }
+        long bits = 0L;
+        int bit = 0;
+        for (int r = 0; r < 6; r++) {
+            for (int c = 0; c < 7; c++) {
+                if (blk[r * 8 + c] > blk[r * 8 + c + 1]) bits |= (1L << bit);
+                bit++;
+            }
+        }
+        for (int r = 0; r < 5 && bit < 64; r++) {
+            for (int c = 0; c < 8 && bit < 64; c += (r < 3 ? 2 : 1)) {
+                if (blk[r * 8 + c] > blk[(r + 1) * 8 + c]) bits |= (1L << bit);
+                bit++;
+            }
+        }
+        return bits;
     }
 
     /**

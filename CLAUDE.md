@@ -1,6 +1,6 @@
 # Working on the Titan Noir build
 
-Read `README.md` first: what this is, what differs from upstream, how to build, install and remove it.
+Read `README.md` when you need the project overview, upstream differences, or build, install and removal steps.
 
 - **Rig:** XGIMI Titan Noir Max, iris f/4, laser step 3 (ceiling 300 of 1000), madVR Envy sending SDR gamma 2.4
   through a DeltaZero 3D LUT, native DBLE off. Conversations are German; code, documents and commits are English.
@@ -11,15 +11,14 @@ Read `README.md` first: what this is, what differs from upstream, how to build, 
 - **The repository is public** since 30 December 2026: no keys, addresses or personal data in files, commits or
   releases. The signing key stays outside it, in
   `../xgimi-dynamic-engine-tnm-schluessel`. Never print or commit it. Without it, installed copies cannot be updated.
-- **Checks after a change:** the `verify` skill, `.claude/skills/verify/SKILL.md`. `verify.sh all` runs the unit tests,
-  the simulated projector and the page at once; `verify.sh tv drive` runs the real app on a virtual TV. Chrome and the TV
-  do not start inside the Claude Code sandbox. When a feature changes, its file in `features/` changes with it.
+- **Checks after a change:** use the `verify` skill (`.claude/skills/verify/SKILL.md`). When a feature changes, update its
+  file in `.claude/skills/verify/features/`.
 - **After a change to the light** (`LightControl`, `LightWriter`, `LaserCalibration`, `LaserCurrents`, `VssLumaCapture`):
   `simulator/run.sh films`, with `SDK_BT` and `SDK_JAR` as in `verify.sh`, prints black, jumps and flutter next to the
   published values in 20 s. Report what moved, as calculated. If the change stays, update the table in
   `docs/measurements.md` and its twin.
-- **A push** runs `verify.sh all` on the commits that go out (`hooks/pre-push`) and is refused if anything fails. Push
-  outside the sandbox. Never use `--no-verify` without the owner's word.
+- **A push** runs `hooks/pre-push` (`verify.sh all` on outgoing commits); push outside the sandbox, and never pass
+  `--no-verify` without the owner's word.
 - **The simulator is not the projector.** A claim about the picture needs a measurement at the screen. Every line under
   "What is better" in the README names what it is compared with and how it is known: measured, calculated, estimated or
   seen. Readings go into `docs/measurements.md` and its German twin first.

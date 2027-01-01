@@ -57,6 +57,18 @@ public final class WebControlServer {
         default void installUpdate() throws IOException { throw new IllegalArgumentException("Not available"); }
         /** Enters or (null) leaves measure mode; returns why it cannot, or null. */
         default String setMeasureHold(DynamicEngineService.MeasureHold hold) { return "Not available"; }
+        /** Current film lookahead library and lock state. */
+        default LookaheadStore.Status getLookaheadStatus() {
+            return new LookaheadStore.Status(false, "", 0, 0, false, Collections.emptyList());
+        }
+        /** Uploads a binary .deng film map for lookahead. */
+        default LookaheadStore.FilmInfo uploadLookahead(String name, byte[] data) throws IOException {
+            throw new IllegalArgumentException("Not available");
+        }
+        /** Deletes a stored film map by name. */
+        default boolean deleteLookahead(String name) { return false; }
+        /** Returns embedded JPEG cover art for the locked film (or named film), or null. */
+        default byte[] getLookaheadCover(String name) { return null; }
     }
 
     static final String VERSION = "2.0.0";
@@ -192,12 +204,14 @@ public final class WebControlServer {
             String rawPath = parts[1].trim();
             int qIdx = rawPath.indexOf('?');
             String path = qIdx >= 0 ? rawPath.substring(0, qIdx) : rawPath;
+            String query = qIdx >= 0 ? rawPath.substring(qIdx + 1) : "";
 
             int contentLength = 0;
             String cookieHeader = null;
             String authHeader = null;
             String originHeader = null;
             String hostHeader = "";
+            String filmNameHeader = "";
             int headerCount = 0;
             while (true) {
                 String line = readLineAscii(in, MAX_HEADER_LINE_BYTES);
@@ -226,6 +240,8 @@ public final class WebControlServer {
                     originHeader = val;
                 } else if ("host".equals(name)) {
                     hostHeader = val;
+                } else if ("x-film-name".equals(name)) {
+                    filmNameHeader = val;
                 }
             }
 
@@ -251,6 +267,10 @@ public final class WebControlServer {
                 handleUpdate(out, in, contentLength, sid);
                 return;
             }
+            if (post && "/api/lookahead".equals(path)) {
+                handleLookaheadUpload(out, in, contentLength, sid, filmNameHeader);
+                return;
+            }
 
             int maxBody = ("/api/backup".equals(path) && isAuthorized(sid))
                     ? MAX_BACKUP_BYTES : MAX_REQUEST_BYTES;
@@ -273,17 +293,17 @@ public final class WebControlServer {
 
             if (post) {
                 synchronized (changes) {
-                    answer(out, method, path, sid, remoteIp, body);
+                    answer(out, method, path, query, sid, remoteIp, body);
                 }
             } else {
-                answer(out, method, path, sid, remoteIp, body);
+                answer(out, method, path, query, sid, remoteIp, body);
             }
         } catch (Exception ignored) {
             // Client dropped or timed out cleanly
         }
     }
 
-    private void answer(OutputStream out, String method, String path, String sid, String remoteIp, String body)
+    private void answer(OutputStream out, String method, String path, String query, String sid, String remoteIp, String body)
             throws IOException {
         if ("GET".equals(method) && "/expert".equals(path)) {
             sendHtml(out, 200, HTML_PAGE);
@@ -374,6 +394,36 @@ public final class WebControlServer {
             if ("/api/dynamics".equals(path)) handleDynamics(out, body);
             else if ("/api/install".equals(path)) handleInstall(out);
             else handleRemove(out, body);
+            return;
+        }
+        if ("GET".equals(method) && "/api/lookahead".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            sendJson(out, 200, buildLookaheadJson(backend.getLookaheadStatus()), null);
+            return;
+        }
+        if ("GET".equals(method) && "/api/lookahead/cover".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            String name = extractQueryParam(query, "name");
+            byte[] jpeg = backend.getLookaheadCover(name);
+            if (jpeg == null || jpeg.length == 0) {
+                sendJson(out, 404, "{\"error\":\"No cover\"}", null);
+                return;
+            }
+            sendResponse(out, 200, "image/jpeg", jpeg, null);
+            return;
+        }
+        if ("POST".equals(method) && "/api/lookahead/delete".equals(path)) {
+            if (!isAuthorized(sid)) {
+                sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+                return;
+            }
+            handleLookaheadDelete(out, body);
             return;
         }
         if ("POST".equals(method) && "/api/reset".equals(path)) {
@@ -655,6 +705,95 @@ public final class WebControlServer {
         }
     }
 
+    private void handleLookaheadUpload(OutputStream out, InputStream in, int length, String sid, String filmName)
+            throws IOException {
+        if (!isAuthorized(sid)) {
+            sendJson(out, 401, "{\"error\":\"Unauthorized\"}", null);
+            return;
+        }
+        if (length <= 0 || length > LookaheadStore.MAX_UPLOAD_BYTES) {
+            sendJson(out, 413, "{\"error\":\"This is not a valid film map file.\"}", null);
+            return;
+        }
+        byte[] buf = new byte[length];
+        int read = 0;
+        while (read < length) {
+            int n = in.read(buf, read, length - read);
+            if (n < 0) break;
+            read += n;
+        }
+        if (read != length) {
+            sendJson(out, 400, "{\"error\":\"The file did not arrive completely.\"}", null);
+            return;
+        }
+        try {
+            synchronized (changes) {
+                backend.uploadLookahead(filmName, buf);
+            }
+            sendJson(out, 200, buildLookaheadJson(backend.getLookaheadStatus()), null);
+        } catch (IllegalArgumentException e) {
+            sendJson(out, 400, "{\"error\":\"" + jsonEscape(e.getMessage()) + "\"}", null);
+        } catch (IOException e) {
+            sendJson(out, 500, "{\"error\":\"Could not save the film map.\"}", null);
+        }
+    }
+
+    private void handleLookaheadDelete(OutputStream out, String body) throws IOException {
+        Map<String, Object> json;
+        try {
+            json = parseFlatJsonObject(body);
+        } catch (IllegalArgumentException e) {
+            sendJson(out, 400, "{\"error\":\"Malformed JSON\"}", null);
+            return;
+        }
+        String name = (json.get("name") instanceof String) ? ((String) json.get("name")).trim() : "";
+        if (name.isEmpty()) {
+            sendJson(out, 400, "{\"error\":\"Missing film name\"}", null);
+            return;
+        }
+        backend.deleteLookahead(name);
+        sendJson(out, 200, buildLookaheadJson(backend.getLookaheadStatus()), null);
+    }
+
+    private static String extractQueryParam(String query, String key) {
+        if (query == null || query.isEmpty()) return "";
+        for (String pair : query.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) continue;
+            if (key.equals(pair.substring(0, eq))) {
+                try {
+                    return java.net.URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
+                } catch (Exception e) {
+                    return pair.substring(eq + 1);
+                }
+            }
+        }
+        return "";
+    }
+
+    private static String buildLookaheadJson(LookaheadStore.Status st) {
+        if (st == null) st = new LookaheadStore.Status(false, "", 0, 0, false, Collections.emptyList());
+        StringBuilder sb = new StringBuilder(256);
+        sb.append("{\"locked\":").append(st.locked);
+        sb.append(",\"paused\":").append(st.paused);
+        sb.append(",\"filmName\":\"").append(jsonEscape(st.filmName)).append('"');
+        sb.append(",\"positionSec\":").append(st.positionSec);
+        sb.append(",\"durationSec\":").append(st.durationSec);
+        sb.append(",\"hasCover\":").append(st.hasCover);
+        sb.append(",\"nasStatus\":\"").append(jsonEscape(st.nasStatus)).append('"');
+        sb.append(",\"films\":[");
+        String sep = "";
+        for (LookaheadStore.FilmInfo f : st.films) {
+            sb.append(sep).append("{\"name\":\"").append(jsonEscape(f.name))
+                    .append("\",\"durationSec\":").append(f.durationSec)
+                    .append(",\"recorded\":").append(f.recorded)
+                    .append(",\"hasCover\":").append(f.hasCover)
+                    .append(",\"sizeBytes\":").append(f.sizeBytes).append('}');
+            sep = ",";
+        }
+        return sb.append("]}").toString();
+    }
+
     private void handleInstall(OutputStream out) throws IOException {
         try {
             backend.installUpdate();
@@ -680,6 +819,7 @@ public final class WebControlServer {
         def.webUiPinEnabled = current.webUiPinEnabled;
         def.webUiPin = current.webUiPin;
         def.laserCalibration = current.laserCalibration; // Measured data, not a default to reset
+        def.lookaheadNasUrl = current.lookaheadNasUrl;
         backend.setBypassActive(false);
         backend.updateSettings(def);
         sendJson(out, 200, buildStatusJson(backend.getSettings(), backend.getTelemetry(),
@@ -980,6 +1120,11 @@ public final class WebControlServer {
         sb.append(",\"fftb\":\"").append(jsonEscape(t.fftbState)).append('"');
         sb.append(",\"blanked\":").append(t.laserBlanked);
         sb.append(",\"maxRgb\":").append(t.maxRgb);
+        sb.append(",\"lookaheadFilm\":\"").append(jsonEscape(t.lookaheadFilm)).append('"');
+        sb.append(",\"lookaheadPosSec\":").append(t.lookaheadPosSec);
+        sb.append(",\"lookaheadDurationSec\":").append(t.lookaheadDurationSec);
+        sb.append(",\"lookaheadHasCover\":").append(t.lookaheadHasCover);
+        sb.append(",\"lookaheadPaused\":").append(t.lookaheadPaused);
         sb.append(",\"apl\":").append(String.format(Locale.US, "%.2f", t.linearAplPct));
         sb.append(",\"p90\":").append(String.format(Locale.US, "%.1f", t.p90Pct));
         sb.append(",\"p95\":").append(String.format(Locale.US, "%.1f", t.p95Pct));
@@ -1148,6 +1293,7 @@ public final class WebControlServer {
         sb.append(",\"nativeContrastRatio\":").append(s.nativeContrastRatio);
         sb.append(",\"ansiContrastRatio\":").append(s.ansiContrastRatio);
         sb.append(",\"laserCalibration\":\"").append(jsonEscape(s.laserCalibration)).append('"');
+        sb.append(",\"lookaheadNasUrl\":\"").append(jsonEscape(s.lookaheadNasUrl)).append('"');
         sb.append(",\"laserCalibrationTable\":").append(calibrationTableJson(s.laserCalibration));
         sb.append(",\"webUiEnabled\":").append(s.webUiEnabled);
         sb.append(",\"webUiPort\":").append(s.webUiPort);

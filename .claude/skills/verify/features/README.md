@@ -13,15 +13,9 @@ for `.claude/skills/verify/verify.sh`.
 
 ## Conventions
 
-- Names of page checks and letters of simulator parts are literal. An unknown one fails.
-- `V page a b` runs only those. Each `ok` line names what was seen, each `FAIL` line what was there instead.
-- Endpoints set the stage. The action itself is a click, a key or a file on the page.
-- Pictures ending in `-390` are the phone, the others the computer.
-
-## Proof and skip reporting
-
-- Report the command, the result, and the evidence folder. Open the pictures.
-- If something cannot be reached, name the command and what is missing. Another way in does not prove this one.
+- Names of page checks and letters of simulator parts are literal; an unknown one fails.
+- `V page a b` runs only those checks. Pictures ending in `-390` are the phone, the others the computer.
+- If a check cannot be reached, name the command and what is missing; another path does not prove this one.
 
 ## Features
 
@@ -39,3 +33,4 @@ for `.claude/skills/verify/verify.sh`.
 - The expert page (`/expert`), and HDR beyond "the laser stays full".
 - The panel over the picture (Star twice, or Menu, Settings or Info twice) and the status line in the picture.
 - The app on a TV that lets it install updates by itself. The simulator plays that answer, no real Android does.
+- Live matching against an external NAS lookahead service (only local matching and `.deng` parsing are covered in unit tests).

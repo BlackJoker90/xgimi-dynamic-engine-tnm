@@ -26,8 +26,8 @@ abgeglichen. ΔE2000 ist aus den Messwerten berechnet, mit Weiß bei 160 cd/m².
 | 10 | 0,3253 | 0,3218 | 3,281 | 37,0 % | – |
 | 3 | 0,3270 | 0,3210 | 3,093 | 34,8 % | – |
 
-Stufe 25 ist die kleinste, die die App beim Dimmen nutzt. Die Anteile gelten für die Laserstufe 3 des Projektors, deren
-volles Licht hier 300 heißt. Mit einer anderen sind sie anders.
+Stufe 25 ist standardmäßig die kleinste Stufe beim Dimmen; mit **Max** in den Einstellungen darf die App bis Stufe 3
+herunter, sofern deine Kalibrierung sie enthält. Die Anteile gelten für die Laserstufe 3 des Projektors, deren volles Licht hier 300 heißt. Mit einer anderen sind sie anders.
 
 **2. Dasselbe Grau mit eingeschalteter Korrektur.** Es soll sich nicht ändern.
 
@@ -102,21 +102,36 @@ abgedeckt. Die 2,3 und 2,8 kamen nicht wieder. Woher sie kamen, ist offen.
 
 Der Code der App hat 83 Minuten aus acht Filmen gesehen: Tears of Steel, Sintel, Charge, Cosmos Laundromat, Spring, Sprite
 Fright, Night of the Living Dead und The Last Man on Earth. Dasselbe lief mit dem Original, v1.11.0. Ein Modell des
-Projektors hat aus den Laserstufen und Kurven beider das Licht berechnet. Stand 30. Dezember 2026, 2.0.0-beta.9.
-`simulator/run.sh films` berechnet die Spalten dieser App neu. Die Bilder der Filme und der Lauf mit dem Original gehören
-nicht zu diesem Repository.
+Projektors hat aus den Laserstufen und Kurven beider das Licht berechnet. Stand 1. Januar 2027 mit 2.0.0.
+`simulator/run.sh films` berechnet die reaktiven Spalten dieser App neu. Die Bilder der Filme und der Lauf mit dem Original
+gehören nicht zu diesem Repository.
+
+**Reaktiv (ohne Filmkarte, Standard-Untergrenze 25, 12 Hz):**
 
 | | Gerät A: diese App | Gerät A: Original | Gerät B: diese App | Gerät B: Original |
 |---|---|---|---|---|
-| Schwarz in Bildern, die weniger als 80 % des Lichts brauchen (1 = nicht gedimmt) | **0,57** | 0,81 | **0,68** | 0,89 |
-| Auf der kleinsten Laserstufe, Anteil der Zeit | **12,4 %** | 0,5 % | **42,1 %** | 0,5 % |
+| Schwarz in Bildern, die weniger als 80 % des Lichts brauchen (1 = nicht gedimmt) | **0,56** | 0,81 | **0,67** | 0,89 |
+| Auf der kleinsten Laserstufe, Anteil der Zeit | **13,1 %** | 0,5 % | **43,5 %** | 0,5 % |
 | Grau springt um mehr als 3 % in 0,2 s, pro Minute | **0,2-mal** | 8,2-mal | **0,0-mal** | 3,9-mal |
-| Grau flattert um mehr als 1 %, Anteil der Zeit | **1,1 %** | 11,3 % | **0,1 %** | 4,2 % |
-| Grau flattert um mehr als 0,5 %, Anteil der Zeit | 18,6 % | 18,4 % | **4,3 %** | 9,0 % |
-| Die hellsten Stellen sind mehr als 10 % zu dunkel, Anteil der Zeit | 9,2 % | **6,4 %** | 4,3 % | **2,4 %** |
-| Fehlendes Licht über alle Filme | 0,76 % | **0,58 %** | 0,32 % | **0,23 %** |
+| Grau flattert um mehr als 1 %, Anteil der Zeit | **1,3 %** | 11,3 % | **0,2 %** | 4,2 % |
+| Grau flattert um mehr als 0,5 %, Anteil der Zeit | 18,5 % | 18,4 % | **5,5 %** | 9,0 % |
+| Die hellsten Stellen sind mehr als 10 % zu dunkel, Anteil der Zeit | 9,0 % | **6,4 %** | 4,3 % | **2,4 %** |
+| Fehlendes Licht über alle Filme | 0,77 % | **0,58 %** | 0,34 % | **0,23 %** |
 
-- **Beide Apps** gehen bis zur selben kleinsten Stufe herunter, 25. Bis 30 zählt als erreicht.
+**Mit vorab erstellter NAS-Filmkarte (10 s Vorausschau, 12 Hz, Gerät A kalibriert, berechnet):**
+
+| | Reaktiv (Stufe 25) | Vorausschau (Stufe 25) | Vorausschau (Max, Stufe 3) |
+|---|---|---|---|
+| Schwarz in dunklen Szenen (1 = nicht gedimmt) | 0,564 | **0,562** | **0,553** |
+| Grau flattert um mehr als 1 %, Anteil der Zeit | 0,69 % | **0,02 %** | **0,04 %** |
+| Grau flattert um mehr als 0,5 %, Anteil der Zeit | 11,32 % | **2,48 %** | **2,58 %** |
+| Die hellsten Stellen sind mehr als 10 % zu dunkel, Anteil der Zeit | 8,50 % | **4,42 %** | **5,31 %** |
+| Fehlendes Licht über alle Filme | 0,751 % | **0,562 %** | **0,644 %** |
+
+- **Im reaktiven Betrieb** nutzt diese App standardmäßig Stufe 25 (identisch zu beta.10); bis Stufe 30 zählt in der ersten Tabelle als erreicht.
+- **Mit Film-Vorausschau** bleibt der Hardware-Takt bei denselben 12 Hz (keine höhere Binder-Last) und verbessert Schwarz,
+  Grauflattern und helle Stellen gleichzeitig. Auch unkalibriert auf Gerät A sowie auf Gerät B (kalibriert und unkalibriert)
+  gehen alle Spalten in dieselbe Richtung (berechnet).
 - **Gerät A und B** sind zwei echte Projektoren mit verschiedenen Laserströmen. A ist der aus dem Aufbau oben.
 - **Springen und Flattern** sind der schlechteste von 21 Fällen: Der Laser wechselt 0,05 s vor bis 0,1 s nach seinen Kurven,
   und er beginnt bei einem bis zu 15 % kleineren oder größeren Strom zu leuchten als angenommen. Wie spät er wirklich ist,

@@ -224,6 +224,7 @@ public final class ConfigStore {
     private static final String KEY_MEASURED_PEAK_NITS = "measured_peak_nits";
     private static final String KEY_BLOCK_NATIVE_DBLE = "block_native_dble";
     private static final String KEY_LASER_CALIBRATION = "laser_calibration";
+    private static final String KEY_LOOKAHEAD_NAS_URL = "lookahead_nas_url";
     private static final String KEY_OPTICAL_SCATTER_GUARD = "optical_scatter_guard_enabled";
     private static final String KEY_IRIS_MODE = "iris_mode";
     private static final String KEY_AUTO_IRIS_PER_FORMAT = "auto_iris_per_format";
@@ -322,6 +323,7 @@ public final class ConfigStore {
         public int dimSpeed = TRANSITION_MEDIUM;
         public boolean blockNativeDble = true;
         public String laserCalibration = "";     // Source text of LaserCalibration; measured data, not a look setting
+        public String lookaheadNasUrl = "";      // Optional LAN URL of NAS .deng matcher (e.g. http://192.168.1.10:8788)
 
         // Photometric screen baseline & per-signal look mode
         public int screenSizeInches = 120;       // Legacy/default 100..200" diagonal (16:9)
@@ -604,6 +606,7 @@ public final class ConfigStore {
             s.dimSpeed = dimSpeed;
             s.blockNativeDble = blockNativeDble;
             s.laserCalibration = laserCalibration;
+            s.lookaheadNasUrl = lookaheadNasUrl;
             s.screenSizeInches = screenSizeInches;
             s.screenGainPct = screenGainPct;
             s.sdrScreenSizeInches = sdrScreenSizeInches;
@@ -767,6 +770,7 @@ public final class ConfigStore {
         s.sdrLookMode = clamp(prefs.getInt(KEY_SDR_LOOK_MODE, LOOK_STANDARD), LOOK_DARK, LOOK_BRIGHT);
         s.blockNativeDble = prefs.getBoolean(KEY_BLOCK_NATIVE_DBLE, true);
         s.laserCalibration = prefs.getString(KEY_LASER_CALIBRATION, "");
+        s.lookaheadNasUrl = prefs.getString(KEY_LOOKAHEAD_NAS_URL, "");
         s.opticalScatterGuardEnabled = prefs.getBoolean(KEY_OPTICAL_SCATTER_GUARD, false);
         s.irisMode = clamp(prefs.getInt(KEY_IRIS_MODE, IRIS_F40), 0, IRIS_COUNT - 1);
         s.autoIrisPerFormat = prefs.getBoolean(KEY_AUTO_IRIS_PER_FORMAT, false);
@@ -871,6 +875,7 @@ public final class ConfigStore {
                 .putInt(KEY_SDR_LOOK_MODE, clamp(s.sdrLookMode, LOOK_DARK, LOOK_BRIGHT))
                 .putBoolean(KEY_BLOCK_NATIVE_DBLE, s.blockNativeDble)
                 .putString(KEY_LASER_CALIBRATION, s.laserCalibration)
+                .putString(KEY_LOOKAHEAD_NAS_URL, s.lookaheadNasUrl)
                 .putBoolean(KEY_OPTICAL_SCATTER_GUARD, s.opticalScatterGuardEnabled)
                 .putInt(KEY_IRIS_MODE, clamp(s.irisMode, 0, IRIS_COUNT - 1))
                 .putBoolean(KEY_AUTO_IRIS_PER_FORMAT, s.autoIrisPerFormat)

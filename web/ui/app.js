@@ -37,6 +37,7 @@ let tele = null;             // latest telemetry
 let settings = null;         // saved settings
 let settingsRevision = -1;   // revision that `settings` belongs to
 let run = null;              // since when the app has been running, how it last ended, and its log
+let lookahead = null;        // loaded film lookahead library & active lock
 let failures = 0;            // failed polls in a row
 let timer = 0;
 
@@ -89,6 +90,7 @@ async function poll() {
   if (fresh) {
     showSignIn(false);
     draw();
+    if (view === 'settings' && !lookahead) loadLookahead();
   }
 }
 document.addEventListener('visibilitychange', poll);
@@ -143,6 +145,7 @@ function showView() {
 addEventListener('hashchange', () => {
   showView();
   scrollTo(0, 0);
+  if (view === 'settings') loadLookahead();
   if (tele && settings) draw();
   poll();
 });
@@ -151,6 +154,7 @@ function draw() {
   $('offline').hidden = true;
   drawControl();
   drawSettings();
+  drawLookahead();
   drawHistory();
   drawCalibrate();
 }
@@ -247,7 +251,49 @@ function drawControl() {
         el('a', { href: 'https://github.com/BlackJoker90/xgimi-dynamic-engine-tnm/blob/main/' + (GERMAN ? 'README.de.md#installieren' : 'README.md#install'), rel: 'noreferrer' }, tr('Open the instructions'))]);
   }
   drawNotices();
+  drawLookaheadCard();
   drawEffect(current, ready() && tele.lightPct >= 0 ? tele.lightPct : null);
+}
+
+const clockText = s => {
+  const sec = Math.max(0, Math.floor(s || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+  const pad = v => String(v).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
+};
+
+function drawLookaheadCard() {
+  const card = $('lookahead-card');
+  const active = tele.mode === 'dynamics' && tele.lookaheadFilm;
+  card.hidden = !active;
+  if (!active) return;
+  const paused = Boolean(tele.lookaheadPaused);
+  if (paused) card.dataset.paused = '1'; else delete card.dataset.paused;
+  const badge = $('lookahead-badge');
+  const bKey = paused ? 'paused' : 'active';
+  if (badge.dataset.state !== bKey) {
+    badge.dataset.state = bKey;
+    badge.replaceChildren(
+      icon(paused ? 'i-pause' : 'i-check', paused ? 'i' : 'check'),
+      el('span', {}, paused ? tr('Paused') : tr('Film lookahead active'))
+    );
+  }
+  text($('lookahead-title'), tele.lookaheadFilm);
+  text($('lookahead-time'), tele.lookaheadDurationSec > 0
+    ? `${clockText(tele.lookaheadPosSec)} / ${clockText(tele.lookaheadDurationSec)}`
+    : clockText(tele.lookaheadPosSec));
+  const img = $('lookahead-cover');
+  if (tele.lookaheadHasCover) {
+    const key = tele.lookaheadFilm;
+    if (img.dataset.film !== key) {
+      img.dataset.film = key;
+      img.src = '/api/lookahead/cover?name=' + encodeURIComponent(key);
+    }
+    img.hidden = false;
+  } else {
+    img.hidden = true;
+    img.dataset.film = '';
+  }
 }
 
 const notApplied = () => tr('Your calibration does not apply right now: {0}.', trMessage(tele.calibrationState.replace(/^not active: /, '')));
@@ -379,10 +425,11 @@ function drawEffect(current, light) {
     document.querySelector('.scale').classList.toggle('empty', light === null);
     if (light !== null) document.querySelector('.scale').style.setProperty('--x', light / 100);
   }
+  const laSuffix = tele.mode === 'dynamics' && tele.lookaheadFilm ? ' · ' + tr('Lookahead: {0}', tele.lookaheadFilm) : '';
   text($('light-source'), light === null
     ? (current === 'stock' ? tr('Unknown while DBLE controls the laser') : tele.running ? tr('Unknown while the laser does not answer') : tr('Shown as soon as the app is running'))
     : tele.blanked ? tr('Laser off, the whole picture is black')
-    : tele.lightMeasured ? tr('from your calibration') : tr('estimated from the laser level'));
+    : (tele.lightMeasured ? tr('from your calibration') : tr('estimated from the laser level')) + laSuffix);
   text($('reading-laser'), ready() ? (tele.blanked ? tr('off') : tr('{0} of {1}', tele.laser, tele.ceil)) : '–');
   text($('reading-peak'), tele.running && tele.vssOpen ? percent(tele.maxRgb / 2.55, 0) : '–');
   text($('reading-colour'), !ready() ? '–' : tele.calibrationState !== 'active' ? (settings.laserCalibration.trim() ? tr('not active') : tr('missing')) : tele.mode === 'dynamics' ? tr('active') : tr('standby'));
@@ -419,12 +466,13 @@ const FRAME = { viewBox: '0 0 160 90', 'aria-hidden': 'true' };
 const rect = (x, y, width, height, fill) => svg('rect', { x, y, width: width, height: height, style: 'fill:' + fill });
 
 const CONTROLS = [
-  { field: 'sdrDimmingFloor', title: tr('Deepest black'), options: [[100, tr('Gentle')], [50, tr('Medium')], [25, tr('Deep')]], recommended: 25,
+  { field: 'sdrDimmingFloor', title: tr('Deepest black'), options: [[100, tr('Gentle')], [50, tr('Medium')], [25, tr('Deep')], [3, tr('Max')]], recommended: 25,
     below: v => { const r = lightLeft(v); return r === null ? tr('Level {0}', v) : tr('{0} light', percent(r)); },
     text: v => ({
       100: tr('The laser dims only a little. Black gets slightly darker.'),
       50: tr('The laser may dim clearly in dark scenes.'),
-      25: tr('The laser may dim all the way in dark scenes. This gives the darkest black.'),
+      25: tr('The laser may dim far down in dark scenes for a deep black.'),
+      3: tr('The laser may dim to its lowest hardware level in dark scenes. This gives the deepest black.'),
     }[v] || tr('Set to level {0} on the expert page.', v))
       + (lightLeft(v) !== null && !tele.lightMeasured ? ' ' + tr('The percentages are estimates until you have calibrated.') : '')
       + (tele.calibrationState === 'active' && table()[0][0] > v ? ' ' + tr('Your calibration only goes down to level {0}, so the laser goes no lower.', table()[0][0]) : '') + sdrOnly(),
@@ -462,6 +510,7 @@ function buildControls() {
     } else {
       r.control = el('div', { class: 'segmented', role: 'radiogroup', 'aria-labelledby': title, 'aria-describedby': 'text-' + r.field },
         ...r.options.map(([v, name]) => el('button', { type: 'button', role: 'radio', onclick: () => choose(r, v) }, name, el('small'))));
+      r.control.style.setProperty('--n', r.options.length);
       arrowKeys(r.control);
     }
     r.row = el('div', { class: 'row' }, el('div', {}, el('h2', { id: title }, r.title), r.sentence), r.svg, el('div', { class: 'input' }, r.control, r.note = el('p', { class: 'quiet' })), r.message);
@@ -559,6 +608,119 @@ async function setPin(content) {
   try { settings = (await api('/api/pin', content)).settings; draw(); }
   catch (e) { text($('new-pin-error'), e.message); }
 }
+
+/* ---------- Film lookahead (NAS) ---------- */
+
+async function loadLookahead() {
+  try {
+    lookahead = await api('/api/lookahead');
+    drawLookahead();
+  } catch { /* next visit or action retries */ }
+}
+
+function drawLookahead() {
+  const nasInput = $('nas-url');
+  if (settings) {
+    const saved = settings.lookaheadNasUrl || '';
+    if (nasInput.dataset.synced !== saved && document.activeElement !== nasInput) {
+      nasInput.value = saved;
+      nasInput.dataset.synced = saved;
+    }
+  }
+  if (!lookahead) return;
+  const films = lookahead.films || [];
+  const activeName = (tele && tele.lookaheadFilm) || (lookahead.locked ? lookahead.filmName : '');
+  const savedUrl = (settings && settings.lookaheadNasUrl) || '';
+  const base = films.length
+    ? tr('Saved film maps: {0}.', films.length)
+    : tr('With a pre-scanned film map from your NAS, the laser glides ahead of bright cuts with deeper black and steadier grey.');
+  text($('lookahead-state'), activeName ? base + ' ' + tr('Active right now: {0}.', activeName) : base);
+
+  const badge = $('nas-status');
+  if (!savedUrl) {
+    badge.hidden = true;
+    badge.dataset.key = '';
+  } else {
+    const raw = lookahead.nasStatus || '';
+    let state = 'checking';
+    let label = tr('Checking NAS connection…');
+    if (raw.startsWith('OK')) {
+      state = 'ok';
+      const m = raw.match(/\((\d+)\s+films?\)/);
+      label = m ? tr('NAS connected · {0} films', m[1]) : tr('NAS connected');
+    } else if (raw && raw !== 'connecting...') {
+      state = 'error';
+      label = tr('NAS not reachable: {0}', raw.replace(/^Error:\s*/, ''));
+    }
+    const bKey = `${state}|${label}`;
+    badge.hidden = false;
+    if (badge.dataset.key !== bKey) {
+      badge.dataset.key = bKey;
+      badge.dataset.state = state;
+      badge.replaceChildren(...(state === 'ok' ? [icon('i-check', 'i'), label] : [label]));
+    }
+  }
+  const list = $('lookahead-list');
+  list.hidden = films.length === 0;
+  const key = films.map(f => `${f.name}:${f.durationSec}:${f.recorded}:${f.hasCover}`).join('|');
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...films.map(f => {
+    const mins = Math.max(1, Math.round(f.durationSec / 60));
+    const meta = `${mins} min` + (f.recorded ? ` · ${tr('recorded')}` : '');
+    const thumb = f.hasCover ? el('img', { class: 'lookahead-thumb', src: '/api/lookahead/cover?name=' + encodeURIComponent(f.name), alt: '' }) : null;
+    return el('li', {},
+      thumb,
+      el('div', {}, el('strong', {}, f.name), el('span', { class: 'quiet' }, meta)),
+      el('button', { class: 'button lookahead-del', type: 'button', onclick: () => removeLookahead(f.name) }, tr('Remove')));
+  }));
+}
+
+$('nas-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  text($('lookahead-error'), '');
+  const nextUrl = $('nas-url').value.trim();
+  try {
+    await save({ lookaheadNasUrl: nextUrl });
+    $('nas-url').dataset.synced = nextUrl;
+    await loadLookahead();
+    setTimeout(loadLookahead, 1200);
+  } catch (err) {
+    text($('lookahead-error'), err.message);
+  }
+});
+
+async function removeLookahead(name) {
+  text($('lookahead-error'), '');
+  try {
+    lookahead = await api('/api/lookahead/delete', { name });
+    drawLookahead();
+  } catch (e) {
+    text($('lookahead-error'), e.message);
+  }
+}
+
+$('lookahead-upload').addEventListener('click', () => $('lookahead-file').click());
+$('lookahead-file').addEventListener('change', async () => {
+  const file = $('lookahead-file').files[0];
+  $('lookahead-file').value = '';
+  if (!file) return;
+  text($('lookahead-error'), '');
+  try {
+    const resp = await fetch('/api/lookahead', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Film-Name': file.name },
+      body: file,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.status === 401) showSignIn(true);
+    if (!resp.ok) throw new ApiError(data.error ? trMessage(data.error) : tr('Error {0}', resp.status), resp.status);
+    lookahead = data;
+    drawLookahead();
+  } catch (e) {
+    text($('lookahead-error'), e.message || tr('The projector is not answering.'));
+  }
+});
 
 /* ---------- Stop and remove ---------- */
 
@@ -751,7 +913,7 @@ const ON_PROJECTOR = {
 
 /* ---------- Calibrate ---------- */
 
-const LEVELS = [200, 100, 50, 25];
+const LEVELS = [200, 100, 50, 25, 3];
 const DEFAULTS = { gamma: '2.21', red: ['0.7215', '0.2788'], green: ['0.1125', '0.8253'], blue: ['0.1365', '0.0462'] };
 const DRAFT = 'calibration-draft';
 const decimal = s => String(s).trim().replace(/[.,]/, GERMAN ? ',' : '.');

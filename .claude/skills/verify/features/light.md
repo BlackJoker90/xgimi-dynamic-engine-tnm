@@ -4,7 +4,7 @@ In dark scenes the laser goes down and the curves lift the picture by the same a
 
 ## Sub-features
 
-- `glide` light and curves move together, without steps.
+- `glide` light and curves move together at 12 Hz (exact beta.10 reactive rule without a film map, or 10 s receding-horizon DP lookahead when locked onto a NAS/recorded `.deng` map), down to floor 25 (default) or hardware level 3 (`Max`), without steps.
 - `black` after a second of black the laser goes off; the next picture has its light at once.
 - `short` a black shorter than a second changes nothing.
 - `whole` when the projector refuses one part, the light on the screen stays as it is.

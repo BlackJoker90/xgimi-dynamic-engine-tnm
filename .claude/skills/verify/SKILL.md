@@ -1,16 +1,12 @@
 ---
 name: verify
-description: Drives XGIMI Dynamic Engine (the Titan Noir build) the way its user does and keeps the proof - the web page in Chrome, the service against a simulated projector, and the real app on a virtual Android 14 TV. Use after any change to src, web, res, test, simulator or the manifest, before a version is handed out, when asked whether something works or can be found on the page, and to reproduce what the owner reports.
+description: Verify XGIMI Dynamic Engine via Chrome, simulated projector, and virtual Android TV. Use after changes to src, web, res, test, simulator, or AndroidManifest.xml; before releasing; or to reproduce a user report.
 ---
 
 # Verify XGIMI Dynamic Engine
 
-The app runs on the projector and dims its laser with the picture. Its user touches three things: the web page on port
-8787, the app's start screen on the projector, and the light on the wall. This skill drives the first two. The light is
-only simulated: a claim about the picture needs a measurement or the owner's eyes.
-
-Everything goes through one script, `.claude/skills/verify/verify.sh`. Called alone it lists its commands. Below, `V`
-stands for it.
+Drives the two software surfaces via one script, `.claude/skills/verify/verify.sh` (`V` below): the web UI on port 8787
+and the app on a simulated projector or virtual Android 14 TV. Call `V` alone for its full command list.
 
 ## Launch
 
@@ -81,14 +77,9 @@ Runs remove their own copies, simulators and Chrome windows, also when they fail
 TV that `V tv start` started. End `V serve` by ending its command. Nothing is ever ended by its name. The evidence stays;
 delete old folders in `.verify/evidence` when nobody needs them.
 
-## Helpers
+## Where checks live
 
-| File | What it is |
-|---|---|
-| `verify.sh` | the only one to call |
-| `tv/drive.mjs` | the journey on the virtual TV, called by `verify.sh tv drive` |
-| `tv/patch.py`, `tv/HalProvider.java`, `tv/VSSCapture.java` | put the projector's services and pictures into a copy of the app; never part of a build that is handed out |
-| `tv/config.ini` | the virtual TV itself |
-
-The checks live in `simulator/`: `page/states.mjs` and `page/keyboard.mjs` for the page, `run/Desktop.java` for the
-service. When features change, `/pstack:maintain-verification-skill` brings this skill back in line.
+- Always invoke `verify.sh` (never the helper scripts under `tv/` directly); `tv/` injects simulated services into a
+  temporary copy only and never enters a release build.
+- Permanent checks live in `simulator/page/states.mjs`, `simulator/page/keyboard.mjs`, and `simulator/run/Desktop.java`.
+- Use `maintain-verification-skill` to bring this skill back in line after feature changes.

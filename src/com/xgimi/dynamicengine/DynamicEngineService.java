@@ -17,9 +17,11 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -60,7 +62,7 @@ public final class DynamicEngineService extends Service {
     }
 
     /** Lowest laser levels the web page offers. */
-    static final int[] LASER_FLOORS = {100, 50, 25};
+    static final int[] LASER_FLOORS = {100, 50, 25, 3};
     private static final MeasureHold REFERENCE_HOLD = new MeasureHold(XgimiHardwareBridge.FINE_MAX_LASER, false);
 
     public static final class TelemetrySnapshot {
@@ -116,6 +118,11 @@ public final class DynamicEngineService extends Service {
         public String fftbState = "ARM";
         public boolean laserBlanked;
         public int maxRgb;
+        public String lookaheadFilm = "";
+        public int lookaheadPosSec;
+        public int lookaheadDurationSec;
+        public boolean lookaheadHasCover;
+        public boolean lookaheadPaused;
 
         public double linearAplPct;
         public double p90Pct;
@@ -189,6 +196,7 @@ public final class DynamicEngineService extends Service {
     private final LightControl lightControl = new LightControl();
     private final LaserCurrents currents = new LaserCurrents();
     private final BlackPicture blackPicture = new BlackPicture();
+    private volatile LookaheadStore lookahead;
     private final LightWriter writer = new LightWriter(new LightWriter.Projector() {
         @Override
         public boolean laser(int level, Runnable onSend) { return sendLaser(level, onSend); }
@@ -431,6 +439,8 @@ public final class DynamicEngineService extends Service {
             configStore.save(next);
             activeSettings = next;
             CONFIG_REVISION++;
+            LookaheadStore la = lookahead;
+            if (la != null) la.setNasUrl(next.lookaheadNasUrl);
             if (irisChanged) {
                 applyHardwareIrisAsync(next.irisMode);
             }
@@ -525,6 +535,31 @@ public final class DynamicEngineService extends Service {
         public void setBypassActive(boolean bypass) {
             setBypassDirect(bypass);
         }
+
+        @Override
+        public LookaheadStore.Status getLookaheadStatus() {
+            LookaheadStore la = lookahead;
+            return la != null ? la.status() : new LookaheadStore.Status(false, "", 0, 0, false, Collections.emptyList());
+        }
+
+        @Override
+        public LookaheadStore.FilmInfo uploadLookahead(String name, byte[] data) throws IOException {
+            LookaheadStore la = lookahead;
+            if (la == null) throw new IllegalArgumentException("Not available");
+            return la.upload(name, data);
+        }
+
+        @Override
+        public boolean deleteLookahead(String name) {
+            LookaheadStore la = lookahead;
+            return la != null && la.delete(name);
+        }
+
+        @Override
+        public byte[] getLookaheadCover(String name) {
+            LookaheadStore la = lookahead;
+            return la != null ? la.coverFor(name) : null;
+        }
     };
 
     public static void syncFromConfig(Context ctx) {
@@ -585,6 +620,10 @@ public final class DynamicEngineService extends Service {
         configStore = new ConfigStore(this);
         originals = new ProjectorOriginals(configStore.originalsStore());
         activeSettings = configStore.load();
+        File filesDir = getFilesDir();
+        File laDir = (filesDir != null && !".".equals(filesDir.getPath())) ? new File(filesDir, "lookahead") : null;
+        lookahead = new LookaheadStore(laDir);
+        lookahead.setNasUrl(activeSettings.lookaheadNasUrl);
         ensureNotificationChannel();
         overlay = new OverlayController(this, configStore, new OverlayController.Callback() {
             @Override
@@ -781,6 +820,8 @@ public final class DynamicEngineService extends Service {
             overlay.setHudVisible(false);
         }
         stopLoopAndRestore(true);
+        LookaheadStore la = lookahead;
+        if (la != null) la.close();
         writer.close();
         RunLog.state(RunLog.UNUSED, false);
         super.onDestroy();
@@ -850,6 +891,8 @@ public final class DynamicEngineService extends Service {
         }
         originals.giveBack(bridge, report);
         closeCaptureQuietly();
+        LookaheadStore la = lookahead;
+        if (la != null) la.resetTracking();
         RunLog.state(RunLog.ENGINE_OFF, false);
         if (bridge != null) {
             bridge.disconnect();
@@ -1103,7 +1146,11 @@ public final class DynamicEngineService extends Service {
         }
 
         final StatusPoller status = new StatusPoller(bridge);
-        final OutputPump output = new OutputPump(f -> writer.write(f.lut, f.laser));
+        final OutputPump output = new OutputPump(f -> {
+            if (!writer.holds(f.lut, f.laser)) writer.write(f.lut, f.laser);
+        });
+        final double[] horizonNeed = new double[LookaheadStore.HORIZON_BUCKETS];
+        final double[] horizonApl = new double[LookaheadStore.HORIZON_BUCKETS];
         poller = status;
         pump = output;
         if (!isCurrentWorker()) return;
@@ -1153,6 +1200,8 @@ public final class DynamicEngineService extends Service {
                     // Signal mode changed (SDR <-> HDR10): pure RAM-only identity LUT reset (never touch NVRAM gamma)
                     blackPicture.reset();
                     currents.reset();
+                    LookaheadStore laHdr = lookahead;
+                    if (laHdr != null) laHdr.resetTracking();
                     final boolean stock = prevBypass; // Not before it was handed over
                     output.runExclusive(() -> {
                         lightControl.reset();
@@ -1318,36 +1367,8 @@ public final class DynamicEngineService extends Service {
             final char[] idLutRef = DynamicLutSolver.sharedIdentityLut();
             final char[][] idRgb = DynamicLutSolver.gray(idLutRef);
 
-            if (mode.holdsLaser() != prevHolding) {
-                prevHolding = mode.holdsLaser();
-                blackPicture.reset();
-                lightControl.reset();
-            }
-
-            final LaserCalibration calibration = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
-            final LaserCalibration dimming = LaserCalibration.forDimming(cfg, prevHdr, hdrType, baselineCeilingLaser, currents);
-            final int lowestKnown = calibration != null ? calibration.floorLaser() : currents.lowest(baselineCeilingLaser);
-            LightControl.Light light = null; // What the picture needs; null = unknown for now, leave everything as it is
-            if (!bypassNow && hold == null) {
-                boolean blind = consecutiveCaptureFailures >= MAX_TRANSIENT_CAPTURE_FAILS; // e.g. DRM: it may need everything
-                if (captured || blind) {
-                    boolean wasOff = blackPicture.isOff();
-                    blackPicture.next(laserMayGoOff && captured && metrics.maxRgb <= BlackPicture.BLACK, nowMs);
-                    // While the laser is off nobody sees the light change, so the first picture after it starts anew
-                    if (wasOff || blackPicture.isOff()) lightControl.reset();
-                    light = lightControl.next(dimming, captured ? metrics : null, nowMs,
-                            Math.max(cfg.dimmingFloor(ConfigStore.PROFILE_SDR), lowestKnown), baselineCeilingLaser);
-                }
-            }
-
-            final char[][] onProjector = writer.curves();
-            int outLaser = writer.laser() > 0 ? writer.laser() : baselineCeilingLaser;
-            char[] outLut = onProjector != null ? onProjector[1] : idLutRef;
-            char[][] heldRgb = null;
-            double outGain = (light != null) ? light.curve.linearGain : 1.0;
-            double outRatio = (light != null) ? light.curve.opticalLevel : 1.0;
-
             // Transition cleanly between App mode (DBLE+DTM OFF) and Stock mode (DBLE+DTM ON)
+            // Handled before lightControl observes the next frame so leaving Stock mode starts fresh.
             if (bypassNow && !prevBypass) {
                 blackPicture.reset();
                 final boolean[] done = new boolean[1];
@@ -1383,6 +1404,50 @@ public final class DynamicEngineService extends Service {
                 prevBypass = false;
             }
 
+            if (mode.holdsLaser() != prevHolding) {
+                prevHolding = mode.holdsLaser();
+                blackPicture.reset();
+                lightControl.reset();
+                LookaheadStore laHold = lookahead;
+                if (laHold != null) laHold.resetTracking();
+            }
+
+            final LaserCalibration calibration = LaserCalibration.active(cfg, prevHdr, hdrType, baselineCeilingLaser);
+            final LaserCalibration dimming = LaserCalibration.forDimming(cfg, prevHdr, hdrType, baselineCeilingLaser, currents);
+            final int lowestKnown = calibration != null ? calibration.floorLaser() : currents.lowest(baselineCeilingLaser);
+            LightControl.Light light = null; // What the picture needs; null = unknown for now, leave everything as it is
+            if (!bypassNow && hold == null) {
+                boolean blind = consecutiveCaptureFailures >= MAX_TRANSIENT_CAPTURE_FAILS; // e.g. DRM: it may need everything
+                if (captured || blind) {
+                    boolean wasOff = blackPicture.isOff();
+                    blackPicture.next(laserMayGoOff && captured && metrics.maxRgb <= BlackPicture.BLACK, nowMs);
+                    // While the laser is off nobody sees the light change, so the first picture after it starts anew
+                    if (wasOff || blackPicture.isOff()) lightControl.reset();
+                    int floor = Math.max(cfg.dimmingFloor(ConfigStore.PROFILE_SDR), lowestKnown);
+                    LookaheadStore la = lookahead;
+                    int hLen = 0;
+                    if (captured && !prevHdr && dimming != null && la != null) {
+                        la.observe(metrics, nowMs);
+                        if (!blackPicture.isOff()) {
+                            hLen = la.fillHorizon(horizonNeed, horizonApl, dimming.gamma(), LookaheadStore.HORIZON_BUCKETS);
+                        }
+                    }
+                    if (hLen >= 2) {
+                        light = lightControl.next(dimming, metrics, nowMs, floor, baselineCeilingLaser,
+                                horizonNeed, horizonApl, hLen, la.lockedBucketMs());
+                    } else {
+                        light = lightControl.next(dimming, captured ? metrics : null, nowMs, floor, baselineCeilingLaser);
+                    }
+                }
+            }
+
+            final char[][] onProjector = writer.curves();
+            int outLaser = writer.laser() > 0 ? writer.laser() : baselineCeilingLaser;
+            char[] outLut = onProjector != null ? onProjector[1] : idLutRef;
+            char[][] heldRgb = null;
+            double outGain = (light != null) ? light.curve.linearGain : 1.0;
+            double outRatio = (light != null) ? light.curve.opticalLevel : 1.0;
+
             if (mode != prevMode) {
                 prevMode = mode;
                 if (mode != EngineMode.DYNAMICS) RunLog.state(mode.toString(), false);
@@ -1416,9 +1481,11 @@ public final class DynamicEngineService extends Service {
                 outRatio = 1.0;
             } else if (light != null) {
                 if (!blackPicture.isOff()) {
+                    show(output, light.curve.rgb, light.laser);
                     outLaser = light.laser;
                     outLut = light.curve.lut;
-                    show(output, light.curve.rgb, light.laser);
+                    outGain = light.curve.linearGain;
+                    outRatio = light.curve.opticalLevel;
                 } else {
                     if (gate != Gate.CLOSED) {
                         final LightControl.Light lowest = light;
@@ -1534,6 +1601,12 @@ public final class DynamicEngineService extends Service {
             snap.fftbState = bypassNow ? "STOCK" : (cfg.fftbEnabled ? blackPicture.label() : "OFF");
             snap.laserBlanked = !bypassNow && blackPicture.isOff();
             snap.maxRgb = captured ? metrics.maxRgb : 0;
+            LookaheadStore laSnap = lookahead;
+            snap.lookaheadFilm = (laSnap != null && mode == EngineMode.DYNAMICS && !prevHdr) ? laSnap.lockedFilmName() : "";
+            snap.lookaheadPosSec = (laSnap != null && !snap.lookaheadFilm.isEmpty()) ? laSnap.lockedPositionSec() : 0;
+            snap.lookaheadDurationSec = (laSnap != null && !snap.lookaheadFilm.isEmpty()) ? laSnap.lockedDurationSec() : 0;
+            snap.lookaheadHasCover = (laSnap != null && !snap.lookaheadFilm.isEmpty()) && laSnap.lockedHasCover();
+            snap.lookaheadPaused = (laSnap != null && !snap.lookaheadFilm.isEmpty()) && laSnap.isLockedPaused();
             snap.linearAplPct = captured ? metrics.linearAplPct : 0.0;
             snap.p90Pct = captured ? metrics.p90LumaPct : 0.0;
             snap.p95Pct = captured ? metrics.p95LumaPct : 0.0;
