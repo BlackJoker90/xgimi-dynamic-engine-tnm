@@ -476,118 +476,281 @@ POSTER_UI_HTML = """<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#151515">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23151515'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23fbd21f'/%3E%3C/svg%3E">
 <title>Dynamic Engine — Poster-Auswahl</title>
 <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <style>
-  :root{--bg:#0b0c0e;--panel:#15171c;--card:#1b1e25;--line:#282c36;--text:#f1f3f7;--muted:#8d95a5;--accent:#f4c430;--accent-ink:#121316;--ok:#34d399;--err:#f87171}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-  header{position:sticky;top:0;z-index:10;background:#0b0c0e;border-bottom:1px solid var(--line);padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-  .brand{display:flex;align-items:center;gap:10px}
-  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px rgba(244,196,48,.6)}
-  h1{font-size:16px;margin:0;font-weight:650}
-  .sub{font-size:12px;color:var(--muted)}
-  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  input[type=search],input[type=text]{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 12px;min-width:240px;font-size:14px;outline:none}
-  input:focus{border-color:var(--accent)}
-  .tab{background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:7px 12px;cursor:pointer;font-size:13px}
-  .tab.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
-  main{max-width:1320px;margin:0 auto;padding:18px 20px 60px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .12s ease,border-color .12s ease;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:160px 290px;contain:layout style paint}
-  .card:hover{transform:translateY(-2px);border-color:var(--accent)}
-  .thumb{aspect-ratio:2/3;background:#0f1116;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
-  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
-  .badge{position:absolute;top:7px;left:7px;background:rgba(11,12,14,.84);color:var(--text);font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}
-  .meta{padding:9px 10px}
-  .title{font-size:13px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .small{font-size:11px;color:var(--muted);margin-top:3px}
-  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.76);display:none;align-items:center;justify-content:center;padding:18px;z-index:40}
-  .modal-bg.open{display:flex}
-  .modal{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:960px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:hidden}
-  .modal-head{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
-  .modal-body{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:14px}
-  .search-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;font-size:13px}
-  .btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--line)}
-  .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
-  .pcard{background:var(--card);border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .12s,transform .12s;contain:layout style paint}
-  .pcard:hover{border-color:var(--accent);transform:translateY(-2px)}
-  .pcard img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#0f1116}
-  .pcard .cap{padding:6px 8px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
-  .toast{position:fixed;bottom:20px;right:20px;background:#1d222c;border:1px solid var(--line);padding:11px 16px;border-radius:10px;font-size:13px;display:none;z-index:60}
-  .toast.ok{border-color:var(--ok);color:var(--ok)}
-  .toast.err{border-color:var(--err);color:var(--err)}
-  label.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer}
+  /* Dynamic Engine palette (web/ui/app.css). Dark only: the page is used in a darkened cinema. */
+  :root{
+    color-scheme:dark;
+    --ground:#151515;--surface:#212121;--wash:#2c2d2e;--well:#1a1a1a;
+    --ink:#f7f7f6;--ink-2:#b4b5b6;--hint:#8f9194;--line:#3b3c3e;--field:#6e7072;
+    --accent:#fbd21f;--accent-hover:#ffe15c;--accent-press:#e6bd0c;--on-accent:#191a1c;
+    --ok:#8dd5b5;--warn:#ffd47e;--danger:#ffbbb3;
+    --gutter:clamp(16px,4vw,40px);
+    --edge-l:max(var(--gutter),env(safe-area-inset-left));--edge-r:max(var(--gutter),env(safe-area-inset-right));
+    --radius:8px;--ease:cubic-bezier(.23,1,.32,1);--ease-sheet:cubic-bezier(.32,.72,0,1);
+    accent-color:var(--accent);caret-color:var(--accent);
+  }
+  *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:var(--ground);scrollbar-color:var(--line) var(--ground);scrollbar-gutter:stable;-webkit-text-size-adjust:100%}
+  html.modal-open{overflow:hidden}
+  body{margin:0;color:var(--ink);font:400 14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  button,input,select{margin:0;font:inherit;color:inherit}
+  button,label,select{touch-action:manipulation}
+  h1,h2,p{margin:0}
+  svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  [tabindex="-1"]:focus{outline:none}
+  ::selection{background:var(--accent);color:var(--on-accent)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .sub{font-size:13px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .sub.err{color:var(--danger)}
+
+  /* Header. Below 1240px the title scrolls away and only the tools stay pinned (one edge, 109px on a phone). */
+  .topbar,.topbar-in{display:contents}
+  .masthead{display:flex;align-items:center;gap:11px;padding:max(14px,env(safe-area-inset-top)) var(--edge-r) 6px var(--edge-l)}
+  .mark{flex:none;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+  .name{min-width:0}
+  h1{font-size:16px;font-weight:650;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere}
+  .toolbar{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"search view" "chips chips";gap:8px;padding:8px var(--edge-r) 8px var(--edge-l);border-bottom:1px solid var(--line);background:var(--ground)}
+  .search{grid-area:search;position:relative;display:block;min-width:0}
+  .search svg{position:absolute;top:50%;left:13px;width:18px;height:18px;translate:0 -50%;color:var(--ink-2);pointer-events:none}
+  .field{width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid var(--field);border-radius:var(--radius);background:var(--well);color:var(--ink);font-size:16px}
+  .field::placeholder{color:var(--hint);opacity:1}
+  .field:focus-visible{border-color:var(--accent);outline-offset:0}
+  .search .field{padding-left:40px}
+  .view{grid-area:view;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);font-weight:600;white-space:nowrap;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease,transform 120ms var(--ease)}
+  .view svg{width:20px;height:20px}
+  .view.active .i-rows,.view:not(.active) .i-stack{display:none}
+  .view.active{border-color:var(--field);background:var(--wash)}
+  .chips{grid-area:chips;display:flex;gap:6px;min-width:0;margin:-4px calc(-1 * var(--edge-r)) -4px calc(-1 * var(--edge-l));padding:4px var(--edge-r) 4px var(--edge-l);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .tab{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink-2);font-weight:600;white-space:nowrap;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease,transform 120ms var(--ease)}
+  .tab.active{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+  .count{min-width:20px;padding:0 6px;border-radius:10px;background:#3a3420;background:color-mix(in srgb,var(--warn) 18%,var(--ground));color:var(--warn);font-size:12px;font-weight:650;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+  .tab.active .count{background:var(--on-accent);color:var(--accent)}
+  .tab:active,.view:active,.btn:active{transform:scale(.97)}
+  .tab[aria-busy="true"]::after,.view[aria-busy="true"]::after{content:"";flex:none;width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin 700ms linear infinite}
+  .view[aria-busy="true"] svg,.tab[aria-busy="true"] .count{display:none}
+  @keyframes spin{to{rotate:1turn}}
+
+  /* Poster wall. Columns: 3 on phones, then as many 132px (160px from 1024px) posters as fit; capped at 1320px. */
+  main{max-width:1400px;margin:0 auto;padding:16px var(--edge-r) calc(56px + env(safe-area-inset-bottom)) var(--edge-l)}
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px}
+  .card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:0;border:0;border-radius:var(--radius);background:none;text-align:left;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 112px auto 232px;contain:layout style paint}
+  .thumb{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:2/3;overflow:hidden;border-radius:var(--radius);background:var(--surface);transition:transform 120ms var(--ease)}
+  .thumb::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);pointer-events:none;transition:box-shadow 150ms ease}
+  .thumb img{display:block;width:100%;height:100%;object-fit:cover}
+  .card:active .thumb{transform:scale(.98)}
+  .nocov{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;font-size:12px;text-align:center}
+  .nocov svg{width:22px;height:22px;stroke-width:1.6}
+  .badge{position:absolute;top:5px;left:5px;max-width:calc(100% - 10px);padding:1px 6px;overflow:hidden;border-radius:5px;background:rgba(21,21,21,.86);color:var(--ink);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap;text-overflow:ellipsis}
+  .b-more{display:none}
+  .meta{display:block;min-width:0;padding:0 2px 2px}
+  .title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12.5px;font-weight:600;line-height:1.3;overflow-wrap:anywhere;hyphens:auto}
+  .small{display:block;margin-top:2px;font-size:11.5px;line-height:1.35;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .small.warn{color:var(--warn)}
+  .skel{display:flex;flex-direction:column;gap:8px}
+  .skel .bar{height:12px;width:78%;border-radius:4px;background:var(--surface)}
+  .skel .bar.short{width:42%}
+  .empty{grid-column:1 / -1;padding:56px 16px;color:var(--ink-2);font-size:15px;text-align:center}
+  .more{margin-top:28px;text-align:center}
+  #sentinel{height:1px}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid transparent;border-radius:var(--radius);background:var(--accent);color:var(--on-accent);font-weight:650;white-space:nowrap;cursor:pointer;transition:background-color 150ms ease,transform 120ms var(--ease)}
+  .btn.ghost{border-color:var(--field);background:var(--surface);color:var(--ink);font-weight:600}
+
+  /* Poster picker: a sheet on phones, a centred dialog from 640px. Closed means display:none. */
+  .modal-bg{position:fixed;inset:0;z-index:40;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.72);opacity:0;transition:opacity 250ms ease,display 250ms allow-discrete}
+  .modal-bg.open{display:flex;opacity:1}
+  .modal{display:flex;flex-direction:column;width:100%;height:calc(100vh - 12px);height:calc(100dvh - max(12px,env(safe-area-inset-top)));overflow:hidden;border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;background:var(--surface);transform:translateY(100%);transition:transform 250ms var(--ease-sheet)}
+  .modal-bg.open .modal{transform:none;transition-duration:400ms}
+  @starting-style{
+    .modal-bg.open{opacity:0}
+    .modal-bg.open .modal{transform:translateY(100%)}
+  }
+  .modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px max(12px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--line)}
+  .modal-name{min-width:0;padding-top:2px}
+  h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:17px;font-weight:650;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
+  .close{position:relative;flex:none;width:44px;padding:0}
+  .close svg{width:20px;height:20px}
+  .modal-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .search-row{display:flex;flex-wrap:wrap;gap:8px}
+  #tmdbQ{flex:1 1 100%}
+  .select{flex:none;width:auto;padding-right:36px;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23b4b5b6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;background-size:14px;cursor:pointer}
+  .search-row .btn{flex:1 1 auto;padding:0 12px}
+  .upload{position:relative}
+  .upload:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+  .chk{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+  .chk input{flex:none;width:20px;height:20px}
+  .chk span{min-width:0;overflow-wrap:anywhere}
+  .pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px}
+  .pcard{display:flex;flex-direction:column;min-width:0;padding:0;border:0;border-radius:var(--radius);background:none;text-align:left;cursor:pointer;contain:layout style paint}
+  .pcard .thumb{background:var(--wash)}
+  .pcard:active .thumb{transform:scale(.98)}
+  .cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding:6px 2px 2px;font-size:11.5px;line-height:1.35;color:var(--ink-2);font-variant-numeric:tabular-nums}
+
+  .toast{position:fixed;z-index:60;right:max(12px,env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));display:none;width:fit-content;max-width:420px;margin-inline:auto;padding:12px 16px;border:1px solid var(--field);border-radius:10px;background:var(--wash) no-repeat 14px center / 18px;color:var(--ink);font-weight:550;line-height:1.35;overflow-wrap:anywhere;pointer-events:none;transition:opacity 220ms ease,transform 220ms var(--ease)}
+  @starting-style{.toast{opacity:0;transform:translateY(8px)}}
+  .toast.ok,.toast.err{padding-left:42px}
+  .toast.ok{border-color:var(--ok);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238dd5b5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+  .toast.err{border-color:var(--danger);color:var(--danger);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffbbb3' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E")}
+
+  @media (hover:hover) and (pointer:fine){
+    .tab:not(.active):hover{border-color:var(--field);color:var(--ink)}
+    .view:hover,.btn.ghost:hover{background:var(--wash)}
+    .view.active:hover{background:#38393b}
+    .btn:not(.ghost):hover{background:var(--accent-hover)}
+    .field:hover{border-color:var(--hint)}
+    .field:focus-visible{border-color:var(--accent)}
+    .card:hover .thumb::after,.pcard:hover .thumb::after{box-shadow:inset 0 0 0 2px rgba(255,255,255,.72)}
+  }
+  .btn:not(.ghost):active{background:var(--accent-press)}
+
+  @media (max-width:379px){
+    .tab{padding:0 11px;font-size:13px}
+  }
+  @media (min-width:600px){
+    .view .lbl{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+    .grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:20px 14px}
+    .card{contain-intrinsic-size:auto 166px auto 316px}
+    .badge{top:6px;left:6px;max-width:calc(100% - 12px);padding:2px 7px}
+    .b-more{display:inline}
+    .title{font-size:13px}
+    .small{font-size:12px}
+  }
+  @media (min-width:640px){
+    .modal-bg{align-items:center;padding:24px;transition-duration:150ms}
+    .modal{width:min(960px,100%);height:min(780px,calc(100vh - 48px));height:min(780px,calc(100dvh - 48px));border-bottom:1px solid var(--line);border-radius:14px;transform:translateY(8px) scale(.98);transition-duration:150ms;transition-timing-function:var(--ease)}
+    .modal-bg.open .modal{transition-duration:220ms}
+    @starting-style{.modal-bg.open .modal{transform:translateY(8px) scale(.98)}}
+    .modal-head{padding:16px 16px 14px 20px}
+    .modal-body{gap:14px;padding:16px 20px 20px}
+    .close{width:auto;padding:0 16px}
+    .close svg{display:none}
+    .close .lbl{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+    #tmdbQ{flex:1 1 220px}
+    .search-row .btn{flex:none;padding:0 16px}
+    .pgrid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:16px 12px}
+    .toast{right:24px;bottom:calc(24px + env(safe-area-inset-bottom));left:auto;margin:0}
+  }
+  @media (min-width:1024px){
+    main{padding-top:24px}
+    .grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:24px 18px}
+    .card{contain-intrinsic-size:auto 173px auto 328px}
+  }
+  /* From 1240px everything fits one pinned row on the same 1320px measure as the wall. */
+  @media (min-width:1240px){
+    .topbar{display:block;position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line);background:var(--ground)}
+    .topbar-in{display:flex;align-items:center;gap:28px;max-width:1400px;min-height:68px;margin:0 auto;padding:12px var(--edge-r) 12px var(--edge-l)}
+    .masthead{flex:0 1 auto;min-width:min-content;max-width:380px;padding:0}
+    h1{white-space:nowrap}
+    .toolbar{position:static;flex:1 1 0;min-width:min-content;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0;border:0}
+    .search{flex:0 1 280px;min-width:180px}
+    .field,.btn,.view{height:40px;min-height:40px}
+    .field{font-size:15px}
+    .chips{flex:none;margin:-4px 0;padding:4px 16px 4px 4px;overflow:visible;border-right:1px solid var(--line)}
+    .tab{min-height:36px}
+    .view{flex:none;margin-left:4px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .modal,.modal-bg.open .modal{transform:none;transition:none}
+    .toast{transform:none}
+    .tab:active,.view:active,.btn:active,.card:active .thumb,.pcard:active .thumb{transform:none}
+    @starting-style{
+      .modal-bg.open .modal{transform:none}
+      .toast{transform:none}
+    }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <div class="dot"></div>
-    <div>
-      <h1>Dynamic Engine · Poster-Auswahl</h1>
-      <div class="sub" id="stats">Lade Bibliothek…</div>
+<div class="topbar">
+  <div class="topbar-in">
+    <header class="masthead">
+      <span class="mark" aria-hidden="true"></span>
+      <div class="name">
+        <h1>Dynamic Engine · Poster-Auswahl</h1>
+        <p class="sub" id="stats" role="status">Lade Bibliothek…</p>
+      </div>
+    </header>
+    <div class="toolbar">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <span class="sr">Film oder Serie suchen</span>
+        <input type="search" class="field" id="q" placeholder="Film oder Serie suchen…" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </label>
+      <div class="chips" role="group" aria-label="Filter">
+        <button type="button" class="tab active" data-cat="all" aria-pressed="true">Alle</button>
+        <button type="button" class="tab" data-cat="Film" aria-pressed="false">Filme</button>
+        <button type="button" class="tab" data-cat="Serie" aria-pressed="false">Serien</button>
+        <button type="button" class="tab" data-cat="nocover" aria-pressed="false">Ohne Cover<span class="count" id="nocoverCount" hidden></span></button>
+      </div>
+      <button type="button" class="view active" id="groupBtn" aria-pressed="true" title="Serien-Episoden je Staffel zusammenfassen">
+        <svg class="i-stack" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 4.5-9 4.5-9-4.5L12 4Z"/><path d="m3 13 9 4.5 9-4.5"/></svg>
+        <svg class="i-rows" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+        <span class="lbl sr">Staffeln gebündelt</span>
+      </button>
     </div>
   </div>
-  <div class="controls">
-    <input type="search" id="q" placeholder="Film oder Serie suchen…">
-    <button class="tab active" data-cat="all">Alle</button>
-    <button class="tab" data-cat="Film">Filme</button>
-    <button class="tab" data-cat="Serie">Serien</button>
-    <button class="tab" data-cat="nocover">Ohne Cover</button>
-    <button class="tab active" id="groupBtn" title="Serien-Episoden je Staffel zusammenfassen">Staffeln gebündelt</button>
-  </div>
-</header>
+</div>
 <main>
   <div class="grid" id="grid"></div>
-  <div id="moreWrap" style="display:none;text-align:center;margin-top:20px">
-    <button class="btn ghost" id="moreBtn">Mehr laden</button>
+  <div class="more" id="moreWrap" style="display:none">
+    <button type="button" class="btn ghost" id="moreBtn">Mehr laden</button>
   </div>
-  <div id="sentinel" style="height:1px"></div>
+  <div id="sentinel"></div>
 </main>
 <div class="modal-bg" id="modalBg">
-  <div class="modal">
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" aria-describedby="mSub" tabindex="-1">
     <div class="modal-head">
-      <div>
-        <div style="font-weight:650;font-size:16px" id="mTitle"></div>
-        <div class="sub" id="mSub"></div>
+      <div class="modal-name">
+        <h2 id="mTitle"></h2>
+        <p class="sub" id="mSub"></p>
       </div>
-      <button class="btn ghost" id="mClose">Schließen</button>
+      <button type="button" class="btn ghost close" id="mClose">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        <span class="lbl sr">Schließen</span>
+      </button>
     </div>
-    <div class="modal-body">
+    <div class="modal-body" id="mBody">
       <div class="search-row">
-        <input type="text" id="tmdbQ" placeholder="TMDB-Suchbegriff anpassen…" style="flex:1;min-width:200px">
-        <select id="tmdbKind" class="tab">
+        <input type="text" class="field" id="tmdbQ" placeholder="TMDB-Suchbegriff anpassen…" aria-label="TMDB-Suchbegriff" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <select class="field select" id="tmdbKind" aria-label="Film oder Serie">
           <option value="movie">Film</option>
           <option value="tv">Serie</option>
         </select>
-        <button class="btn" id="tmdbBtn">TMDB suchen</button>
-        <label class="btn ghost" style="display:inline-flex;align-items:center;gap:6px">
+        <button type="button" class="btn" id="tmdbBtn">TMDB suchen</button>
+        <label class="btn ghost upload">
           Eigenes Bild…
-          <input type="file" id="fileUp" accept="image/*" style="display:none">
+          <input type="file" class="sr" id="fileUp" accept="image/*">
         </label>
       </div>
       <label class="chk" id="seasonWrap" style="display:none">
         <input type="checkbox" id="applySeason" checked>
         <span id="seasonLbl">Auf ganze Staffel anwenden</span>
       </label>
-      <div class="sub" id="pStatus">Suche Poster auf TMDB…</div>
+      <p class="sub" id="pStatus" role="status">Suche Poster auf TMDB…</p>
       <div class="pgrid" id="pGrid"></div>
     </div>
   </div>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 <script>
 const PAGE_SIZE = 48;
 const CACHE_KEY = 'de_poster_groups_v1';
+const NO_COVER_HTML = '<span class="sub nocov"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 3.5 3.5L16 13l4 4"/></svg>Kein Cover</span>';
+const SKELETON_HTML = '<div class="skel" aria-hidden="true"><span class="thumb"></span><span class="bar"></span><span class="bar short"></span></div>';
 let items = [], itemsLoaded = false, grouped = [], filtered = [], renderedCount = 0;
 let totalItems = 0, moviesCount = 0, seasonsCount = 0, tmdbEnabled = false, isIndexing = false;
 let cat = 'all', groupSeasons = true, current = null;
 const tmdbMem = new Map();
 const tmdbInflight = new Map();
-let hoverTimer = null;
+let hoverTimer = null, lastFocus = null;
 const $ = id => document.getElementById(id);
 function toast(msg, kind='ok'){ const t=$('toast'); t.textContent=msg; t.className='toast '+kind; t.style.display='block'; clearTimeout(t._tm); t._tm=setTimeout(()=>t.style.display='none', 3200); }
 function prepSearch(list){
@@ -626,8 +789,15 @@ function hydrateFromCache(){
     return true;
   } catch (e) { return false; }
 }
+function updateNoCoverCount(){
+  let n = 0;
+  for(const g of grouped) n += g.missing_covers || 0;
+  $('nocoverCount').textContent = String(n);
+  $('nocoverCount').hidden = n === 0;
+}
 function updateStats(){
   $('stats').textContent = `${moviesCount} Filme · ${seasonsCount} Staffeln (${totalItems} .deng) · TMDB ${tmdbEnabled ? 'aktiv' : 'nicht konfiguriert'}${isIndexing ? ' · Indexierung läuft…' : ''}`;
+  updateNoCoverCount();
 }
 function buildGroups(list){
   const out = [];
@@ -734,16 +904,21 @@ function cardSubText(it){
     ? (it.missing_covers > 0 ? `${it.missing_covers} ohne Cover` : `${it.episode_count} Episoden`)
     : `${it.duration_min} Min.`;
 }
+function cardThumbSrc(cardEl){
+  const img = cardEl.querySelector('.thumb img');
+  return img ? (img.getAttribute('src') || '') : '';
+}
+// src '' puts the "Kein Cover" placeholder back, so a failed save on a title without cover rolls back too.
 function setCardThumbSrc(cardEl, src, subText){
   const thumb = cardEl.querySelector('.thumb');
   if(!thumb) return;
   let img = thumb.querySelector('img');
+  const noCov = thumb.querySelector('.sub');
   if(src){
+    if(noCov) noCov.remove();
     if(img){
       img.src = src;
     } else {
-      const noCov = thumb.querySelector('.sub');
-      if(noCov) noCov.remove();
       img = document.createElement('img');
       img.loading = 'lazy';
       img.decoding = 'async';
@@ -751,14 +926,24 @@ function setCardThumbSrc(cardEl, src, subText){
       img.src = src;
       thumb.insertBefore(img, thumb.firstChild);
     }
+  } else if(src === ''){
+    if(img) img.remove();
+    if(!noCov) thumb.insertAdjacentHTML('afterbegin', NO_COVER_HTML);
   }
   if(subText !== undefined){
     const small = cardEl.querySelector('.small');
     if(small) small.textContent = subText;
   }
 }
+function setCardSub(cardEl, it){
+  const small = cardEl.querySelector('.small');
+  if(!small) return;
+  small.textContent = cardSubText(it);
+  small.classList.toggle('warn', it.category === 'Serie' && it.episode_count > 1 && it.missing_covers > 0);
+}
 function updateCardThumb(cardEl, it){
-  setCardThumbSrc(cardEl, it.has_cover ? `/api/cover/${it.id}?m=${it.mtime || 0}` : '', cardSubText(it));
+  setCardThumbSrc(cardEl, it.has_cover ? `/api/cover/${it.id}?m=${it.mtime || 0}` : '');
+  setCardSub(cardEl, it);
 }
 function tmdbKeyFor(id, q, kind){ return `${id}|${q.toLowerCase()}|${kind}`; }
 function fetchTmdbCached(id, q, kind){
@@ -780,11 +965,12 @@ function fetchTmdbCached(id, q, kind){
   return p;
 }
 function createCard(it){
-  const el = document.createElement('div');
+  const el = document.createElement('button');
+  el.type = 'button';
   el.className = 'card';
   el.dataset.id = String(it.id);
   if(it.folder) el.dataset.folder = it.folder;
-  el.onclick = () => openModal(it);
+  el.onclick = () => openModal(it, el);
   el.onpointerenter = () => {
     clearTimeout(hoverTimer);
     if(!tmdbEnabled) return;
@@ -793,16 +979,17 @@ function createCard(it){
     }, 120);
   };
   el.onpointerleave = () => clearTimeout(hoverTimer);
-  const badgeText = (it.category === 'Serie' && it.episode_count > 1)
-    ? `Serie · ${it.episode_count} Folgen`
-    : it.category;
   const imgHtml = it.has_cover
     ? `<img loading="lazy" decoding="async" src="/api/cover/${it.id}?m=${it.mtime || 0}" alt="">`
-    : `<span class="sub">Kein Cover</span>`;
-  el.innerHTML = `<div class="thumb">${imgHtml}<span class="badge"></span></div><div class="meta"><div class="title"></div><div class="small"></div></div>`;
-  el.querySelector('.badge').textContent = badgeText;
+    : NO_COVER_HTML;
+  el.innerHTML = `<span class="thumb">${imgHtml}<span class="badge"><span class="b-cat"></span><span class="b-more"></span></span></span><span class="meta"><span class="title"></span><span class="small"></span></span>`;
+  el.querySelector('.b-cat').textContent = it.category;
+  if(it.category === 'Serie' && it.episode_count > 1){
+    el.querySelector('.b-more').textContent = ` · ${it.episode_count} Folgen`;
+  }
   el.querySelector('.title').textContent = it.display_title;
-  el.querySelector('.small').textContent = cardSubText(it);
+  el.title = it.display_title;
+  setCardSub(el, it);
   return el;
 }
 function appendNextPage(targetCount){
@@ -836,12 +1023,12 @@ function render(reset=true, minCount=PAGE_SIZE){
   });
   if(reset){
     $('grid').innerHTML = '';
+    $('grid').removeAttribute('aria-busy');
     renderedCount = 0;
   }
   if(filtered.length === 0){
     const note = document.createElement('div');
-    note.className = 'sub';
-    note.style.gridColumn = '1 / -1';
+    note.className = 'empty';
     note.textContent = 'Keine Einträge für diesen Filter.';
     $('grid').appendChild(note);
     $('moreWrap').style.display = 'none';
@@ -849,7 +1036,26 @@ function render(reset=true, minCount=PAGE_SIZE){
   }
   appendNextPage(Math.max(PAGE_SIZE, minCount));
 }
-async function openModal(it){
+// The picker opens and closes only through these two, so the page never stays locked.
+function showModal(trigger){
+  if($('modalBg').classList.contains('open')) return;
+  lastFocus = trigger || document.activeElement;
+  $('modalBg').classList.add('open');
+  document.documentElement.classList.add('modal-open');
+  for(const el of document.querySelectorAll('.masthead, .toolbar, main')) el.inert = true;
+  $('mBody').scrollTop = 0;
+  $('modal').focus({preventScroll: true});
+}
+function closeModal(){
+  if(!$('modalBg').classList.contains('open')) return;
+  $('modalBg').classList.remove('open');
+  document.documentElement.classList.remove('modal-open');
+  for(const el of document.querySelectorAll('.masthead, .toolbar, main')) el.inert = false;
+  const back = lastFocus;
+  lastFocus = null;
+  if(back && back.isConnected && typeof back.focus === 'function') back.focus({preventScroll: true});
+}
+async function openModal(it, trigger){
   current = it;
   $('mTitle').textContent = it.display_title;
   const epCount = it.episode_count || (itemsLoaded ? items.filter(x => x.folder === it.folder && x.category === 'Serie').length : 1);
@@ -866,7 +1072,7 @@ async function openModal(it){
     $('seasonWrap').style.display = 'none';
     $('applySeason').checked = false;
   }
-  $('modalBg').classList.add('open');
+  showModal(trigger);
   await searchTmdb();
 }
 async function searchTmdb(){
@@ -874,20 +1080,32 @@ async function searchTmdb(){
   const reqId = current.id;
   const q = $('tmdbQ').value.trim();
   const kind = $('tmdbKind').value;
-  $('pGrid').innerHTML = '';
   const cached = tmdbMem.get(tmdbKeyFor(reqId, q, kind));
+  $('pGrid').innerHTML = cached ? '' : SKELETON_HTML.repeat(6);
+  $('pStatus').classList.remove('err');
   if(!cached) $('pStatus').textContent = 'Lade Poster von TMDB…';
-  const d = await fetchTmdbCached(reqId, q, kind);
+  let d;
+  try {
+    d = await fetchTmdbCached(reqId, q, kind);
+  } catch (e) {
+    d = null;
+  }
   if(!current || current.id !== reqId) return;
-  if(!d || !d.ok){ $('pStatus').textContent = (d && d.error) || 'TMDB-Fehler'; return; }
+  $('pGrid').innerHTML = '';
+  if(!d || !d.ok){ $('pStatus').textContent = (d && d.error) || 'TMDB-Fehler'; $('pStatus').classList.add('err'); return; }
   const ps = d.posters || [];
   $('pStatus').textContent = ps.length ? `${ps.length} Poster gefunden — einfach anklicken zum Übernehmen:` : 'Keine TMDB-Poster gefunden (Suchbegriff anpassen oder eigenes Bild hochladen).';
   const frag = document.createDocumentFragment();
   for(const p of ps){
-    const c = document.createElement('div');
+    const c = document.createElement('button');
+    c.type = 'button';
     c.className = 'pcard';
     c.onclick = () => applyPoster({tmdb_path: p.file_path}, p.thumb_url);
-    c.innerHTML = `<img loading="lazy" decoding="async" src="${p.thumb_url}" alt=""><div class="cap"><span>${p.lang.toUpperCase()} · ${p.scope}</span><span>★ ${p.votes}</span></div>`;
+    c.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" alt=""></span><span class="cap"><span></span><span></span></span>';
+    c.querySelector('img').src = p.thumb_url;
+    const cap = c.querySelectorAll('.cap > span');
+    cap[0].textContent = `${String(p.lang || '').toUpperCase()} · ${p.scope}`;
+    cap[1].textContent = `★ ${p.votes}`;
     frag.appendChild(c);
   }
   $('pGrid').appendChild(frag);
@@ -907,12 +1125,14 @@ async function applyPoster(payload, previewUrl){
     }
   }
   // Instant optimistic visual feedback for TMDB clicks: close modal & show chosen poster immediately!
-  const rollbackSrc = target.has_cover ? `/api/cover/${target.id}?m=${target.mtime || 0}` : '';
+  // Each card keeps its own previous picture, so a failed save puts back exactly what was there.
+  const rollbackSrcs = matchingCards.map(cardThumbSrc);
   if(previewUrl){
-    $('modalBg').classList.remove('open');
+    closeModal();
     for(const card of matchingCards) setCardThumbSrc(card, previewUrl);
-    toast('Speichere Poster…');
+    toast('Speichere Poster…', 'busy');
   } else {
+    $('pStatus').classList.remove('err');
     $('pStatus').textContent = 'Speichere Poster direkt in .deng…';
   }
   let r, d;
@@ -923,14 +1143,18 @@ async function applyPoster(payload, previewUrl){
     d = {ok: false, error: 'Netzwerkfehler beim Speichern'};
   }
   if(!r || !r.ok || !d.ok){
+    const why = (d && d.error) || 'Fehler beim Speichern';
     if(previewUrl){
-      for(const card of matchingCards) setCardThumbSrc(card, rollbackSrc);
+      matchingCards.forEach((card, i) => setCardThumbSrc(card, rollbackSrcs[i]));
+    } else {
+      $('pStatus').textContent = why;
+      $('pStatus').classList.add('err');
     }
-    toast((d && d.error) || 'Fehler beim Speichern', 'err');
+    toast(why, 'err');
     return;
   }
   toast(`Poster gespeichert (${d.updated} .deng aktualisiert)`);
-  $('modalBg').classList.remove('open');
+  closeModal();
 
   // Update in-memory data & DOM cards in place so scroll position NEVER jumps
   const updMap = d.updated_items || {};
@@ -951,13 +1175,16 @@ async function applyPoster(payload, previewUrl){
   } else {
     for(const g of grouped){
       if(touchedIds.has(g.id) || (payload.apply_folder && target.folder && g.folder === target.folder)){
+        // One episode of a season saved on its own leaves the other episodes without cover.
+        const oneOfMany = !payload.apply_folder && g.episode_count > 1;
+        g.missing_covers = oneOfMany ? Math.max(0, (g.missing_covers || 0) - (g.has_cover ? 0 : 1)) : 0;
         g.has_cover = true;
-        g.missing_covers = 0;
         g.mtime = updMap[String(g.id)] || newMtime;
       }
     }
   }
   saveGroupCache('');
+  updateNoCoverCount();
 
   if(cat === 'nocover'){
     const prevY = window.scrollY;
@@ -986,7 +1213,7 @@ async function applyPoster(payload, previewUrl){
       const fresh = (matchByFolder ? byFolder.get(cf) : byId.get(cid)) || items.find(x => x.id === cid);
       if(fresh){
         card.dataset.id = String(fresh.id);
-        card.onclick = () => openModal(fresh);
+        card.onclick = () => openModal(fresh, card);
         updateCardThumb(card, fresh);
       }
     }
@@ -1002,28 +1229,53 @@ $('fileUp').onchange = async e => {
 };
 $('tmdbBtn').onclick = searchTmdb;
 $('tmdbQ').onkeydown = e => { if(e.key === 'Enter') searchTmdb(); };
-$('mClose').onclick = () => $('modalBg').classList.remove('open');
-$('modalBg').onclick = e => { if(e.target === $('modalBg')) $('modalBg').classList.remove('open'); };
+$('mClose').onclick = closeModal;
+$('modalBg').onclick = e => { if(e.target === $('modalBg')) closeModal(); };
+document.addEventListener('keydown', e => {
+  if(!$('modalBg').classList.contains('open')) return;
+  if(e.key === 'Escape'){
+    e.preventDefault();
+    closeModal();
+    return;
+  }
+  if(e.key !== 'Tab') return;
+  const stops = Array.from($('modal').querySelectorAll('button, input, select')).filter(x => !x.disabled && x.offsetParent !== null);
+  if(stops.length === 0) return;
+  const first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+  if(e.shiftKey && (at === first || at === $('modal'))){
+    e.preventDefault();
+    last.focus();
+  } else if(!e.shiftKey && at === last){
+    e.preventDefault();
+    first.focus();
+  }
+});
 let qTimer = null;
 $('q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => render(true), 40); };
 $('moreBtn').onclick = () => appendNextPage();
 $('groupBtn').onclick = async () => {
   groupSeasons = !groupSeasons;
   $('groupBtn').classList.toggle('active', groupSeasons);
-  $('groupBtn').textContent = groupSeasons ? 'Staffeln gebündelt' : 'Einzelne Folgen';
+  $('groupBtn').setAttribute('aria-pressed', String(groupSeasons));
+  $('groupBtn').querySelector('.lbl').textContent = groupSeasons ? 'Staffeln gebündelt' : 'Einzelne Folgen';
   if(!groupSeasons && !itemsLoaded){
     $('stats').textContent = 'Lade Einzelfolgen…';
-    await ensureFlatItems();
+    $('groupBtn').setAttribute('aria-busy', 'true');
+    try { await ensureFlatItems(); } finally { $('groupBtn').removeAttribute('aria-busy'); }
     updateStats();
   }
   render(true);
 };
 document.querySelectorAll('.tab[data-cat]').forEach(b => b.onclick = async () => {
-  document.querySelectorAll('.tab[data-cat]').forEach(x => x.classList.remove('active'));
-  b.classList.add('active'); cat = b.dataset.cat;
+  document.querySelectorAll('.tab[data-cat]').forEach(x => {
+    x.classList.toggle('active', x === b);
+    x.setAttribute('aria-pressed', String(x === b));
+  });
+  cat = b.dataset.cat;
   if(cat === 'nocover' && !itemsLoaded){
     $('stats').textContent = 'Lade Einzelfolgen…';
-    await ensureFlatItems();
+    b.setAttribute('aria-busy', 'true');
+    try { await ensureFlatItems(); } finally { b.removeAttribute('aria-busy'); }
     updateStats();
   }
   render(true);
@@ -1038,6 +1290,10 @@ if('IntersectionObserver' in window){
 const initQ = new URLSearchParams(location.search).get('q');
 if(initQ) $('q').value = initQ;
 const hadCache = hydrateFromCache();
+if(!hadCache){
+  $('grid').setAttribute('aria-busy', 'true');
+  $('grid').innerHTML = SKELETON_HTML.repeat(12);
+}
 loadLib(hadCache);
 </script>
 </body>
