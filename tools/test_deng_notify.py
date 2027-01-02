@@ -481,13 +481,27 @@ class TestDengNotifyAndScanner(unittest.TestCase):
                 self.assertIn("immutable", r.headers.get("Cache-Control", ""))
                 self.assertEqual(r.read(), old_cov)
 
-            # 3) TMDB poster gallery lists season + main + EN posters
+            # 2b) Grouped endpoint returns 2 cards (1 movie + 1 grouped season of 2 episodes)
+            req_grp = urllib.request.Request(f"{base_url}/api/library?view=groups", headers={"Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(req_grp, timeout=5) as r:
+                self.assertEqual(r.headers.get("Content-Encoding"), "gzip")
+                grp = json.loads(_gzip.decompress(r.read()).decode("utf-8"))
+            self.assertEqual(grp["total_items"], 3)
+            self.assertEqual(len(grp["groups"]), 2)
+            season_grp = next(g for g in grp["groups"] if g["category"] == "Serie")
+            self.assertEqual(season_grp["episode_count"], 2)
+
+            # 3) TMDB poster gallery lists season + main + EN posters (and caches repeated lookup)
             with urllib.request.urlopen(f"{base_url}/api/tmdb/posters?id={ep1_id}", timeout=5) as r:
                 gal = json.loads(r.read().decode("utf-8"))
             self.assertTrue(gal["ok"])
             paths = [p["file_path"] for p in gal["posters"]]
             self.assertIn("/dark_s1_alt.jpg", paths)
             self.assertIn("/dark_en.jpg", paths)
+            with urllib.request.urlopen(f"{base_url}/api/tmdb/posters?id={ep1_id}", timeout=5) as r:
+                self.assertIn("max-age=300", r.headers.get("Cache-Control", ""))
+                gal2 = json.loads(r.read().decode("utf-8"))
+            self.assertEqual(gal2["posters"], gal["posters"])
 
             # 4) Pick TMDB poster & apply to whole season folder (both S01E01 & S01E02 updated!)
             req = urllib.request.Request(
@@ -499,6 +513,8 @@ class TestDengNotifyAndScanner(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=5) as r:
                 upd = json.loads(r.read().decode("utf-8"))
             self.assertEqual(upd["updated"], 2)
+            self.assertEqual(len(upd.get("updated_items") or {}), 2)
+            self.assertIn(str(ep1_id), upd["updated_items"])
             self.assertEqual(f_ep1.read_bytes()[-40 * 10:], orig_ep1_tail)
 
             # Verify live GET /api/cover/<ep1_id> returns the newly selected JPEG

@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import array
 import base64
+import concurrent.futures
 import gzip
 import hashlib
 import json
@@ -401,7 +402,7 @@ def tmdb_search_posters(
         seen_paths.add(fp)
         posters.append({
             "file_path": fp,
-            "thumb_url": f"https://image.tmdb.org/t/p/w342{fp}",
+            "thumb_url": f"https://image.tmdb.org/t/p/w185{fp}",
             "lang": lang or "textless",
             "scope": scope,
             "title": title_label,
@@ -420,27 +421,37 @@ def tmdb_search_posters(
         if item.get("poster_path"):
             add_poster(str(item["poster_path"]), "de", "haupt", label, item.get("vote_average", 0))
 
-    # Fetch rich poster gallery for the top match (DE, EN, textless)
+    # Fetch rich poster gallery for the top match (DE, EN, textless) — season & show in parallel!
     if results:
         top = results[0]
         tid = top.get("id")
         t_name = str(top.get("name" if is_tv else "title") or "")
-        if is_tv and season is not None and tid is not None:
-            s_imgs = api_json(f"tv/{tid}/season/{season}/images", {"include_image_language": "de,en,null"})
-            for p in ((s_imgs or {}).get("posters") or [])[:24]:
-                add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), f"Staffel {season}", t_name, p.get("vote_average", 0))
         if tid is not None:
-            imgs = api_json(f"{'tv' if is_tv else 'movie'}/{tid}/images", {"include_image_language": "de,en,null"})
-            for p in ((imgs or {}).get("posters") or [])[:36]:
-                add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), "Serie" if is_tv else "Film", t_name, p.get("vote_average", 0))
+            if is_tv and season is not None:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    f_season = pool.submit(api_json, f"tv/{tid}/season/{season}/images", {"include_image_language": "de,en,null"})
+                    f_main = pool.submit(api_json, f"tv/{tid}/images", {"include_image_language": "de,en,null"})
+                    s_imgs = f_season.result()
+                    imgs = f_main.result()
+                for p in ((s_imgs or {}).get("posters") or [])[:24]:
+                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), f"Staffel {season}", t_name, p.get("vote_average", 0))
+                for p in ((imgs or {}).get("posters") or [])[:36]:
+                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), "Serie", t_name, p.get("vote_average", 0))
+            else:
+                imgs = api_json(f"{'tv' if is_tv else 'movie'}/{tid}/images", {"include_image_language": "de,en,null"})
+                for p in ((imgs or {}).get("posters") or [])[:36]:
+                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), "Serie" if is_tv else "Film", t_name, p.get("vote_average", 0))
 
     return {"ok": True, "matches": matches_meta, "posters": posters[:48]}
 
 
-def resize_poster_to_jpeg(raw_img: bytes, ffmpeg_bin: str = "ffmpeg") -> bytes:
+def resize_poster_to_jpeg(raw_img: bytes, ffmpeg_bin: str = "ffmpeg", *, trust_jpeg: bool = False) -> bytes:
     """Resizes raw JPEG/PNG/WebP bytes in memory to a crisp 500px-wide JPEG (~45-75 KB)."""
     if not raw_img:
         return b""
+    # Fast path: TMDB w500 JPEGs are already 500px wide and <= MAX_COVER_BYTES -> skip ffmpeg subprocess (~500 ms saved on NAS)
+    if trust_jpeg and raw_img.startswith(b"\xff\xd8") and 500 < len(raw_img) <= MAX_COVER_BYTES:
+        return raw_img
     cmd = [
         ffmpeg_bin, "-v", "error", "-y",
         "-i", "pipe:0",
@@ -467,11 +478,12 @@ POSTER_UI_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dynamic Engine — Poster-Auswahl</title>
+<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <style>
   :root{--bg:#0b0c0e;--panel:#15171c;--card:#1b1e25;--line:#282c36;--text:#f1f3f7;--muted:#8d95a5;--accent:#f4c430;--accent-ink:#121316;--ok:#34d399;--err:#f87171}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-  header{position:sticky;top:0;z-index:10;background:rgba(11,12,14,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  header{position:sticky;top:0;z-index:10;background:#0b0c0e;border-bottom:1px solid var(--line);padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
   .brand{display:flex;align-items:center;gap:10px}
   .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px rgba(244,196,48,.6)}
   h1{font-size:16px;margin:0;font-weight:650}
@@ -483,11 +495,11 @@ POSTER_UI_HTML = """<!doctype html>
   .tab.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
   main{max-width:1320px;margin:0 auto;padding:18px 20px 60px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .14s ease,border-color .14s ease;display:flex;flex-direction:column}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .12s ease,border-color .12s ease;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:160px 290px;contain:layout style paint}
   .card:hover{transform:translateY(-2px);border-color:var(--accent)}
   .thumb{aspect-ratio:2/3;background:#0f1116;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
   .thumb img{width:100%;height:100%;object-fit:cover;display:block}
-  .badge{position:absolute;top:7px;left:7px;background:rgba(11,12,14,.82);color:var(--text);font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}
+  .badge{position:absolute;top:7px;left:7px;background:rgba(11,12,14,.84);color:var(--text);font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}
   .meta{padding:9px 10px}
   .title{font-size:13px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .small{font-size:11px;color:var(--muted);margin-top:3px}
@@ -500,7 +512,7 @@ POSTER_UI_HTML = """<!doctype html>
   .btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;font-size:13px}
   .btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--line)}
   .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
-  .pcard{background:var(--card);border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .12s,transform .12s}
+  .pcard{background:var(--card);border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .12s,transform .12s;contain:layout style paint}
   .pcard:hover{border-color:var(--accent);transform:translateY(-2px)}
   .pcard img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#0f1116}
   .pcard .cap{padding:6px 8px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
@@ -569,10 +581,54 @@ POSTER_UI_HTML = """<!doctype html>
 <div class="toast" id="toast"></div>
 <script>
 const PAGE_SIZE = 48;
-let items = [], grouped = [], filtered = [], renderedCount = 0;
+const CACHE_KEY = 'de_poster_groups_v1';
+let items = [], itemsLoaded = false, grouped = [], filtered = [], renderedCount = 0;
+let totalItems = 0, moviesCount = 0, seasonsCount = 0, tmdbEnabled = false, isIndexing = false;
 let cat = 'all', groupSeasons = true, current = null;
+const tmdbMem = new Map();
+const tmdbInflight = new Map();
+let hoverTimer = null;
 const $ = id => document.getElementById(id);
 function toast(msg, kind='ok'){ const t=$('toast'); t.textContent=msg; t.className='toast '+kind; t.style.display='block'; clearTimeout(t._tm); t._tm=setTimeout(()=>t.style.display='none', 3200); }
+function prepSearch(list){
+  for(const it of list){
+    it._search = `${it.display_title || ''} ${it.name || ''} ${it.show || ''}`.toLowerCase();
+  }
+}
+function saveGroupCache(etag){
+  try {
+    const slim = grouped.map(g => ({
+      id: g.id, name: g.name, display_title: g.display_title, category: g.category,
+      show: g.show, season: g.season, folder: g.folder, query: g.query, year: g.year,
+      has_cover: g.has_cover, missing_covers: g.missing_covers, mtime: g.mtime,
+      duration_min: g.duration_min, episode_count: g.episode_count,
+    }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({
+      etag: etag || '', tmdb_enabled: tmdbEnabled, total_items: totalItems,
+      movies_count: moviesCount, seasons_count: seasonsCount, groups: slim,
+    }));
+  } catch (e) {}
+}
+function hydrateFromCache(){
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if(!raw) return false;
+    const d = JSON.parse(raw);
+    if(!d || !Array.isArray(d.groups) || d.groups.length === 0) return false;
+    grouped = d.groups;
+    prepSearch(grouped);
+    tmdbEnabled = !!d.tmdb_enabled;
+    totalItems = d.total_items || grouped.length;
+    moviesCount = d.movies_count || 0;
+    seasonsCount = d.seasons_count || 0;
+    updateStats();
+    render(true);
+    return true;
+  } catch (e) { return false; }
+}
+function updateStats(){
+  $('stats').textContent = `${moviesCount} Filme · ${seasonsCount} Staffeln (${totalItems} .deng) · TMDB ${tmdbEnabled ? 'aktiv' : 'nicht konfiguriert'}${isIndexing ? ' · Indexierung läuft…' : ''}`;
+}
 function buildGroups(list){
   const out = [];
   const byFolder = new Map();
@@ -624,56 +680,138 @@ function buildGroups(list){
   out.sort((a, b) => a.display_title.localeCompare(b.display_title, 'de', {sensitivity:'base'}));
   return out;
 }
-async function loadLib(){
+async function ensureFlatItems(){
+  if(itemsLoaded) return;
+  const r = await fetch('/api/library');
+  const d = await r.json();
+  items = d.items || [];
+  prepSearch(items);
+  itemsLoaded = true;
+}
+let lastGroupSig = '';
+async function loadLib(preserveScroll=false){
   try {
-    const r = await fetch('/api/library');
+    const prevY = preserveScroll ? window.scrollY : 0;
+    const minCount = preserveScroll ? Math.max(PAGE_SIZE, renderedCount) : PAGE_SIZE;
+    const r = await fetch('/api/library?view=groups');
+    const etag = r.headers.get('ETag') || '';
     const d = await r.json();
-    items = d.items || [];
-    for(const it of items){
-      it._search = `${it.display_title} ${it.name} ${it.show || ''}`.toLowerCase();
-    }
-    grouped = buildGroups(items);
-    if(d.indexing && items.length === 0){
+    const list = d.groups || [];
+    isIndexing = !!d.indexing;
+    tmdbEnabled = !!d.tmdb_enabled;
+    totalItems = d.total_items || list.length;
+    moviesCount = d.movies_count || 0;
+    seasonsCount = d.seasons_count || 0;
+    if(isIndexing && list.length === 0){
       $('stats').textContent = 'Indexiere Bibliothek auf dem NAS… (lädt automatisch neu)';
-      setTimeout(loadLib, 2000);
+      setTimeout(() => loadLib(true), 2000);
       return;
     }
-    const movies = items.filter(x => x.category === 'Film').length;
-    const seasons = grouped.filter(x => x.category === 'Serie').length;
-    $('stats').textContent = `${movies} Filme · ${seasons} Staffeln (${items.length} .deng) · TMDB ${d.tmdb_enabled ? 'aktiv' : 'nicht konfiguriert'}${d.indexing ? ' · Indexierung läuft…' : ''}`;
-    render(true);
-    if(d.indexing) setTimeout(loadLib, 3000);
+    const sig = `${etag}|${list.length}|${totalItems}|${isIndexing}`;
+    const unchanged = (sig === lastGroupSig && grouped.length === list.length && grouped.length > 0);
+    lastGroupSig = sig;
+    grouped = list;
+    prepSearch(grouped);
+    itemsLoaded = false;
+    updateStats();
+    if(!isIndexing) saveGroupCache(etag);
+    if(!unchanged && groupSeasons && cat !== 'nocover'){
+      render(true, minCount);
+      if(preserveScroll && prevY > 0){
+        requestAnimationFrame(() => window.scrollTo(0, prevY));
+      }
+    }
+    if(isIndexing) setTimeout(() => loadLib(true), 3000);
   } catch (e) {
-    $('stats').textContent = 'Verbindungsfehler beim Laden der Bibliothek — versuche erneut…';
-    setTimeout(loadLib, 3000);
+    if(grouped.length === 0){
+      $('stats').textContent = 'Verbindungsfehler beim Laden der Bibliothek — versuche erneut…';
+    }
+    setTimeout(() => loadLib(preserveScroll), 3000);
   }
+}
+function cardSubText(it){
+  return (it.category === 'Serie' && it.episode_count > 1)
+    ? (it.missing_covers > 0 ? `${it.missing_covers} ohne Cover` : `${it.episode_count} Episoden`)
+    : `${it.duration_min} Min.`;
+}
+function setCardThumbSrc(cardEl, src, subText){
+  const thumb = cardEl.querySelector('.thumb');
+  if(!thumb) return;
+  let img = thumb.querySelector('img');
+  if(src){
+    if(img){
+      img.src = src;
+    } else {
+      const noCov = thumb.querySelector('.sub');
+      if(noCov) noCov.remove();
+      img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.alt = '';
+      img.src = src;
+      thumb.insertBefore(img, thumb.firstChild);
+    }
+  }
+  if(subText !== undefined){
+    const small = cardEl.querySelector('.small');
+    if(small) small.textContent = subText;
+  }
+}
+function updateCardThumb(cardEl, it){
+  setCardThumbSrc(cardEl, it.has_cover ? `/api/cover/${it.id}?m=${it.mtime || 0}` : '', cardSubText(it));
+}
+function tmdbKeyFor(id, q, kind){ return `${id}|${q.toLowerCase()}|${kind}`; }
+function fetchTmdbCached(id, q, kind){
+  const key = tmdbKeyFor(id, q, kind);
+  if(tmdbMem.has(key)) return Promise.resolve(tmdbMem.get(key));
+  if(tmdbInflight.has(key)) return tmdbInflight.get(key);
+  const params = new URLSearchParams({id: String(id), q, kind});
+  const p = fetch('/api/tmdb/posters?' + params.toString())
+    .then(r => r.json())
+    .then(d => {
+      if(d && d.ok){
+        if(tmdbMem.size > 120) tmdbMem.delete(tmdbMem.keys().next().value);
+        tmdbMem.set(key, d);
+      }
+      return d;
+    })
+    .finally(() => tmdbInflight.delete(key));
+  tmdbInflight.set(key, p);
+  return p;
 }
 function createCard(it){
   const el = document.createElement('div');
   el.className = 'card';
+  el.dataset.id = String(it.id);
+  if(it.folder) el.dataset.folder = it.folder;
   el.onclick = () => openModal(it);
+  el.onpointerenter = () => {
+    clearTimeout(hoverTimer);
+    if(!tmdbEnabled) return;
+    hoverTimer = setTimeout(() => {
+      fetchTmdbCached(it.id, (it.query || it.name || '').trim(), it.category === 'Serie' ? 'tv' : 'movie').catch(() => {});
+    }, 120);
+  };
+  el.onpointerleave = () => clearTimeout(hoverTimer);
   const badgeText = (it.category === 'Serie' && it.episode_count > 1)
     ? `Serie · ${it.episode_count} Folgen`
     : it.category;
-  const subText = (it.category === 'Serie' && it.episode_count > 1)
-    ? (it.missing_covers > 0 ? `${it.missing_covers} ohne Cover` : `${it.episode_count} Episoden`)
-    : `${it.duration_min} Min.`;
   const imgHtml = it.has_cover
     ? `<img loading="lazy" decoding="async" src="/api/cover/${it.id}?m=${it.mtime || 0}" alt="">`
     : `<span class="sub">Kein Cover</span>`;
   el.innerHTML = `<div class="thumb">${imgHtml}<span class="badge"></span></div><div class="meta"><div class="title"></div><div class="small"></div></div>`;
   el.querySelector('.badge').textContent = badgeText;
   el.querySelector('.title').textContent = it.display_title;
-  el.querySelector('.small').textContent = subText;
+  el.querySelector('.small').textContent = cardSubText(it);
   return el;
 }
-function appendNextPage(){
+function appendNextPage(targetCount){
   if(renderedCount >= filtered.length){
     $('moreWrap').style.display = 'none';
     return;
   }
   const frag = document.createDocumentFragment();
-  const end = Math.min(filtered.length, renderedCount + PAGE_SIZE);
+  const end = Math.min(filtered.length, targetCount || (renderedCount + PAGE_SIZE));
   for(let i = renderedCount; i < end; i++){
     frag.appendChild(createCard(filtered[i]));
   }
@@ -686,7 +824,7 @@ function appendNextPage(){
     $('moreWrap').style.display = 'none';
   }
 }
-function render(reset=true){
+function render(reset=true, minCount=PAGE_SIZE){
   const q = $('q').value.trim().toLowerCase();
   const src = (groupSeasons && cat !== 'nocover') ? grouped : items;
   filtered = src.filter(it => {
@@ -709,20 +847,20 @@ function render(reset=true){
     $('moreWrap').style.display = 'none';
     return;
   }
-  appendNextPage();
+  appendNextPage(Math.max(PAGE_SIZE, minCount));
 }
 async function openModal(it){
   current = it;
   $('mTitle').textContent = it.display_title;
-  const sameFolder = items.filter(x => x.folder === it.folder && x.category === 'Serie');
-  $('mSub').textContent = (it.category === 'Serie' && sameFolder.length > 1)
-    ? `Serie · ${sameFolder.length} Episoden in diesem Ordner`
+  const epCount = it.episode_count || (itemsLoaded ? items.filter(x => x.folder === it.folder && x.category === 'Serie').length : 1);
+  $('mSub').textContent = (it.category === 'Serie' && epCount > 1)
+    ? `Serie · ${epCount} Episoden in diesem Ordner`
     : `${it.category} · ${it.duration_min} Min.`;
   $('tmdbQ').value = it.query || it.name;
   $('tmdbKind').value = it.category === 'Serie' ? 'tv' : 'movie';
-  if(it.category === 'Serie' && sameFolder.length > 1){
+  if(it.category === 'Serie' && epCount > 1){
     $('seasonWrap').style.display = 'flex';
-    $('seasonLbl').textContent = `Auf alle ${sameFolder.length} Episoden in diesem Staffel-Ordner anwenden`;
+    $('seasonLbl').textContent = `Auf alle ${epCount} Episoden in diesem Staffel-Ordner anwenden`;
     $('applySeason').checked = true;
   } else {
     $('seasonWrap').style.display = 'none';
@@ -733,34 +871,126 @@ async function openModal(it){
 }
 async function searchTmdb(){
   if(!current) return;
+  const reqId = current.id;
+  const q = $('tmdbQ').value.trim();
+  const kind = $('tmdbKind').value;
   $('pGrid').innerHTML = '';
-  $('pStatus').textContent = 'Lade Poster von TMDB…';
-  const params = new URLSearchParams({id: String(current.id), q: $('tmdbQ').value.trim(), kind: $('tmdbKind').value});
-  const r = await fetch('/api/tmdb/posters?' + params.toString());
-  const d = await r.json();
-  if(!d.ok){ $('pStatus').textContent = d.error || 'TMDB-Fehler'; return; }
+  const cached = tmdbMem.get(tmdbKeyFor(reqId, q, kind));
+  if(!cached) $('pStatus').textContent = 'Lade Poster von TMDB…';
+  const d = await fetchTmdbCached(reqId, q, kind);
+  if(!current || current.id !== reqId) return;
+  if(!d || !d.ok){ $('pStatus').textContent = (d && d.error) || 'TMDB-Fehler'; return; }
   const ps = d.posters || [];
   $('pStatus').textContent = ps.length ? `${ps.length} Poster gefunden — einfach anklicken zum Übernehmen:` : 'Keine TMDB-Poster gefunden (Suchbegriff anpassen oder eigenes Bild hochladen).';
   const frag = document.createDocumentFragment();
   for(const p of ps){
     const c = document.createElement('div');
     c.className = 'pcard';
-    c.onclick = () => applyPoster({tmdb_path: p.file_path});
+    c.onclick = () => applyPoster({tmdb_path: p.file_path}, p.thumb_url);
     c.innerHTML = `<img loading="lazy" decoding="async" src="${p.thumb_url}" alt=""><div class="cap"><span>${p.lang.toUpperCase()} · ${p.scope}</span><span>★ ${p.votes}</span></div>`;
     frag.appendChild(c);
   }
   $('pGrid').appendChild(frag);
 }
-async function applyPoster(payload){
+async function applyPoster(payload, previewUrl){
   if(!current) return;
+  const target = current;
   payload.apply_folder = $('applySeason').checked;
-  $('pStatus').textContent = 'Speichere Poster direkt in .deng…';
-  const r = await fetch(`/api/cover/${current.id}`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
-  const d = await r.json();
-  if(!r.ok || !d.ok){ toast(d.error || 'Fehler beim Speichern', 'err'); return; }
+  const matchingCards = [];
+  if(cat !== 'nocover'){
+    for(const card of $('grid').querySelectorAll('.card')){
+      const cid = Number(card.dataset.id);
+      const cf = card.dataset.folder || '';
+      if(cid === target.id || (payload.apply_folder && target.folder && cf === target.folder)){
+        matchingCards.push(card);
+      }
+    }
+  }
+  // Instant optimistic visual feedback for TMDB clicks: close modal & show chosen poster immediately!
+  const rollbackSrc = target.has_cover ? `/api/cover/${target.id}?m=${target.mtime || 0}` : '';
+  if(previewUrl){
+    $('modalBg').classList.remove('open');
+    for(const card of matchingCards) setCardThumbSrc(card, previewUrl);
+    toast('Speichere Poster…');
+  } else {
+    $('pStatus').textContent = 'Speichere Poster direkt in .deng…';
+  }
+  let r, d;
+  try {
+    r = await fetch(`/api/cover/${target.id}`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    d = await r.json();
+  } catch (e) {
+    d = {ok: false, error: 'Netzwerkfehler beim Speichern'};
+  }
+  if(!r || !r.ok || !d.ok){
+    if(previewUrl){
+      for(const card of matchingCards) setCardThumbSrc(card, rollbackSrc);
+    }
+    toast((d && d.error) || 'Fehler beim Speichern', 'err');
+    return;
+  }
   toast(`Poster gespeichert (${d.updated} .deng aktualisiert)`);
   $('modalBg').classList.remove('open');
-  await loadLib();
+
+  // Update in-memory data & DOM cards in place so scroll position NEVER jumps
+  const updMap = d.updated_items || {};
+  const fallbackMtime = Date.now();
+  const touchedIds = new Set(Object.keys(updMap).map(Number));
+  if(touchedIds.size === 0) touchedIds.add(target.id);
+  const newMtime = updMap[String(target.id)] || Object.values(updMap)[0] || fallbackMtime;
+
+  if(itemsLoaded){
+    for(const it of items){
+      if(touchedIds.has(it.id) || (payload.apply_folder && target.folder && it.folder === target.folder)){
+        it.has_cover = true;
+        it.mtime = updMap[String(it.id)] || newMtime;
+        touchedIds.add(it.id);
+      }
+    }
+    grouped = buildGroups(items);
+  } else {
+    for(const g of grouped){
+      if(touchedIds.has(g.id) || (payload.apply_folder && target.folder && g.folder === target.folder)){
+        g.has_cover = true;
+        g.missing_covers = 0;
+        g.mtime = updMap[String(g.id)] || newMtime;
+      }
+    }
+  }
+  saveGroupCache('');
+
+  if(cat === 'nocover'){
+    const prevY = window.scrollY;
+    for(const card of Array.from($('grid').querySelectorAll('.card'))){
+      if(touchedIds.has(Number(card.dataset.id))){
+        card.remove();
+        renderedCount = Math.max(0, renderedCount - 1);
+      }
+    }
+    filtered = filtered.filter(it => !touchedIds.has(it.id));
+    if(filtered.length === 0) render(true);
+    else if(renderedCount < filtered.length){
+      $('moreBtn').textContent = `Mehr laden (${renderedCount} von ${filtered.length})`;
+    }
+    window.scrollTo(0, prevY);
+    return;
+  }
+
+  const byId = new Map((groupSeasons ? grouped : items).map(x => [x.id, x]));
+  const byFolder = new Map(grouped.filter(x => x.category === 'Serie' && x.folder).map(x => [x.folder, x]));
+  for(const card of $('grid').querySelectorAll('.card')){
+    const cid = Number(card.dataset.id);
+    const cf = card.dataset.folder || '';
+    const matchByFolder = groupSeasons && payload.apply_folder && target.folder && cf === target.folder;
+    if(touchedIds.has(cid) || matchByFolder){
+      const fresh = (matchByFolder ? byFolder.get(cf) : byId.get(cid)) || items.find(x => x.id === cid);
+      if(fresh){
+        card.dataset.id = String(fresh.id);
+        card.onclick = () => openModal(fresh);
+        updateCardThumb(card, fresh);
+      }
+    }
+  }
 }
 $('fileUp').onchange = async e => {
   const f = e.target.files[0]; if(!f) return;
@@ -775,28 +1005,40 @@ $('tmdbQ').onkeydown = e => { if(e.key === 'Enter') searchTmdb(); };
 $('mClose').onclick = () => $('modalBg').classList.remove('open');
 $('modalBg').onclick = e => { if(e.target === $('modalBg')) $('modalBg').classList.remove('open'); };
 let qTimer = null;
-$('q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => render(true), 80); };
-$('moreBtn').onclick = appendNextPage;
-$('groupBtn').onclick = () => {
+$('q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => render(true), 40); };
+$('moreBtn').onclick = () => appendNextPage();
+$('groupBtn').onclick = async () => {
   groupSeasons = !groupSeasons;
   $('groupBtn').classList.toggle('active', groupSeasons);
   $('groupBtn').textContent = groupSeasons ? 'Staffeln gebündelt' : 'Einzelne Folgen';
+  if(!groupSeasons && !itemsLoaded){
+    $('stats').textContent = 'Lade Einzelfolgen…';
+    await ensureFlatItems();
+    updateStats();
+  }
   render(true);
 };
-document.querySelectorAll('.tab[data-cat]').forEach(b => b.onclick = () => {
+document.querySelectorAll('.tab[data-cat]').forEach(b => b.onclick = async () => {
   document.querySelectorAll('.tab[data-cat]').forEach(x => x.classList.remove('active'));
-  b.classList.add('active'); cat = b.dataset.cat; render(true);
+  b.classList.add('active'); cat = b.dataset.cat;
+  if(cat === 'nocover' && !itemsLoaded){
+    $('stats').textContent = 'Lade Einzelfolgen…';
+    await ensureFlatItems();
+    updateStats();
+  }
+  render(true);
 });
 if('IntersectionObserver' in window){
   new IntersectionObserver(entries => {
     if(entries.some(e => e.isIntersecting) && renderedCount < filtered.length){
       appendNextPage();
     }
-  }, {rootMargin: '400px'}).observe($('sentinel'));
+  }, {rootMargin: '600px'}).observe($('sentinel'));
 }
 const initQ = new URLSearchParams(location.search).get('q');
 if(initQ) $('q').value = initQ;
-loadLib();
+const hadCache = hydrateFromCache();
+loadLib(hadCache);
 </script>
 </body>
 </html>
@@ -822,9 +1064,8 @@ class LibraryIndex:
         # Deduplicated bounded LRU cache for cover JPEGs: digest -> bytes (shared across all episodes in a season)
         self._cover_blobs: OrderedDict[bytes, bytes] = OrderedDict()
         self._cover_bytes_total = 0
-        # Cached serialized /api/library response: (version, indexing, tmdb_enabled) -> (etag, json_bytes, gzip_bytes)
-        self._lib_cache_key: tuple[int, bool, bool] | None = None
-        self._lib_cache_val: tuple[str, bytes, bytes] | None = None
+        # Cached serialized /api/library responses (flat & grouped)
+        self._lib_cache: dict[bool, tuple[tuple[int, bool, bool], tuple[str, bytes, bytes]]] = {}
 
     def _put_cover_blob_locked(self, cov: bytes) -> bytes:
         if not cov:
@@ -867,27 +1108,80 @@ class LibraryIndex:
         film.meta = film_metadata(film)
         self.version += 1
 
-    def get_library_payload(self, tmdb_enabled: bool) -> tuple[str, bytes, bytes]:
+    def get_library_payload(self, tmdb_enabled: bool, *, grouped_only: bool = False) -> tuple[str, bytes, bytes]:
         with self.lock:
             key = (self.version, self.indexing, tmdb_enabled)
-            if self._lib_cache_key == key and self._lib_cache_val is not None:
-                return self._lib_cache_val
+            cached = self._lib_cache.get(grouped_only)
+            if cached is not None and cached[0] == key:
+                return cached[1]
             items = [f.meta for f in self.films.values()]
             indexing = self.indexing
             ver = self.version
-        items.sort(key=lambda x: str(x["display_title"]).lower())
-        raw = json.dumps(
-            {"ok": True, "tmdb_enabled": tmdb_enabled, "indexing": indexing, "items": items},
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
+        if grouped_only:
+            out: list[dict[str, object]] = []
+            by_folder: dict[str, dict[str, object]] = {}
+            movies_count = 0
+            for it in items:
+                if it["category"] == "Serie" and it["folder"]:
+                    folder = str(it["folder"])
+                    g = by_folder.get(folder)
+                    if g is None:
+                        s_tag = f" · Staffel {it['season']}" if it["season"] is not None else ""
+                        show = str(it["show"] or "")
+                        g = {
+                            "id": it["id"],
+                            "name": show or it["name"],
+                            "display_title": (show + s_tag) if show else it["display_title"],
+                            "category": "Serie",
+                            "show": show,
+                            "season": it["season"],
+                            "folder": folder,
+                            "query": it["query"],
+                            "year": it["year"],
+                            "has_cover": bool(it["has_cover"]),
+                            "missing_covers": 0 if it["has_cover"] else 1,
+                            "mtime": int(it["mtime"] or 0),
+                            "duration_min": it["duration_min"],
+                            "episode_count": 1,
+                        }
+                        by_folder[folder] = g
+                        out.append(g)
+                    else:
+                        g["episode_count"] = int(g["episode_count"]) + 1
+                        if not it["has_cover"]:
+                            g["missing_covers"] = int(g["missing_covers"]) + 1
+                        it_m = int(it["mtime"] or 0)
+                        if (not g["has_cover"] and it["has_cover"]) or (it["has_cover"] and it_m > int(g["mtime"])):
+                            g["id"] = it["id"]
+                            g["has_cover"] = True
+                            g["mtime"] = it_m
+                else:
+                    movies_count += 1
+                    g = dict(it)
+                    g["episode_count"] = 1
+                    g["missing_covers"] = 0 if it["has_cover"] else 1
+                    out.append(g)
+            out.sort(key=lambda x: str(x["display_title"]).lower())
+            body_obj = {
+                "ok": True,
+                "tmdb_enabled": tmdb_enabled,
+                "indexing": indexing,
+                "total_items": len(items),
+                "movies_count": movies_count,
+                "seasons_count": len(by_folder),
+                "groups": out,
+            }
+            etag = f'"grp-{ver}-{int(indexing)}-{int(tmdb_enabled)}"'
+        else:
+            items.sort(key=lambda x: str(x["display_title"]).lower())
+            body_obj = {"ok": True, "tmdb_enabled": tmdb_enabled, "indexing": indexing, "items": items}
+            etag = f'"lib-{ver}-{int(indexing)}-{int(tmdb_enabled)}"'
+        raw = json.dumps(body_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         gz = gzip.compress(raw, compresslevel=5)
-        etag = f'"lib-{ver}-{int(indexing)}-{int(tmdb_enabled)}"'
         val = (etag, raw, gz)
         with self.lock:
             if (self.version, self.indexing, tmdb_enabled) == key:
-                self._lib_cache_key = key
-                self._lib_cache_val = val
+                self._lib_cache[grouped_only] = (key, val)
         return val
 
     def refresh(self) -> tuple[int, int]:
@@ -1142,6 +1436,11 @@ def make_handler(
     ffmpeg_bin: str = "ffmpeg",
     tmdb_opener: Callable[[urllib.request.Request, float], tuple[int, bytes]] | None = None,
 ):
+    tmdb_cache_lock = threading.Lock()
+    tmdb_cache: OrderedDict[tuple[str, str, int | None, int | None], tuple[float, bytes, bytes]] = OrderedDict()
+    TMDB_CACHE_TTL_SEC = 900.0
+    TMDB_CACHE_MAX = 250
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -1243,8 +1542,10 @@ def make_handler(
                 return
 
             if path == "/api/library":
+                qs = urllib.parse.parse_qs(parsed.query)
+                grouped_only = (qs.get("view") or [""])[0] == "groups"
                 creds = load_tmdb_creds(tmdb_env_file)
-                etag, raw, gz = index.get_library_payload(bool(creds[0] or creds[1]))
+                etag, raw, gz = index.get_library_payload(bool(creds[0] or creds[1]), grouped_only=grouped_only)
                 self._send_bytes(
                     200,
                     "application/json; charset=utf-8",
@@ -1310,8 +1611,28 @@ def make_handler(
                     query = q_clean or custom_q
                     year = q_yr
                 creds = load_tmdb_creds(tmdb_env_file)
+                cache_key = (query.strip().lower(), kind, year, season)
+                now = time.monotonic()
+                hit: tuple[bytes, bytes] | None = None
+                if creds[0] or creds[1]:
+                    with tmdb_cache_lock:
+                        ent = tmdb_cache.get(cache_key)
+                        if ent is not None and (now - ent[0]) < TMDB_CACHE_TTL_SEC:
+                            tmdb_cache.move_to_end(cache_key)
+                            hit = (ent[1], ent[2])
+                if hit is not None:
+                    self._send_bytes(200, "application/json; charset=utf-8", hit[0], gz=hit[1], cache_control="private, max-age=300")
+                    return
                 res = tmdb_search_posters(query, kind, year, season, creds, opener=tmdb_opener)
-                self._send_json(200 if res.get("ok") else 400, res)
+                raw = json.dumps(res, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                gz = gzip.compress(raw, compresslevel=5)
+                if res.get("ok"):
+                    with tmdb_cache_lock:
+                        tmdb_cache[cache_key] = (now, raw, gz)
+                        tmdb_cache.move_to_end(cache_key)
+                        while len(tmdb_cache) > TMDB_CACHE_MAX:
+                            tmdb_cache.popitem(last=False)
+                self._send_bytes(200 if res.get("ok") else 400, "application/json; charset=utf-8", raw, gz=gz, cache_control="private, max-age=300" if res.get("ok") else "no-store")
                 return
 
             self._send_empty(404)
@@ -1367,12 +1688,13 @@ def make_handler(
                     self._send_json(400, {"ok": False, "error": "tmdb_path oder image_b64 erforderlich"})
                     return
 
-                cov_jpeg = resize_poster_to_jpeg(raw_img, ffmpeg_bin=ffmpeg_bin)
+                cov_jpeg = resize_poster_to_jpeg(raw_img, ffmpeg_bin=ffmpeg_bin, trust_jpeg=bool(tmdb_path))
                 if not cov_jpeg:
                     self._send_json(400, {"ok": False, "error": "Poster konnte nicht geladen/konvertiert werden"})
                     return
 
                 updated = 0
+                updated_items: dict[str, int] = {}
                 for t_film in targets:
                     if rewrite_deng_cover(t_film.path, cov_jpeg):
                         try:
@@ -1381,8 +1703,9 @@ def make_handler(
                             new_mtime = time.time()
                         with index.lock:
                             index.update_film_cover_locked(t_film, cov_jpeg, new_mtime)
+                            updated_items[str(t_film.film_id)] = t_film.mtime_ms
                         updated += 1
-                self._send_json(200, {"ok": True, "updated": updated, "cover_bytes": len(cov_jpeg)})
+                self._send_json(200, {"ok": True, "updated": updated, "cover_bytes": len(cov_jpeg), "updated_items": updated_items})
                 return
 
             if path == "/api/match":
