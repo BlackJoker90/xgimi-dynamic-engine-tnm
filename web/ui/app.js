@@ -282,6 +282,17 @@ function drawLookaheadCard() {
   text($('lookahead-time'), tele.lookaheadDurationSec > 0
     ? `${clockText(tele.lookaheadPosSec)} / ${clockText(tele.lookaheadDurationSec)}`
     : clockText(tele.lookaheadPosSec));
+  const pLink = $('lookahead-poster-link');
+  const nasBase = ((settings && settings.lookaheadNasUrl) || '').replace(/\/+$/, '');
+  if (pLink) {
+    if (nasBase) {
+      pLink.href = nasBase + '/posters?q=' + encodeURIComponent(tele.lookaheadFilm);
+      text(pLink, tr('Change poster'));
+      pLink.hidden = false;
+    } else {
+      pLink.hidden = true;
+    }
+  }
   const img = $('lookahead-cover');
   if (tele.lookaheadHasCover) {
     const key = tele.lookaheadFilm;
@@ -637,6 +648,17 @@ function drawLookahead() {
   text($('lookahead-state'), activeName ? base + ' ' + tr('Active right now: {0}.', activeName) : base);
 
   const badge = $('nas-status');
+  const postersBtn = $('nas-posters-link');
+  if (postersBtn) {
+    const nasBase = savedUrl.replace(/\/+$/, '');
+    if (nasBase) {
+      postersBtn.href = nasBase + '/posters';
+      text(postersBtn, tr('Manage posters'));
+      postersBtn.hidden = false;
+    } else {
+      postersBtn.hidden = true;
+    }
+  }
   if (!savedUrl) {
     badge.hidden = true;
     badge.dataset.key = '';
@@ -657,7 +679,7 @@ function drawLookahead() {
     if (badge.dataset.key !== bKey) {
       badge.dataset.key = bKey;
       badge.dataset.state = state;
-      badge.replaceChildren(...(state === 'ok' ? [icon('i-check', 'i'), label] : [label]));
+      badge.replaceChildren(...(state === 'ok' ? [icon('i-check', 'check'), label] : [label]));
     }
   }
   const list = $('lookahead-list');

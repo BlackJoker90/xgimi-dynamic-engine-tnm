@@ -1,3 +1,22 @@
+FROM debian:bookworm-slim AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc \
+        libc6-dev \
+        libavformat-dev \
+        libavcodec-dev \
+        libavfilter-dev \
+        libswscale-dev \
+        libavutil-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY deng-fast.c /src/
+RUN gcc -O3 -pthread -Wall -Wextra /src/deng-fast.c \
+        -lavformat -lavcodec -lavfilter -lswscale -lavutil -lm \
+        -o /usr/local/bin/deng-fast
+
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -9,12 +28,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
         ffmpeg \
-        gcc \
-        libc6-dev \
-        libavformat-dev \
-        libavcodec-dev \
-        libswscale-dev \
-        libavutil-dev \
         intel-media-va-driver \
         i965-va-driver \
         libva2 \
@@ -23,14 +36,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY deng-fast.c scan-nas.py nas-matcher.py entrypoint.sh /app/
-
-RUN gcc -O3 -pthread -Wall -Wextra /app/deng-fast.c \
-        -lavformat -lavcodec -lswscale -lavutil -lm \
-        -o /usr/local/bin/deng-fast \
-    && chmod +x /usr/local/bin/deng-fast /app/entrypoint.sh /app/scan-nas.py /app/nas-matcher.py \
-    && apt-get purge -y --auto-remove gcc libc6-dev libavformat-dev libavcodec-dev libswscale-dev libavutil-dev \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /usr/local/bin/deng-fast /usr/local/bin/deng-fast
+COPY scan-nas.py nas-matcher.py deng-notify.py entrypoint.sh /app/
+RUN chmod +x /usr/local/bin/deng-fast /app/entrypoint.sh /app/scan-nas.py /app/nas-matcher.py /app/deng-notify.py
 
 EXPOSE 8788
 ENTRYPOINT ["/app/entrypoint.sh"]

@@ -17,6 +17,7 @@ services:
       - DENG_THREADS=2
       - DENG_TARGET_NITS=160
       - DENG_IDLE_SLEEP=120
+      - DENG_NOTIFY_MODE=after-initial
     volumes:
       - /volume1/Media/Filme:/media/Filme
       - /volume1/Media/Serien:/media/Serien

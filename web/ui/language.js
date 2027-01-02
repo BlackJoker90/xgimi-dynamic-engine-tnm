@@ -169,6 +169,8 @@ const DE = {
   'With a pre-scanned film map from your NAS, the laser glides ahead of bright cuts with deeper black and steadier grey.':
     'Mit einer vorab erstellten Filmkarte vom NAS gleitet der Laser vor hellen Schnitten voraus, mit tieferem Schwarz und ruhigerem Grau.',
   'Load film map': 'Filmkarte laden',
+  'Manage posters': 'Poster-Auswahl öffnen',
+  'Change poster': 'Poster ändern',
   'Lookahead: {0}': 'Vorausschau: {0}',
   'Saved film maps: {0}.': 'Gespeicherte Filmkarten: {0}.',
   'Active right now: {0}.': 'Gerade aktiv: {0}.',

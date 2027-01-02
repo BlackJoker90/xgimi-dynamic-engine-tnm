@@ -69,7 +69,10 @@
         <div class="lookahead-meta">
           <span id="lookahead-badge" class="lookahead-badge"><svg class="check" aria-hidden="true"><use href="#i-check"/></svg><span>Film lookahead active</span></span>
           <strong id="lookahead-title"></strong>
-          <span id="lookahead-time" class="quiet digits"></span>
+          <div class="lookahead-foot">
+            <span id="lookahead-time" class="quiet digits"></span>
+            <a id="lookahead-poster-link" class="lookahead-poster-link" target="_blank" rel="noopener" hidden>Change poster</a>
+          </div>
         </div>
       </div>
       <p id="tip" class="tip" hidden></p>
@@ -134,6 +137,7 @@
           <button class="button">Save NAS</button>
         </form>
         <button id="lookahead-upload" class="button" type="button">Load film map</button>
+        <a id="nas-posters-link" class="button" target="_blank" rel="noopener" hidden>Manage posters</a>
         <input id="lookahead-file" type="file" accept=".deng" hidden>
       </div>
       <ul id="lookahead-list" class="lookahead-list" hidden></ul>
