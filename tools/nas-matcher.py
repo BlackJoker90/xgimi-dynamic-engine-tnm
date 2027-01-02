@@ -394,20 +394,39 @@ def tmdb_search_posters(
             break
 
     posters: list[dict[str, object]] = []
-    seen_paths: set[str] = set()
+    seen_paths: dict[str, dict[str, object]] = {}
 
-    def add_poster(fp: str, lang: str | None, scope: str, title_label: str, votes: float = 0.0) -> None:
-        if not fp or not fp.startswith("/") or fp in seen_paths:
+    def add_poster(
+        fp: str,
+        lang: str | None,
+        scope: str,
+        title_label: str,
+        votes: float = 0.0,
+        width: object = None,
+        height: object = None,
+    ) -> None:
+        if not fp or not fp.startswith("/"):
             return
-        seen_paths.add(fp)
-        posters.append({
+        w = int(width) if isinstance(width, (int, float)) and width > 0 else None
+        h = int(height) if isinstance(height, (int, float)) and height > 0 else None
+        existing = seen_paths.get(fp)
+        if existing is not None:
+            if w and h and not (existing.get("width") and existing.get("height")):
+                existing["width"] = w
+                existing["height"] = h
+            return
+        entry: dict[str, object] = {
             "file_path": fp,
             "thumb_url": f"https://image.tmdb.org/t/p/w185{fp}",
             "lang": lang or "textless",
             "scope": scope,
             "title": title_label,
             "votes": round(float(votes or 0.0), 1),
-        })
+            "width": w,
+            "height": h,
+        }
+        seen_paths[fp] = entry
+        posters.append(entry)
 
     matches_meta: list[dict[str, object]] = []
     for item in results[:4]:
@@ -434,13 +453,13 @@ def tmdb_search_posters(
                     s_imgs = f_season.result()
                     imgs = f_main.result()
                 for p in ((s_imgs or {}).get("posters") or [])[:24]:
-                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), f"Staffel {season}", t_name, p.get("vote_average", 0))
+                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), f"Staffel {season}", t_name, p.get("vote_average", 0), p.get("width"), p.get("height"))
                 for p in ((imgs or {}).get("posters") or [])[:36]:
-                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), "Serie", t_name, p.get("vote_average", 0))
+                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), "Serie", t_name, p.get("vote_average", 0), p.get("width"), p.get("height"))
             else:
                 imgs = api_json(f"{'tv' if is_tv else 'movie'}/{tid}/images", {"include_image_language": "de,en,null"})
                 for p in ((imgs or {}).get("posters") or [])[:36]:
-                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), "Serie" if is_tv else "Film", t_name, p.get("vote_average", 0))
+                    add_poster(str(p.get("file_path") or ""), p.get("iso_639_1"), "Serie" if is_tv else "Film", t_name, p.get("vote_average", 0), p.get("width"), p.get("height"))
 
     return {"ok": True, "matches": matches_meta, "posters": posters[:48]}
 
@@ -592,7 +611,8 @@ POSTER_UI_HTML = """<!doctype html>
   .pcard{display:flex;flex-direction:column;min-width:0;padding:0;border:0;border-radius:var(--radius);background:none;text-align:left;cursor:pointer;contain:layout style paint}
   .pcard .thumb{background:var(--wash)}
   .pcard:active .thumb{transform:scale(.98)}
-  .cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding:6px 2px 2px;font-size:11.5px;line-height:1.35;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding:6px 2px 0;font-size:11.5px;line-height:1.35;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .pres{display:block;padding:1px 2px 2px;font-size:11px;line-height:1.3;color:var(--hint);font-variant-numeric:tabular-nums}
 
   .toast{position:fixed;z-index:60;right:max(12px,env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));display:none;width:fit-content;max-width:420px;margin-inline:auto;padding:12px 16px;border:1px solid var(--field);border-radius:10px;background:var(--wash) no-repeat 14px center / 18px;color:var(--ink);font-weight:550;line-height:1.35;overflow-wrap:anywhere;pointer-events:none;transition:opacity 220ms ease,transform 220ms var(--ease)}
   @starting-style{.toast{opacity:0;transform:translateY(8px)}}
@@ -1101,11 +1121,17 @@ async function searchTmdb(){
     c.type = 'button';
     c.className = 'pcard';
     c.onclick = () => applyPoster({tmdb_path: p.file_path}, p.thumb_url);
-    c.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" alt=""></span><span class="cap"><span></span><span></span></span>';
+    c.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" alt=""></span><span class="cap"><span></span><span></span></span><span class="pres"></span>';
     c.querySelector('img').src = p.thumb_url;
     const cap = c.querySelectorAll('.cap > span');
     cap[0].textContent = `${String(p.lang || '').toUpperCase()} · ${p.scope}`;
     cap[1].textContent = `★ ${p.votes}`;
+    const pres = c.querySelector('.pres');
+    if(p.width && p.height){
+      pres.textContent = `${p.width}×${p.height}`;
+    } else {
+      pres.remove();
+    }
     frag.appendChild(c);
   }
   $('pGrid').appendChild(frag);

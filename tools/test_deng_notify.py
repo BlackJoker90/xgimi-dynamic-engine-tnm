@@ -418,9 +418,9 @@ class TestDengNotifyAndScanner(unittest.TestCase):
             if "/search/tv?" in u:
                 return 200, json.dumps({"results": [{"id": 70523, "name": "Dark", "first_air_date": "2017-12-01", "poster_path": "/dark_main.jpg"}]}).encode("utf-8")
             if "/tv/70523/season/1/images" in u:
-                return 200, json.dumps({"posters": [{"file_path": "/dark_s1_alt.jpg", "iso_639_1": "de", "vote_average": 8.4}]}).encode("utf-8")
+                return 200, json.dumps({"posters": [{"file_path": "/dark_s1_alt.jpg", "iso_639_1": "de", "vote_average": 8.4, "width": 2000, "height": 3000}]}).encode("utf-8")
             if "/tv/70523/images" in u:
-                return 200, json.dumps({"posters": [{"file_path": "/dark_en.jpg", "iso_639_1": "en", "vote_average": 7.9}]}).encode("utf-8")
+                return 200, json.dumps({"posters": [{"file_path": "/dark_main.jpg", "iso_639_1": "de", "vote_average": 8.8, "width": 1000, "height": 1500}, {"file_path": "/dark_en.jpg", "iso_639_1": "en", "vote_average": 7.9, "width": 1400, "height": 2100}]}).encode("utf-8")
             if u.endswith("/dark_s1_alt.jpg"):
                 return 200, tmdb_cov
             return 404, b"{}"
@@ -498,6 +498,9 @@ class TestDengNotifyAndScanner(unittest.TestCase):
             paths = [p["file_path"] for p in gal["posters"]]
             self.assertIn("/dark_s1_alt.jpg", paths)
             self.assertIn("/dark_en.jpg", paths)
+            by_fp = {p["file_path"]: p for p in gal["posters"]}
+            self.assertEqual((by_fp["/dark_s1_alt.jpg"]["width"], by_fp["/dark_s1_alt.jpg"]["height"]), (2000, 3000))
+            self.assertEqual((by_fp["/dark_main.jpg"]["width"], by_fp["/dark_main.jpg"]["height"]), (1000, 1500))
             with urllib.request.urlopen(f"{base_url}/api/tmdb/posters?id={ep1_id}", timeout=5) as r:
                 self.assertIn("max-age=300", r.headers.get("Cache-Control", ""))
                 gal2 = json.loads(r.read().decode("utf-8"))
