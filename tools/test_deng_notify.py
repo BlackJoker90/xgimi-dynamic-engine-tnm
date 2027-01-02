@@ -403,8 +403,11 @@ class TestDengNotifyAndScanner(unittest.TestCase):
         custom_cov = b"\xff\xd8\xff\xe0" + b"C" * 750 + b"\xff\xd9"
 
         f_movie = film_dir / "Matrix (1999).deng"
+        f_movie_vid = film_dir / "Matrix (1999).mkv"
         f_ep1 = s_dir / "S01E01.deng"
         f_ep2 = s_dir / "S01E02.deng"
+        f_movie_vid.write_bytes(b"V" * 64)
+        os.utime(f_movie_vid, (1700000000, 1700000000))
         f_movie.write_bytes(smod.encode_deng("Matrix (1999)", recs, old_cov))
         f_ep1.write_bytes(smod.encode_deng("S01E01", recs, b""))
         f_ep2.write_bytes(smod.encode_deng("S01E02", recs, b""))
@@ -465,7 +468,11 @@ class TestDengNotifyAndScanner(unittest.TestCase):
             ep1_id = by_name["S01E01"]["id"]
             movie_id = by_name["Matrix (1999)"]["id"]
             movie_mtime = by_name["Matrix (1999)"]["mtime"]
+            movie_added = by_name["Matrix (1999)"]["added"]
+            movie_hash = by_name["Matrix (1999)"]["cover_hash"]
             self.assertGreater(movie_mtime, 0)
+            self.assertEqual(movie_added, 1700000000 * 1000)
+            self.assertEqual(len(movie_hash), 24)
 
             # Verify 304 Not Modified on matching ETag
             req_304 = urllib.request.Request(f"{base_url}/api/library", headers={"If-None-Match": lib_etag})
@@ -476,10 +483,21 @@ class TestDengNotifyAndScanner(unittest.TestCase):
                 self.assertEqual(e.code, 304)
                 e.close()
 
-            # Verify versioned cover (?m=...) sends immutable cache header & serves from RAM cache
-            with urllib.request.urlopen(f"{base_url}/api/cover/{movie_id}?m={movie_mtime}", timeout=5) as r:
+            # Verify content-addressed cover (?d=<hash>) sends immutable cache header & NEVER returns wrong film's cover
+            with urllib.request.urlopen(f"{base_url}/api/cover/{movie_id}?d={movie_hash}", timeout=5) as r:
                 self.assertIn("immutable", r.headers.get("Cache-Control", ""))
                 self.assertEqual(r.read(), old_cov)
+            # Even if film_id points to a different film (simulating container restart ID shift), ?d=<hash> still returns old_cov!
+            with urllib.request.urlopen(f"{base_url}/api/cover/{ep1_id}?d={movie_hash}", timeout=5) as r:
+                self.assertEqual(r.read(), old_cov)
+            # Unknown digest MUST return 404 no-store, never another film's cover
+            try:
+                urllib.request.urlopen(f"{base_url}/api/cover/{movie_id}?d={'0'*24}", timeout=5)
+                self.fail("Expected 404 for mismatched cover digest")
+            except urllib.error.HTTPError as e:
+                self.assertEqual(e.code, 404)
+                self.assertIn("no-store", e.headers.get("Cache-Control", ""))
+                e.close()
 
             # 2b) Grouped endpoint returns 2 cards (1 movie + 1 grouped season of 2 episodes)
             req_grp = urllib.request.Request(f"{base_url}/api/library?view=groups", headers={"Accept-Encoding": "gzip"})
@@ -536,6 +554,11 @@ class TestDengNotifyAndScanner(unittest.TestCase):
             self.assertEqual(upd2["updated"], 1)
             with urllib.request.urlopen(f"{base_url}/api/cover/{movie_id}", timeout=5) as r:
                 self.assertEqual(r.read(), custom_cov)
+            # Updating cover must keep original video added timestamp stable
+            with urllib.request.urlopen(f"{base_url}/api/library", timeout=5) as r:
+                lib_after = json.loads(r.read().decode("utf-8"))
+            by_name_after = {it["name"]: it for it in lib_after["items"]}
+            self.assertEqual(by_name_after["Matrix (1999)"]["added"], 1700000000 * 1000)
         finally:
             srv.shutdown()
             srv.server_close()

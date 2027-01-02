@@ -50,6 +50,7 @@ INDEX_STRIDE = 2  # index every 2nd bucket (0.5 s) -> cuts RAM in half while kee
 MAX_COVER_BYTES = 200 * 1024
 MAX_COVER_CACHE_BYTES = 48 * 1024 * 1024  # bounded RAM cache for deduplicated cover JPEGs (~1,000+ unique posters)
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+VIDEO_EXTS = {".mkv", ".mp4", ".m4v", ".mov", ".ts", ".m2ts"}
 _BUCKET_HASH_ITER = struct.Struct(">Q2x").iter_unpack
 _GET0 = itemgetter(0)
 
@@ -83,7 +84,7 @@ def _window_span_bits(hashes: list[int] | array.array, idxs: list[int], offset: 
 
 class IndexedFilm:
     __slots__ = (
-        "film_id", "path", "mtime", "mtime_ms", "name", "bucket_ms",
+        "film_id", "path", "mtime", "mtime_ms", "added_ms", "name", "bucket_ms",
         "hashes", "count", "is_sparse", "cover_len", "cover_digest", "meta",
     )
 
@@ -97,11 +98,13 @@ class IndexedFilm:
         hashes: array.array,
         cover_len: int = 0,
         cover_digest: bytes = b"",
+        added_ms: int | None = None,
     ):
         self.film_id = film_id
         self.path = path
         self.mtime = mtime
         self.mtime_ms = int(mtime * 1000)
+        self.added_ms = int(added_ms) if added_ms is not None else self.mtime_ms
         self.name = name
         self.bucket_ms = bucket_ms
         self.hashes = hashes
@@ -324,7 +327,9 @@ def film_metadata(film: IndexedFilm) -> dict[str, object]:
         "year": year,
         "has_cover": film.cover_len > 0,
         "cover_bytes": film.cover_len,
+        "cover_hash": film.cover_digest.hex() if film.cover_digest else "",
         "mtime": film.mtime_ms,
+        "added": film.added_ms,
         "duration_min": round((film.count * film.bucket_ms) / 60000.0, 1),
     }
 
@@ -535,8 +540,9 @@ POSTER_UI_HTML = """<!doctype html>
   .mark{flex:none;width:10px;height:10px;border-radius:50%;background:var(--accent)}
   .name{min-width:0}
   h1{font-size:16px;font-weight:650;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere}
-  .toolbar{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"search view" "chips chips";gap:8px;padding:8px var(--edge-r) 8px var(--edge-l);border-bottom:1px solid var(--line);background:var(--ground)}
+  .toolbar{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"search sort view" "chips chips chips";gap:8px;padding:8px var(--edge-r) 8px var(--edge-l);border-bottom:1px solid var(--line);background:var(--ground)}
   .search{grid-area:search;position:relative;display:block;min-width:0}
+  .sort{grid-area:sort;max-width:136px;padding:0 28px 0 10px;font-size:13px;background-color:var(--surface);border-color:var(--line)}
   .search svg{position:absolute;top:50%;left:13px;width:18px;height:18px;translate:0 -50%;color:var(--ink-2);pointer-events:none}
   .field{width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid var(--field);border-radius:var(--radius);background:var(--well);color:var(--ink);font-size:16px}
   .field::placeholder{color:var(--hint);opacity:1}
@@ -636,6 +642,7 @@ POSTER_UI_HTML = """<!doctype html>
   }
   @media (min-width:600px){
     .view .lbl{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+    .sort{max-width:none;padding:0 34px 0 12px;font-size:14px}
     .grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:20px 14px}
     .card{contain-intrinsic-size:auto 166px auto 316px}
     .badge{top:6px;left:6px;max-width:calc(100% - 12px);padding:2px 7px}
@@ -666,14 +673,15 @@ POSTER_UI_HTML = """<!doctype html>
   /* From 1240px everything fits one pinned row on the same 1320px measure as the wall. */
   @media (min-width:1240px){
     .topbar{display:block;position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line);background:var(--ground)}
-    .topbar-in{display:flex;align-items:center;gap:28px;max-width:1400px;min-height:68px;margin:0 auto;padding:12px var(--edge-r) 12px var(--edge-l)}
-    .masthead{flex:0 1 auto;min-width:min-content;max-width:380px;padding:0}
+    .topbar-in{display:flex;align-items:center;gap:20px;max-width:1400px;min-height:68px;margin:0 auto;padding:12px var(--edge-r) 12px var(--edge-l)}
+    .masthead{flex:0 1 auto;min-width:min-content;max-width:340px;padding:0}
     h1{white-space:nowrap}
-    .toolbar{position:static;flex:1 1 0;min-width:min-content;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0;border:0}
-    .search{flex:0 1 280px;min-width:180px}
+    .toolbar{position:static;flex:1 1 0;min-width:min-content;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:0;border:0}
+    .search{flex:0 1 240px;min-width:150px}
     .field,.btn,.view{height:40px;min-height:40px}
     .field{font-size:15px}
-    .chips{flex:none;margin:-4px 0;padding:4px 16px 4px 4px;overflow:visible;border-right:1px solid var(--line)}
+    .sort{font-size:14px;flex:none}
+    .chips{flex:none;margin:-4px 0;padding:4px 12px 4px 4px;overflow:visible;border-right:1px solid var(--line)}
     .tab{min-height:36px}
     .view{flex:none;margin-left:4px}
   }
@@ -710,6 +718,11 @@ POSTER_UI_HTML = """<!doctype html>
         <button type="button" class="tab" data-cat="Serie" aria-pressed="false">Serien</button>
         <button type="button" class="tab" data-cat="nocover" aria-pressed="false">Ohne Cover<span class="count" id="nocoverCount" hidden></span></button>
       </div>
+      <select class="field select sort" id="sortBy" aria-label="Sortierung" title="Sortierung">
+        <option value="name">Name (A–Z)</option>
+        <option value="added">Hinzugefügt</option>
+        <option value="scanned">Zuletzt gescannt</option>
+      </select>
       <button type="button" class="view active" id="groupBtn" aria-pressed="true" title="Serien-Episoden je Staffel zusammenfassen">
         <svg class="i-stack" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 9 4.5-9 4.5-9-4.5L12 4Z"/><path d="m3 13 9 4.5 9-4.5"/></svg>
         <svg class="i-rows" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
@@ -762,12 +775,18 @@ POSTER_UI_HTML = """<!doctype html>
 <div class="toast" id="toast" role="status"></div>
 <script>
 const PAGE_SIZE = 48;
-const CACHE_KEY = 'de_poster_groups_v1';
+const CACHE_KEY = 'de_poster_groups_v3';
+const SORT_KEY = 'de_poster_sort_v1';
+try { localStorage.removeItem('de_poster_groups_v1'); localStorage.removeItem('de_poster_groups_v2'); } catch (e) {}
 const NO_COVER_HTML = '<span class="sub nocov"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 3.5 3.5L16 13l4 4"/></svg>Kein Cover</span>';
 const SKELETON_HTML = '<div class="skel" aria-hidden="true"><span class="thumb"></span><span class="bar"></span><span class="bar short"></span></div>';
 let items = [], itemsLoaded = false, grouped = [], filtered = [], renderedCount = 0;
 let totalItems = 0, moviesCount = 0, seasonsCount = 0, tmdbEnabled = false, isIndexing = false;
-let cat = 'all', groupSeasons = true, current = null;
+let cat = 'all', groupSeasons = true, sortBy = 'name', current = null;
+try {
+  const savedSort = localStorage.getItem(SORT_KEY);
+  if(savedSort === 'name' || savedSort === 'added' || savedSort === 'scanned') sortBy = savedSort;
+} catch (e) {}
 const tmdbMem = new Map();
 const tmdbInflight = new Map();
 let hoverTimer = null, lastFocus = null;
@@ -778,12 +797,18 @@ function prepSearch(list){
     it._search = `${it.display_title || ''} ${it.name || ''} ${it.show || ''}`.toLowerCase();
   }
 }
+function coverUrl(it){
+  if(!it || !it.has_cover) return '';
+  return it.cover_hash
+    ? `/api/cover/${it.id}?d=${encodeURIComponent(it.cover_hash)}`
+    : `/api/cover/${it.id}?m=${it.mtime || 0}`;
+}
 function saveGroupCache(etag){
   try {
     const slim = grouped.map(g => ({
       id: g.id, name: g.name, display_title: g.display_title, category: g.category,
       show: g.show, season: g.season, folder: g.folder, query: g.query, year: g.year,
-      has_cover: g.has_cover, missing_covers: g.missing_covers, mtime: g.mtime,
+      has_cover: g.has_cover, cover_hash: g.cover_hash || '', missing_covers: g.missing_covers, mtime: g.mtime, added: g.added || g.mtime || 0,
       duration_min: g.duration_min, episode_count: g.episode_count,
     }));
     localStorage.setItem(CACHE_KEY, JSON.stringify({
@@ -838,8 +863,10 @@ function buildGroups(list){
           query: it.query,
           year: it.year,
           has_cover: it.has_cover,
+          cover_hash: it.cover_hash || '',
           missing_covers: it.has_cover ? 0 : 1,
           mtime: it.mtime || 0,
+          added: it.added || it.mtime || 0,
           duration_min: it.duration_min,
           episode_count: 1,
           _search: `${it.display_title} ${it.name} ${it.show || ''}`.toLowerCase(),
@@ -849,12 +876,16 @@ function buildGroups(list){
       } else {
         g.episode_count += 1;
         if(!it.has_cover) g.missing_covers += 1;
+        const itAdded = it.added || it.mtime || 0;
+        if(itAdded > (g.added || 0)) g.added = itAdded;
         if(!g.has_cover && it.has_cover){
           g.id = it.id;
           g.has_cover = true;
+          g.cover_hash = it.cover_hash || '';
           g.mtime = it.mtime || 0;
         } else if(it.has_cover && (it.mtime || 0) > g.mtime){
           g.id = it.id;
+          g.cover_hash = it.cover_hash || '';
           g.mtime = it.mtime || 0;
         }
         g._search += ' ' + it.name.toLowerCase();
@@ -962,7 +993,7 @@ function setCardSub(cardEl, it){
   small.classList.toggle('warn', it.category === 'Serie' && it.episode_count > 1 && it.missing_covers > 0);
 }
 function updateCardThumb(cardEl, it){
-  setCardThumbSrc(cardEl, it.has_cover ? `/api/cover/${it.id}?m=${it.mtime || 0}` : '');
+  setCardThumbSrc(cardEl, coverUrl(it));
   setCardSub(cardEl, it);
 }
 function tmdbKeyFor(id, q, kind){ return `${id}|${q.toLowerCase()}|${kind}`; }
@@ -999,8 +1030,9 @@ function createCard(it){
     }, 120);
   };
   el.onpointerleave = () => clearTimeout(hoverTimer);
-  const imgHtml = it.has_cover
-    ? `<img loading="lazy" decoding="async" src="/api/cover/${it.id}?m=${it.mtime || 0}" alt="">`
+  const covSrc = coverUrl(it);
+  const imgHtml = covSrc
+    ? `<img loading="lazy" decoding="async" src="${covSrc}" alt="">`
     : NO_COVER_HTML;
   el.innerHTML = `<span class="thumb">${imgHtml}<span class="badge"><span class="b-cat"></span><span class="b-more"></span></span></span><span class="meta"><span class="title"></span><span class="small"></span></span>`;
   el.querySelector('.b-cat').textContent = it.category;
@@ -1041,6 +1073,13 @@ function render(reset=true, minCount=PAGE_SIZE){
     if(q && !it._search.includes(q)) return false;
     return true;
   });
+  if(sortBy === 'added'){
+    filtered.sort((a, b) => ((b.added || b.mtime || 0) - (a.added || a.mtime || 0)) || a.display_title.localeCompare(b.display_title, 'de', {sensitivity:'base'}));
+  } else if(sortBy === 'scanned'){
+    filtered.sort((a, b) => ((b.mtime || 0) - (a.mtime || 0)) || a.display_title.localeCompare(b.display_title, 'de', {sensitivity:'base'}));
+  } else {
+    filtered.sort((a, b) => a.display_title.localeCompare(b.display_title, 'de', {sensitivity:'base'}));
+  }
   if(reset){
     $('grid').innerHTML = '';
     $('grid').removeAttribute('aria-busy');
@@ -1184,6 +1223,7 @@ async function applyPoster(payload, previewUrl){
 
   // Update in-memory data & DOM cards in place so scroll position NEVER jumps
   const updMap = d.updated_items || {};
+  const newHash = d.cover_hash || '';
   const fallbackMtime = Date.now();
   const touchedIds = new Set(Object.keys(updMap).map(Number));
   if(touchedIds.size === 0) touchedIds.add(target.id);
@@ -1193,6 +1233,7 @@ async function applyPoster(payload, previewUrl){
     for(const it of items){
       if(touchedIds.has(it.id) || (payload.apply_folder && target.folder && it.folder === target.folder)){
         it.has_cover = true;
+        if(newHash) it.cover_hash = newHash;
         it.mtime = updMap[String(it.id)] || newMtime;
         touchedIds.add(it.id);
       }
@@ -1205,6 +1246,7 @@ async function applyPoster(payload, previewUrl){
         const oneOfMany = !payload.apply_folder && g.episode_count > 1;
         g.missing_covers = oneOfMany ? Math.max(0, (g.missing_covers || 0) - (g.has_cover ? 0 : 1)) : 0;
         g.has_cover = true;
+        if(newHash) g.cover_hash = newHash;
         g.mtime = updMap[String(g.id)] || newMtime;
       }
     }
@@ -1278,6 +1320,12 @@ document.addEventListener('keydown', e => {
 });
 let qTimer = null;
 $('q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => render(true), 40); };
+$('sortBy').value = sortBy;
+$('sortBy').onchange = () => {
+  sortBy = $('sortBy').value;
+  try { localStorage.setItem(SORT_KEY, sortBy); } catch (e) {}
+  render(true);
+};
 $('moreBtn').onclick = () => appendNextPage();
 $('groupBtn').onclick = async () => {
   groupSeasons = !groupSeasons;
@@ -1340,6 +1388,8 @@ class LibraryIndex:
         self.next_id = 1
         self.indexing = False
         self.version = 1
+        # Unique per process start so ETags never collide across container restarts with reassigned film_ids
+        self.boot_id = hashlib.blake2b(f"{os.getpid()}-{time.time_ns()}".encode("ascii"), digest_size=4).hexdigest()
         # 4 multi-index 16-bit sub-band tables: band -> key16 -> list of packed (film_id << 20) | pos
         self.bands: list[dict[int, list[int]]] = [defaultdict(list) for _ in range(4)]
         self.total_buckets = 0
@@ -1363,6 +1413,18 @@ class LibraryIndex:
         self._cover_blobs[digest] = cov
         self._cover_bytes_total += clen
         return digest
+
+    def get_cover_by_digest(self, digest_hex: str) -> bytes:
+        try:
+            digest = bytes.fromhex(digest_hex)
+        except ValueError:
+            return b""
+        with self.lock:
+            cov = self._cover_blobs.get(digest)
+            if cov is not None:
+                self._cover_blobs.move_to_end(digest)
+                return cov
+        return b""
 
     def get_cover_bytes(self, film: IndexedFilm) -> bytes:
         with self.lock:
@@ -1421,8 +1483,10 @@ class LibraryIndex:
                             "query": it["query"],
                             "year": it["year"],
                             "has_cover": bool(it["has_cover"]),
+                            "cover_hash": str(it.get("cover_hash") or ""),
                             "missing_covers": 0 if it["has_cover"] else 1,
                             "mtime": int(it["mtime"] or 0),
+                            "added": int(it.get("added") or it["mtime"] or 0),
                             "duration_min": it["duration_min"],
                             "episode_count": 1,
                         }
@@ -1432,10 +1496,14 @@ class LibraryIndex:
                         g["episode_count"] = int(g["episode_count"]) + 1
                         if not it["has_cover"]:
                             g["missing_covers"] = int(g["missing_covers"]) + 1
+                        it_a = int(it.get("added") or it["mtime"] or 0)
+                        if it_a > int(g["added"]):
+                            g["added"] = it_a
                         it_m = int(it["mtime"] or 0)
                         if (not g["has_cover"] and it["has_cover"]) or (it["has_cover"] and it_m > int(g["mtime"])):
                             g["id"] = it["id"]
                             g["has_cover"] = True
+                            g["cover_hash"] = str(it.get("cover_hash") or "")
                             g["mtime"] = it_m
                 else:
                     movies_count += 1
@@ -1453,11 +1521,11 @@ class LibraryIndex:
                 "seasons_count": len(by_folder),
                 "groups": out,
             }
-            etag = f'"grp-{ver}-{int(indexing)}-{int(tmdb_enabled)}"'
+            etag = f'"grp-{self.boot_id}-{ver}-{int(indexing)}-{int(tmdb_enabled)}"'
         else:
             items.sort(key=lambda x: str(x["display_title"]).lower())
             body_obj = {"ok": True, "tmdb_enabled": tmdb_enabled, "indexing": indexing, "items": items}
-            etag = f'"lib-{ver}-{int(indexing)}-{int(tmdb_enabled)}"'
+            etag = f'"lib-{self.boot_id}-{ver}-{int(indexing)}-{int(tmdb_enabled)}"'
         raw = json.dumps(body_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         gz = gzip.compress(raw, compresslevel=5)
         val = (etag, raw, gz)
@@ -1468,22 +1536,36 @@ class LibraryIndex:
 
     def refresh(self) -> tuple[int, int]:
         found: dict[Path, float] = {}
+        video_sibling: dict[Path, Path] = {}
         for root in self.roots:
             if not root.exists():
                 continue
             for dp, dns, fns in os.walk(root):
                 dns[:] = [d for d in dns if not d.startswith(".") and not d.startswith("#") and d != "@eaDir"]
+                vids_by_stem: dict[str, str] = {}
+                dengs: list[str] = []
                 for fn in fns:
-                    if fn.endswith(".deng") and not fn.startswith("."):
-                        p = Path(dp) / fn
-                        try:
-                            found[p] = p.stat().st_mtime
-                        except OSError:
-                            pass
+                    if fn.startswith("."):
+                        continue
+                    if fn.endswith(".deng"):
+                        dengs.append(fn)
+                    else:
+                        ext = os.path.splitext(fn)[1].lower()
+                        if ext in VIDEO_EXTS:
+                            vids_by_stem[os.path.splitext(fn)[0]] = fn
+                for fn in dengs:
+                    p = Path(dp) / fn
+                    try:
+                        found[p] = p.stat().st_mtime
+                    except OSError:
+                        continue
+                    vfn = vids_by_stem.get(p.stem)
+                    if vfn:
+                        video_sibling[p] = Path(dp) / vfn
 
         added = 0
         removed = 0
-        to_load: list[tuple[Path, float]] = []
+        to_load: list[tuple[Path, float, Path | None]] = []
         with self.lock:
             # Remove deleted files quickly under lock
             gone = [p for p in list(self.by_path.keys()) if p not in found]
@@ -1500,10 +1582,10 @@ class LibraryIndex:
                 existing_id = self.by_path.get(p)
                 if existing_id is not None and self.films[existing_id].mtime == mtime:
                     continue
-                to_load.append((p, mtime))
+                to_load.append((p, mtime, video_sibling.get(p)))
 
         # Parse .deng files outside the lock so HTTP requests (/api/library, /api/cover, /api/match) NEVER stall!
-        batch: list[tuple[Path, float, str, int, array.array, int, bytes]] = []
+        batch: list[tuple[Path, float, int, str, int, array.array, int, bytes]] = []
         BATCH_SIZE = 25
 
         def commit_batch() -> None:
@@ -1512,7 +1594,7 @@ class LibraryIndex:
                 return
             with self.lock:
                 needs_rebuild = False
-                for p, mtime, title, bms, hashes, cover_len, cover_bytes in batch:
+                for p, mtime, added_ms, title, bms, hashes, cover_len, cover_bytes in batch:
                     existing_id = self.by_path.get(p)
                     if existing_id is not None:
                         if self.films[existing_id].mtime == mtime:
@@ -1522,7 +1604,7 @@ class LibraryIndex:
                     fid = self.next_id
                     self.next_id += 1
                     digest = self._put_cover_blob_locked(cover_bytes) if cover_bytes else b""
-                    film = IndexedFilm(fid, p, mtime, title, bms, hashes, cover_len, digest)
+                    film = IndexedFilm(fid, p, mtime, title, bms, hashes, cover_len, digest, added_ms=added_ms)
                     film.meta = film_metadata(film)
                     self.films[fid] = film
                     self.by_path[p] = fid
@@ -1535,12 +1617,18 @@ class LibraryIndex:
                 self.version += 1
             batch.clear()
 
-        for p, mtime in to_load:
+        for p, mtime, vpath in to_load:
             parsed = load_deng_hashes(p)
             if parsed is None:
                 continue
+            added_ms = int(mtime * 1000)
+            if vpath is not None:
+                try:
+                    added_ms = int(vpath.stat().st_mtime * 1000)
+                except OSError:
+                    pass
             title, bms, hashes, cover_len, cover_bytes = parsed
-            batch.append((p, mtime, title, bms, hashes, cover_len, cover_bytes))
+            batch.append((p, mtime, added_ms, title, bms, hashes, cover_len, cover_bytes))
             if len(batch) >= BATCH_SIZE:
                 commit_batch()
         commit_batch()
@@ -1844,26 +1932,45 @@ def make_handler(
                 except ValueError:
                     self._send_empty(400)
                     return
+                qs = urllib.parse.parse_qs(parsed.query)
+                req_digest = (qs.get("d") or [""])[0].strip().lower()
+                if req_digest:
+                    # Content-addressed request: NEVER serve a mismatched film's cover even if film_id changed across restarts!
+                    etag = f'"cov-{req_digest}"'
+                    cc = "public, max-age=31536000, immutable"
+                    if self._etag_matches(etag):
+                        self._send_empty(304, {"ETag": etag, "Cache-Control": cc})
+                        return
+                    cov = index.get_cover_by_digest(req_digest)
+                    if not cov:
+                        with index.lock:
+                            film = index.films.get(fid)
+                        if film is not None and film.cover_digest.hex() == req_digest:
+                            cov = index.get_cover_bytes(film)
+                    if not cov:
+                        self._send_empty(404, {"Cache-Control": "no-store"})
+                        return
+                    self._send_bytes(200, "image/jpeg", cov, etag=etag, cache_control=cc)
+                    return
                 with index.lock:
                     film = index.films.get(fid)
                     if film is None:
-                        self._send_empty(404)
+                        self._send_empty(404, {"Cache-Control": "no-store"})
                         return
-                    etag = f'"cov-{film.film_id}-{film.mtime_ms}-{film.cover_len}"'
+                    cov_tag = film.cover_digest.hex() if film.cover_digest else f"{film.mtime_ms}-{film.cover_len}"
+                    etag = f'"cov-{film.film_id}-{cov_tag}"'
                     has_cov = film.cover_len > 0
                 if not has_cov:
-                    self._send_empty(404)
+                    self._send_empty(404, {"Cache-Control": "no-store"})
                     return
-                qs = urllib.parse.parse_qs(parsed.query)
-                cc = "public, max-age=31536000, immutable" if "m" in qs else "no-cache"
                 if self._etag_matches(etag):
-                    self._send_empty(304, {"ETag": etag, "Cache-Control": cc})
+                    self._send_empty(304, {"ETag": etag, "Cache-Control": "no-cache"})
                     return
                 cov = index.get_cover_bytes(film)
                 if not cov:
-                    self._send_empty(404)
+                    self._send_empty(404, {"Cache-Control": "no-store"})
                     return
-                self._send_bytes(200, "image/jpeg", cov, etag=etag, cache_control=cc)
+                self._send_bytes(200, "image/jpeg", cov, etag=etag, cache_control="no-cache")
                 return
 
             if path == "/api/tmdb/posters":
@@ -1977,6 +2084,7 @@ def make_handler(
 
                 updated = 0
                 updated_items: dict[str, int] = {}
+                cov_hash = ""
                 for t_film in targets:
                     if rewrite_deng_cover(t_film.path, cov_jpeg):
                         try:
@@ -1986,8 +2094,10 @@ def make_handler(
                         with index.lock:
                             index.update_film_cover_locked(t_film, cov_jpeg, new_mtime)
                             updated_items[str(t_film.film_id)] = t_film.mtime_ms
+                            if not cov_hash and t_film.cover_digest:
+                                cov_hash = t_film.cover_digest.hex()
                         updated += 1
-                self._send_json(200, {"ok": True, "updated": updated, "cover_bytes": len(cov_jpeg), "updated_items": updated_items})
+                self._send_json(200, {"ok": True, "updated": updated, "cover_bytes": len(cov_jpeg), "cover_hash": cov_hash, "updated_items": updated_items})
                 return
 
             if path == "/api/match":
